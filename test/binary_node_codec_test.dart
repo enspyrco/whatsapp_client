@@ -242,6 +242,60 @@ void main() {
     }
   });
 
+  group('hostile nesting', () {
+    Node decode(List<int> bytes) => decodeBinaryNode(Uint8List.fromList(bytes));
+
+    Node chain(int depth) => depth == 1
+        ? Node('iq')
+        : Node('iq', content: ChildrenContent([chain(depth - 1)]));
+
+    // Each level: a two-item list (tag 25, children), the children a one-item list.
+    List<int> rawChain(int depth) => [
+      0,
+      for (var i = 1; i < depth; i++) ...[248, 2, 25, 248, 1],
+      248, 1, 25, //
+    ];
+
+    Matcher refusedWith(String message) => throwsA(
+      isA<BinaryNodeFormatException>().having(
+        (e) => e.message,
+        'message',
+        contains(message),
+      ),
+    );
+
+    test('a node at the depth limit decodes', () {
+      final node = chain(maxNodeDepth);
+      expect(decode(encodeBinaryNode(node)), node);
+    });
+
+    test('a node one past the depth limit is refused', () {
+      expect(
+        () => decode(rawChain(maxNodeDepth + 1)),
+        refusedWith('deeper than'),
+      );
+    });
+
+    test('a million nested nodes are refused, not a stack overflow', () {
+      expect(() => decode(rawChain(1000000)), refusedWith('deeper than'));
+    });
+
+    for (final (name, byte) in [('JID_PAIR', 250), ('AD_JID', 247)]) {
+      test('a $name whose user is a $name, a million deep, is refused', () {
+        final link = byte == 250 ? [250] : [247, 0, 0];
+        final frame = [
+          0,
+          248,
+          3,
+          25,
+          17,
+          for (var i = 0; i < 1000000; i++) ...link,
+        ];
+        expect(() => decode(frame), refusedWith('is a JID'));
+      });
+    }
+  });
+
   group('JIDs that cannot be built', () {
     test('a device byte over 255', () {
       expect(() => DeviceJid('1', JidDomain.whatsapp, 256), throwsRangeError);
