@@ -1,0 +1,211 @@
+// The device's one-time pre-keys: Curve25519 key pairs whose public halves
+// wait on WhatsApp's server until a sender takes one to start a Signal
+// session, and whose private halves wait here until that session's first
+// message arrives. Modelled on whatsmeow 19d6135's prekey store.
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:checked_json/checked_json.dart';
+import 'package:cryptography/cryptography.dart';
+
+final _x25519 = X25519();
+
+/// A one-time pre-key's number: 1 to 0xffffff, since the wire carries three
+/// bytes of it.
+final class PreKeyId implements Comparable<PreKeyId> {
+  const PreKeyId._(this.value);
+
+  final int value;
+
+  static const PreKeyId first = PreKeyId._(1);
+  static const int _largest = 0xffffff;
+
+  /// The id [value] names, or null when it is out of range.
+  static PreKeyId? parse(int value) =>
+      value >= 1 && value <= _largest ? PreKeyId._(value) : null;
+
+  /// The id after this one. Throws once all 16,777,215 are used: a device
+  /// that has spent them has run for centuries, and should re-link.
+  PreKeyId get next => switch (parse(value + 1)) {
+    final next? => next,
+    null => throw StateError('every pre-key id is used'),
+  };
+
+  /// The three big-endian bytes the wire carries.
+  Uint8List get wire =>
+      Uint8List.fromList([value >> 16 & 0xff, value >> 8 & 0xff, value & 0xff]);
+
+  @override
+  int compareTo(PreKeyId other) => value.compareTo(other.value);
+
+  @override
+  bool operator ==(Object other) => other is PreKeyId && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
+
+  @override
+  String toString() => '$value';
+}
+
+/// One pre-key: its id and its key pair.
+final class OneTimePreKey {
+  const OneTimePreKey(this.id, this.keyPair, this.publicKey);
+
+  final PreKeyId id;
+  final SimpleKeyPair keyPair;
+
+  /// The 32-byte Curve25519 public key the server hands to senders.
+  final Uint8List publicKey;
+
+  static Future<OneTimePreKey> generate(PreKeyId id) async =>
+      _fromKeyPair(id, await _x25519.newKeyPair());
+
+  static Future<OneTimePreKey> fromPrivateKey(
+    PreKeyId id,
+    List<int> privateKey,
+  ) async => _fromKeyPair(id, await _x25519.newKeyPairFromSeed(privateKey));
+
+  static Future<OneTimePreKey> _fromKeyPair(
+    PreKeyId id,
+    SimpleKeyPair keyPair,
+  ) async => OneTimePreKey(
+    id,
+    keyPair,
+    Uint8List.fromList((await keyPair.extractPublicKey()).bytes),
+  );
+}
+
+/// The pre-keys this device holds the private halves of, oldest first, and
+/// how far through them the server has been sent.
+///
+/// A key is generated and saved before it is uploaded, so a crash between
+/// the two never leaves the server holding a key this device has lost. Keys
+/// saved but not yet uploaded go out in the next upload, as in whatsmeow.
+final class OneTimePreKeys {
+  OneTimePreKeys._(this._keys, this._next, this._uploadedThrough);
+
+  /// None yet: the first key will be [PreKeyId.first].
+  factory OneTimePreKeys.none() =>
+      OneTimePreKeys._(const [], PreKeyId.first, null);
+
+  /// Sorted by id, all below [_next].
+  final List<OneTimePreKey> _keys;
+
+  /// The id the next generated key gets. Ids are never reused, even after
+  /// a key is spent, so a stale sender can never name a different key.
+  final PreKeyId _next;
+
+  /// The last id the server accepted, or null before the first upload.
+  final PreKeyId? _uploadedThrough;
+
+  /// How many of the held keys the server has been sent.
+  int get uploadedCount => _keys.where(_isUploaded).length;
+
+  bool _isUploaded(OneTimePreKey key) {
+    final through = _uploadedThrough;
+    return through != null && key.id.compareTo(through) <= 0;
+  }
+
+  /// The key numbered [id], or null when this device does not hold it.
+  OneTimePreKey? operator [](PreKeyId id) {
+    for (final key in _keys) {
+      if (key.id == id) return key;
+    }
+    return null;
+  }
+
+  /// [count] keys for the next upload: those saved but never uploaded, then
+  /// freshly generated ones. The returned store holds them all; save it
+  /// before uploading.
+  Future<(OneTimePreKeys, List<OneTimePreKey>)> nextUpload(int count) async {
+    final batch = [
+      for (final key in _keys)
+        if (!_isUploaded(key)) key,
+    ].take(count).toList();
+    var next = _next;
+    final fresh = <OneTimePreKey>[];
+    while (batch.length + fresh.length < count) {
+      fresh.add(await OneTimePreKey.generate(next));
+      next = next.next;
+    }
+    return (
+      OneTimePreKeys._([..._keys, ...fresh], next, _uploadedThrough),
+      [...batch, ...fresh],
+    );
+  }
+
+  /// The server accepted every key up to and including [last].
+  OneTimePreKeys uploadedThrough(PreKeyId last) =>
+      OneTimePreKeys._(_keys, _next, switch (_uploadedThrough) {
+        final before? when before.compareTo(last) > 0 => before,
+        _ => last,
+      });
+
+  /// Without the key numbered [id]: a sender used it, and it must never
+  /// work again.
+  OneTimePreKeys without(PreKeyId id) => OneTimePreKeys._(
+    [
+      for (final key in _keys)
+        if (key.id != id) key,
+    ],
+    _next,
+    _uploadedThrough,
+  );
+
+  static Future<OneTimePreKeys> fromJson(JsonObject json) async {
+    PreKeyId id(int value, String field) =>
+        PreKeyId.parse(value) ??
+        (throw JsonFieldException(field, 'a pre-key id'));
+    final keys = <OneTimePreKey>[];
+    for (final entry in json.objects('keys')) {
+      final private = _privateKey(entry);
+      keys.add(
+        await OneTimePreKey.fromPrivateKey(
+          id(entry.integer('id'), 'id'),
+          private,
+        ),
+      );
+    }
+    final next = id(json.integer('next'), 'next');
+    final through = json.integerOrNull('uploadedThrough');
+    for (final (index, key) in keys.indexed) {
+      if (key.id.compareTo(next) >= 0 ||
+          (index > 0 && key.id.compareTo(keys[index - 1].id) <= 0)) {
+        throw JsonFieldException('keys', 'ids rising and below next');
+      }
+    }
+    return OneTimePreKeys._(
+      List.unmodifiable(keys),
+      next,
+      through == null ? null : id(through, 'uploadedThrough'),
+    );
+  }
+
+  Future<JsonObject> toJson() async => JsonObject.of({
+    'next': _next.value,
+    'uploadedThrough': ?_uploadedThrough?.value,
+    'keys': [
+      for (final key in _keys)
+        {
+          'id': key.id.value,
+          'privateKey': base64.encode(
+            await key.keyPair.extractPrivateKeyBytes(),
+          ),
+        },
+    ],
+  });
+}
+
+Uint8List _privateKey(JsonObject entry) {
+  final Uint8List bytes;
+  try {
+    bytes = base64.decode(entry.string('privateKey'));
+  } on FormatException {
+    throw JsonFieldException('privateKey', 'base64');
+  }
+  if (bytes.length != 32) {
+    throw JsonFieldException('privateKey', '32 bytes of base64');
+  }
+  return bytes;
+}
