@@ -9,7 +9,9 @@
 // user@server and device JIDs. Attribute names are never integer-like
 // ("401"), since a JS object would reorder them.
 //
-//   BAILEYS_WABINARY_DIR  the reference client's lib/WABinary (has a default)
+//   BAILEYS_WABINARY_DIR  the reference client's lib/WABinary (default: the
+//                         copy pinned in test/baileys_oracle; install it with
+//                         `npm ci --ignore-scripts` in that folder)
 //   DIFFERENTIAL_SEED     replay one run
 //   DIFFERENTIAL_NODES    how many random nodes (default 3000)
 import 'dart:async';
@@ -24,8 +26,7 @@ import 'package:test/test.dart';
 
 final _wabinaryDir =
     Platform.environment['BAILEYS_WABINARY_DIR'] ??
-    '${Platform.environment['HOME']}/git/tools/cli-tools/whatsapp/'
-        'node_modules/baileys/lib/WABinary';
+    'test/baileys_oracle/node_modules/baileys/lib/WABinary';
 
 Future<void> main() async {
   final missing = !File('$_wabinaryDir/encode.js').existsSync();

@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "The reference client the differential tests compare against. Install with: npm ci --ignore-scripts",
+  "dependencies": {
+    "baileys": "7.0.0-rc14"
+  }
+}
