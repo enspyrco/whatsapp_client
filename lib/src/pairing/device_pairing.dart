@@ -47,12 +47,12 @@ final class QrCodeReady extends PairingEvent {
   final Duration validFor;
 }
 
-/// The phone linked this device, the credentials are saved, and the device
-/// logged in with them.
+/// The phone linked this device to [account], the credentials are saved,
+/// and the device logged in with them.
 final class DeviceLinked extends PairingEvent {
-  const DeviceLinked(this.credentials);
+  const DeviceLinked(this.account);
 
-  final DeviceCredentials credentials;
+  final LinkedAccount account;
 }
 
 /// Linking stopped; nothing more follows.
@@ -207,7 +207,7 @@ final class _DevicePairing {
     await for (final node in connection.nodes) {
       switch (LoginAnswer.parse(node)) {
         case LoginAccepted():
-          _emit(DeviceLinked(DeviceCredentials(_keys, account: account)));
+          _emit(DeviceLinked(account));
           return;
         case final LoginRejected rejected:
           _fail(FirstLoginRejected(rejected));

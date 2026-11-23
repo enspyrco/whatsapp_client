@@ -113,7 +113,14 @@ void main() {
 
     await login.send(Node('success', attributes: {'t': const TextValue('1')}));
     final linked = await next(events);
-    expect(linked, isA<DeviceLinked>());
+    expect(
+      linked,
+      isA<DeviceLinked>().having(
+        (event) => event.account.phoneNumberJid.user,
+        'phone number',
+        '61400000000',
+      ),
+    );
     expect(await events.moveNext(), isFalse);
     expect(login.socket.closed, isTrue);
   });
