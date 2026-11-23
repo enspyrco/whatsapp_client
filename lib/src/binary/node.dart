@@ -30,6 +30,20 @@ final class Node {
   /// Null when the node has no content.
   final NodeContent? content;
 
+  /// The child nodes, or none when the content is not children.
+  List<Node> get children => switch (content) {
+    ChildrenContent(:final children) => children,
+    BytesContent() || ValueContent() || null => const [],
+  };
+
+  /// The first child tagged [tag], or null.
+  Node? child(String tag) {
+    for (final child in children) {
+      if (child.tag == tag) return child;
+    }
+    return null;
+  }
+
   @override
   bool operator ==(Object other) =>
       other is Node &&
