@@ -53,23 +53,36 @@ final class CredentialsFile {
 
   /// Replaces the file in one step, so a crash leaves the old credentials
   /// or the new ones, never half of either. The new file is made
-  /// owner-only before the secrets go into it.
+  /// owner-only before the secrets go into it, and so is its folder when
+  /// this creates it; a folder that already exists keeps its mode.
   Future<void> save(DeviceCredentials credentials) async {
-    await file.parent.create(recursive: true);
+    final folder = file.parent;
+    if (!await folder.exists()) {
+      await folder.create(recursive: true);
+      await _ownerOnly('700', folder.path);
+    }
     final staging = File('${file.path}.new');
     await staging.writeAsString('');
-    final chmod = await _run('chmod', ['600', staging.path]);
-    if (chmod.exitCode != 0) {
+    try {
+      await _ownerOnly('600', staging.path);
+    } on FileSystemException {
       await staging.delete();
-      throw FileSystemException(
-        'could not make the credentials file owner-only: ${chmod.stderr}',
-        staging.path,
-      );
+      rethrow;
     }
     await staging.writeAsString(
       jsonEncode(await credentials.toJson()),
       flush: true,
     );
     await staging.rename(file.path);
+  }
+
+  Future<void> _ownerOnly(String mode, String path) async {
+    final chmod = await _run('chmod', [mode, path]);
+    if (chmod.exitCode != 0) {
+      throw FileSystemException(
+        'could not make it owner-only: ${chmod.stderr}',
+        path,
+      );
+    }
   }
 }

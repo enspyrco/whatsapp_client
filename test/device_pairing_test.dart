@@ -264,6 +264,8 @@ void main() {
       await store.save(credentials);
       final mode = (await store.file.stat()).mode & 0x1ff;
       expect(mode.toRadixString(8), '600');
+      final folderMode = (await store.file.parent.stat()).mode & 0x1ff;
+      expect(folderMode.toRadixString(8), '700');
       expect(File('${store.file.path}.new').existsSync(), isFalse);
 
       final loaded = (await store.load())!;
@@ -277,6 +279,25 @@ void main() {
         loginPayload(credentials.account!).writeToBuffer(),
       );
       await server.send(_streamError(440));
+    });
+
+    test('a folder that already exists keeps its mode', () async {
+      await Process.run('chmod', ['755', dir.path]);
+      final store = CredentialsFile(File('${dir.path}/device.json'));
+      await store.save(DeviceCredentials(keys));
+      expect(((await dir.stat()).mode & 0x1ff).toRadixString(8), '755');
+    });
+
+    test('a failed chmod of a new folder writes no secrets', () async {
+      final store = CredentialsFile(
+        File('${dir.path}/sub/device.json'),
+        run: (_, _) async => ProcessResult(0, 1, '', 'nope'),
+      );
+      await expectLater(
+        store.save(DeviceCredentials(keys)),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(Directory('${dir.path}/sub').listSync(), isEmpty);
     });
 
     test('a failed chmod writes no secrets', () async {
