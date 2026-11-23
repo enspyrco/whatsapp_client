@@ -14,6 +14,10 @@ Uint8List encodeBinaryNode(Node node) {
   return out.takeBytes();
 }
 
+/// The deepest a decoded node may nest, counting the root as 1. Real stanzas
+/// nest under ten deep; the limit keeps a hostile frame off the call stack.
+const maxNodeDepth = 256;
+
 /// The node in [frame]: a flags byte (`flags & 2` means zlib), then one
 /// node and nothing after it.
 ///
@@ -292,7 +296,8 @@ final class _NodeDecoder {
     WireTag.nibble8 => _fail('byte $byte does not start a list'),
   };
 
-  Node readNode() {
+  Node readNode([int depth = 1]) {
+    if (depth > maxNodeDepth) _fail('a node deeper than $maxNodeDepth');
     final size = _readListSize(_readByte());
     if (size == 0) _fail('a node list of length zero');
     final tag = _readText(_readByte(), 'the tag');
@@ -303,14 +308,14 @@ final class _NodeDecoder {
       attributes[key] = _readValue(_readByte());
     }
     if (size.isOdd) return Node(tag, attributes: attributes);
-    return Node(tag, attributes: attributes, content: _readContent());
+    return Node(tag, attributes: attributes, content: _readContent(depth));
   }
 
-  NodeContent _readContent() {
+  NodeContent _readContent(int depth) {
     final byte = _readByte();
     return switch (WireTag.ofByte(byte)) {
       WireTag.listEmpty || WireTag.list8 || WireTag.list16 => ChildrenContent([
-        for (var i = _readListSize(byte); i > 0; i--) readNode(),
+        for (var i = _readListSize(byte); i > 0; i--) readNode(depth + 1),
       ]),
       WireTag.binary8 => BytesContent(_readBytes(_readByte())),
       WireTag.binary20 => BytesContent(_readBytes(_readUint20())),
@@ -329,43 +334,57 @@ final class _NodeDecoder {
     };
   }
 
-  String _readText(int byte, String what) => switch (_readValue(byte)) {
-    TextValue(:final text) => text,
-    JidValue() => _fail('$what is a JID'),
+  NodeValue _readValue(int byte) => switch (WireTag.ofByte(byte)) {
+    WireTag.jidPair => JidValue(_readJidPair()),
+    WireTag.adJid => JidValue(_readDeviceJid()),
+    WireTag.fbJid => JidValue(_readMessengerJid()),
+    WireTag.interopJid => JidValue(_readInteropJid()),
+    null ||
+    WireTag.listEmpty ||
+    WireTag.dictionary0 ||
+    WireTag.dictionary1 ||
+    WireTag.dictionary2 ||
+    WireTag.dictionary3 ||
+    WireTag.list8 ||
+    WireTag.list16 ||
+    WireTag.hex8 ||
+    WireTag.binary8 ||
+    WireTag.binary20 ||
+    WireTag.binary32 ||
+    WireTag.nibble8 => TextValue(_readText(byte, 'a value')),
   };
 
-  NodeValue _readValue(int byte) {
+  // Refuses a JID by its tag byte, before reading it: a JID's parts are read
+  // here, so reading first would let JIDs nest one byte per level.
+  String _readText(int byte, String what) {
     final tag = WireTag.ofByte(byte);
     if (tag == null) {
-      if (byte < singleByteTokens.length) {
-        return TextValue(singleByteTokens[byte]);
-      }
+      if (byte < singleByteTokens.length) return singleByteTokens[byte];
       _fail('unassigned byte $byte');
     }
     return switch (tag) {
-      WireTag.listEmpty => const TextValue(''),
+      WireTag.listEmpty => '',
       WireTag.dictionary0 ||
       WireTag.dictionary1 ||
       WireTag.dictionary2 ||
-      WireTag.dictionary3 => TextValue(
+      WireTag.dictionary3 =>
         doubleByteTokens[byte - WireTag.dictionary0.byte][_readByte()],
-      ),
       WireTag.binary8 => _readUtf8(_readByte()),
       WireTag.binary20 => _readUtf8(_readUint20()),
       WireTag.binary32 => _readUtf8(_readUint(4)),
-      WireTag.nibble8 => TextValue(_readPacked(_nibbleChar)),
-      WireTag.hex8 => TextValue(_readPacked(_hexChar)),
-      WireTag.jidPair => JidValue(_readJidPair()),
-      WireTag.adJid => JidValue(_readDeviceJid()),
-      WireTag.fbJid => JidValue(_readMessengerJid()),
-      WireTag.interopJid => JidValue(_readInteropJid()),
+      WireTag.nibble8 => _readPacked(_nibbleChar),
+      WireTag.hex8 => _readPacked(_hexChar),
+      WireTag.jidPair ||
+      WireTag.adJid ||
+      WireTag.fbJid ||
+      WireTag.interopJid => _fail('$what is a JID'),
       WireTag.list8 || WireTag.list16 => _fail('a list where a value belongs'),
     };
   }
 
   // Malformed UTF-8 decodes to U+FFFD, as the reference client does.
-  TextValue _readUtf8(int length) =>
-      TextValue(utf8.decode(_readBytes(length), allowMalformed: true));
+  String _readUtf8(int length) =>
+      utf8.decode(_readBytes(length), allowMalformed: true);
 
   String _readPacked(int? Function(int) charOf) {
     final start = _readByte();
