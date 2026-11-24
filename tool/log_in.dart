@@ -3,15 +3,23 @@
 // for a while, printing what happens. Node contents are never printed:
 // only each unhandled node's tag, type and sender.
 //
-//   dart run tool/log_in.dart [minutes]     (default 2; Ctrl-C ends it early)
+//   dart run tool/log_in.dart [minutes] [--save-messages]
+//
+// minutes defaults to 2; Ctrl-C ends it early. --save-messages writes each
+// <message> stanza, encoded, into captured/ beside the credentials, one
+// file per message named by its first ciphertext's hash, so a decrypter
+// can be run on them offline. They are not acknowledged, so the server
+// delivers them again at the next login.
 //
 // Never run it while another client is logged in with the same
 // credentials: the second login makes the server end the first (440).
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
+import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 
 import 'device_credentials_file.dart';
@@ -23,12 +31,25 @@ String _attribute(Node node, String name) => switch (node.attributes[name]) {
 };
 
 Future<void> main(List<String> arguments) async {
-  final minutes = arguments.isEmpty ? 2 : int.tryParse(arguments.first);
+  const saveFlag = '--save-messages';
+  final saveMessages = arguments.contains(saveFlag);
+  final rest = [
+    for (final argument in arguments)
+      // wire-ok: the command line, read where it arrives
+      if (argument != saveFlag) argument,
+  ];
+  final minutes = switch (rest) {
+    [] => 2,
+    [final text] => int.tryParse(text),
+    _ => null,
+  };
   if (minutes == null || minutes < 1) {
-    stderr.writeln('usage: log_in [minutes]');
+    stderr.writeln('usage: log_in [minutes] [--save-messages]');
     exit(64);
   }
   final file = deviceCredentialsFile(Platform.environment);
+  final captured = Directory('${file.file.parent.path}/captured');
+  if (saveMessages) await _ownerOnlyFolder(captured);
   final saved = await file.load();
   final account = saved?.account;
   if (saved == null || account == null) {
@@ -83,6 +104,14 @@ Future<void> main(List<String> arguments) async {
         stdout.writeln(
           '$now not handled yet: <$kind> from ${_attribute(node, 'from')}',
         );
+        if (IncomingMessage.parse(node) case final message? when saveMessages) {
+          final kinds = [for (final part in message.parts) part.kind.wire];
+          final path = await _save(captured, message);
+          stdout.writeln(
+            '$now   saved ${message.parts.length} encrypted parts $kinds '
+            '(${message.unknownParts} unknown) to $path',
+          );
+        }
       case SessionTrouble(:final doing, :final error):
         stdout.writeln('$now trouble $doing: $error');
         exitCode = 1;
@@ -97,4 +126,31 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln('Not handled yet, by kind: $unhandled');
   }
   exit(exitCode);
+}
+
+/// Creates [folder] if needed and makes it owner-only either way.
+Future<void> _ownerOnlyFolder(Directory folder) async {
+  await folder.create(recursive: true);
+  final chmod = await Process.run('chmod', ['700', folder.path]);
+  if (chmod.exitCode != 0) {
+    stderr.writeln('could not make ${folder.path} owner-only: ${chmod.stderr}');
+    exit(1);
+  }
+}
+
+/// Writes [message]'s node, encoded, owner-only. A redelivery of the same
+/// message carries the same ciphertext, so it lands on the same name.
+Future<String> _save(Directory folder, IncomingMessage message) async {
+  final bytes = encodeBinaryNode(message.node);
+  final named = message.parts.isEmpty ? bytes : message.parts.first.ciphertext;
+  final name = sha256.convert(named).toString().substring(0, 16);
+  final file = File('${folder.path}/$name.bin');
+  await file.writeAsBytes(const []);
+  final chmod = await Process.run('chmod', ['600', file.path]);
+  if (chmod.exitCode != 0) {
+    await file.delete();
+    throw FileSystemException('could not make it owner-only', file.path);
+  }
+  await file.writeAsBytes(bytes, flush: true);
+  return file.path;
 }

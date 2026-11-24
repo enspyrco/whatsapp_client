@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
+import '../signal/key_agreement.dart';
+
 /// Signal's XEdDSA over Curve25519: signatures made and checked with an
 /// X25519 (Montgomery) key, as WhatsApp's certificates and prekeys use.
 ///
@@ -71,13 +73,14 @@ Uint8List _toLittleEndian(BigInt value) {
 
 /// A long-lived Curve25519 key that both agrees secrets (X25519) and signs
 /// (XEdDSA). Built from a 32-byte seed; see the library comment for why.
-final class IdentityKeyPair {
+final class IdentityKeyPair implements KeyAgreement {
   IdentityKeyPair._(this.seed, this.publicKey, this._edwardsSignBit, this._ed);
 
   /// The 32 bytes the whole key derives from; this is what gets stored.
   final Uint8List seed;
 
   /// The X25519 public key, as WhatsApp sends it.
+  @override
   final Uint8List publicKey;
 
   final int _edwardsSignBit;
@@ -111,7 +114,7 @@ final class IdentityKeyPair {
     return bytes;
   }
 
-  /// The X25519 shared secret with [theirPublicKey].
+  @override
   Future<Uint8List> agree(List<int> theirPublicKey) async {
     final x = await _x25519.newKeyPairFromSeed(await _clampedScalar(seed));
     final secret = await _x25519.sharedSecretKey(

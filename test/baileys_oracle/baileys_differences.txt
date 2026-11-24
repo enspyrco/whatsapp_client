@@ -563,3 +563,5 @@ WAWebProtobufsWeb.WebMessageInfo.messageStubType#24: Baileys reads n:291.0 for s
 WAWebProtobufsWeb.WebMessageInfo.messageStubType#24: Baileys reads n:293.0 for s:GROUP_CUSTOM_REACTIONS
 WAWebProtobufsWeb.WebMessageInfo.nonJIDMentions#78: dropped
 WAWebProtobufsWeb.WebMessageInfo.scheduledMessageMetadata#81: dropped
+textsecure.PreKeySignalMessage.kyberCiphertext#8: dropped
+textsecure.PreKeySignalMessage.kyberPreKeyId#7: dropped
