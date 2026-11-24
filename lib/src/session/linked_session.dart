@@ -28,6 +28,7 @@ import 'message_receipts.dart';
 import 'part_decryption.dart';
 import 'pre_key_stanzas.dart';
 import 'received_message.dart';
+import 'stanza_acknowledgements.dart';
 
 /// Something that happened on a linked session.
 sealed class SessionEvent {
@@ -277,6 +278,7 @@ final class LinkedSession {
           continue;
         }
       }
+      if (receiptAcknowledgement(node) case final ack?) await _send(ack);
       _emit(NodeUnhandled(node));
     }
     _closed = true;
