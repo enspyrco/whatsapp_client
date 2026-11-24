@@ -1,5 +1,7 @@
 // Writes lib/src/proto/ from the .proto files in tool/whatsmeow_protos/,
-// WhatsApp's own proto2 schemas as whatsmeow keeps them.
+// WhatsApp's own proto2 schemas as whatsmeow keeps them, and in
+// tool/libsignal_protos/, the Signal wire messages copied from
+// go.mau.fi/libsignal v0.2.3 serialize/ (the version whatsmeow pins).
 //
 //   dart run tool/generate_protos.dart
 //   dart run tool/generate_protos.dart --from <whatsmeow checkout>
@@ -21,6 +23,7 @@ const _roots = [
 ];
 
 const _vendored = 'tool/whatsmeow_protos';
+const _copiedFromLibsignal = 'tool/libsignal_protos';
 const _generated = 'lib/src/proto';
 
 final _import = RegExp(r'^import "([^"]+)";', multiLine: true);
@@ -64,11 +67,12 @@ void _vendor(String source) {
 }
 
 void _generate() {
-  final protos = [
-    for (final entity in Directory(_vendored).listSync(recursive: true))
+  List<String> protosIn(String folder) => [
+    for (final entity in Directory(folder).listSync(recursive: true))
       if (entity.path.endsWith('.proto'))
-        entity.path.substring(_vendored.length + 1),
+        entity.path.substring(folder.length + 1),
   ]..sort();
+  final protos = [...protosIn(_vendored), ...protosIn(_copiedFromLibsignal)];
   final out = Directory(_generated);
   if (out.existsSync()) out.deleteSync(recursive: true);
   out.createSync(recursive: true);
@@ -77,7 +81,12 @@ void _generate() {
   final path = Platform.environment['PATH'];
   final protoc = Process.runSync(
     'protoc',
-    ['-I$_vendored', '--dart_out=$_generated', ...protos],
+    [
+      '-I$_vendored',
+      '-I$_copiedFromLibsignal',
+      '--dart_out=$_generated',
+      ...protos,
+    ],
     environment: {'PATH': '$path:$home/.pub-cache/bin'},
   );
   if (protoc.exitCode != 0) {

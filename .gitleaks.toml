@@ -1,0 +1,10 @@
+# gitleaks' default rules, with one file exempt: test/support/signal_vectors.json
+# holds keys a seeded test oracle made for the Signal tests, which no real
+# account has ever used. A path survives regenerating the file, where a
+# line-numbered entry in .gitleaksignore would not.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "synthetic Signal test vectors"
+paths = ['''^test/support/signal_vectors\.json$''']
