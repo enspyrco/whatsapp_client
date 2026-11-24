@@ -6,10 +6,13 @@
 //
 // Every operation takes a session and returns a new one, so a message that
 // fails to decrypt leaves the session it was tried against unchanged.
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:checked_json/checked_json.dart';
 import 'package:cryptography/cryptography.dart';
 
+import 'json_bytes.dart';
 import 'key_agreement.dart';
 import 'one_time_pre_keys.dart';
 import 'ratchet_keys.dart';
@@ -74,6 +77,24 @@ final class ReceiverChain {
   final Uint8List theirRatchetKey;
   final ChainKey chainKey;
   final List<MessageKeys> skipped;
+
+  static ReceiverChain fromJson(JsonObject json) {
+    final skipped = json.objects('skipped');
+    if (skipped.length > maxKeptMessageKeys) {
+      throw JsonFieldException('skipped', 'at most $maxKeptMessageKeys');
+    }
+    return ReceiverChain(
+      json.bytes('theirRatchetKey', 32),
+      ChainKey.fromJson(json.object('chainKey')),
+      List.unmodifiable(skipped.map(MessageKeys.fromJson)),
+    );
+  }
+
+  JsonObject toJson() => JsonObject.of({
+    'theirRatchetKey': base64.encode(theirRatchetKey),
+    'chainKey': chainKey.toJson(),
+    'skipped': [for (final keys in skipped) keys.toJson()],
+  });
 }
 
 /// One session with one sender device.
@@ -104,7 +125,7 @@ final class SessionState {
 
   /// This device's current ratchet key: the signed pre-key until the first
   /// message arrives.
-  final KeyAgreement senderRatchet;
+  final X25519KeyPair senderRatchet;
   final ChainKey senderChain;
   final int previousCounter;
 
@@ -113,7 +134,7 @@ final class SessionState {
 
   SessionState _with({
     Uint8List? rootKey,
-    KeyAgreement? senderRatchet,
+    X25519KeyPair? senderRatchet,
     ChainKey? senderChain,
     int? previousCounter,
     List<ReceiverChain>? receiverChains,
@@ -135,6 +156,43 @@ final class SessionState {
     }
     return null;
   }
+
+  static Future<SessionState> fromJson(JsonObject json) async {
+    final chains = json.objects('receiverChains');
+    if (chains.length > maxReceiverChains) {
+      throw JsonFieldException('receiverChains', 'at most $maxReceiverChains');
+    }
+    final previousCounter = json.integer('previousCounter');
+    if (previousCounter < 0) {
+      throw JsonFieldException('previousCounter', 'a counter of 0 or more');
+    }
+    return SessionState(
+      rootKey: json.bytes('rootKey', 32),
+      localIdentity: json.bytes('localIdentity', 32),
+      remoteIdentity: json.bytes('remoteIdentity', 32),
+      baseKey: json.bytes('baseKey', 32),
+      remoteRegistrationId: json.integer('remoteRegistrationId'),
+      senderRatchet: await X25519KeyPair.fromPrivateKey(
+        json.bytes('senderRatchet', 32),
+      ),
+      senderChain: ChainKey.fromJson(json.object('senderChain')),
+      previousCounter: previousCounter,
+      receiverChains: List.unmodifiable(chains.map(ReceiverChain.fromJson)),
+    );
+  }
+
+  /// The ratchet's private key is in it: store it owner-only.
+  JsonObject toJson() => JsonObject.of({
+    'rootKey': base64.encode(rootKey),
+    'localIdentity': base64.encode(localIdentity),
+    'remoteIdentity': base64.encode(remoteIdentity),
+    'baseKey': base64.encode(baseKey),
+    'remoteRegistrationId': remoteRegistrationId,
+    'senderRatchet': base64.encode(senderRatchet.privateKey),
+    'senderChain': senderChain.toJson(),
+    'previousCounter': previousCounter,
+    'receiverChains': [for (final chain in receiverChains) chain.toJson()],
+  });
 
   SessionState _replacingChain(ReceiverChain chain) => _with(
     receiverChains: [
@@ -166,6 +224,24 @@ final class SessionRecord {
       List.unmodifiable(archived.take(maxArchivedSessions)),
     );
   }
+
+  static Future<SessionRecord> fromJson(JsonObject json) async {
+    final archived = json.objects('archived');
+    if (archived.length > maxArchivedSessions) {
+      throw JsonFieldException('archived', 'at most $maxArchivedSessions');
+    }
+    return SessionRecord(
+      await SessionState.fromJson(json.object('current')),
+      List.unmodifiable([
+        for (final state in archived) await SessionState.fromJson(state),
+      ]),
+    );
+  }
+
+  JsonObject toJson() => JsonObject.of({
+    'current': current.toJson(),
+    'archived': [for (final state in archived) state.toJson()],
+  });
 }
 
 /// What a decryption gives back.
@@ -185,18 +261,18 @@ final class SignalDecrypter {
     required this.signedPreKeyId,
     required this.signedPreKey,
     required this.oneTimePreKey,
-    Future<KeyAgreement> Function()? newRatchetKey,
+    Future<X25519KeyPair> Function()? newRatchetKey,
   }) : _newRatchetKey = newRatchetKey ?? X25519KeyPair.generate;
 
   final KeyAgreement identity;
   final int signedPreKeyId;
-  final KeyAgreement signedPreKey;
+  final X25519KeyPair signedPreKey;
 
   /// The private half of the one-time pre-key with this id, or null when
   /// this device does not hold it.
   final Future<KeyAgreement?> Function(PreKeyId id) oneTimePreKey;
 
-  final Future<KeyAgreement> Function() _newRatchetKey;
+  final Future<X25519KeyPair> Function() _newRatchetKey;
 
   /// Decrypts a pre-key message, setting up its session unless [session]
   /// already holds one with the same base key.

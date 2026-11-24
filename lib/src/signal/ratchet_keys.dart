@@ -1,9 +1,12 @@
 // The Double Ratchet's key derivations. Ported from go.mau.fi/libsignal
 // v0.2.3 keys/root, keys/chain and keys/message.
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:checked_json/checked_json.dart';
 import 'package:cryptography/cryptography.dart';
 
+import 'json_bytes.dart';
 import 'key_agreement.dart';
 
 final _hmacSha256 = Hmac.sha256();
@@ -39,6 +42,26 @@ final class MessageKeys {
 
   /// The counter of the message these keys open.
   final int index;
+
+  static MessageKeys fromJson(JsonObject json) => MessageKeys(
+    json.bytes('cipherKey', 32),
+    json.bytes('macKey', 32),
+    json.bytes('iv', 16),
+    _index(json),
+  );
+
+  JsonObject toJson() => JsonObject.of({
+    'cipherKey': base64.encode(cipherKey),
+    'macKey': base64.encode(macKey),
+    'iv': base64.encode(iv),
+    'index': index,
+  });
+}
+
+int _index(JsonObject json) {
+  final index = json.integer('index');
+  if (index < 0) throw JsonFieldException('index', 'a counter of 0 or more');
+  return index;
 }
 
 /// One step of a sending or receiving chain.
@@ -53,6 +76,12 @@ final class ChainKey {
 
   Future<ChainKey> next() async =>
       ChainKey(await hmacSha256(key, _chainKeySeed), index + 1);
+
+  static ChainKey fromJson(JsonObject json) =>
+      ChainKey(json.bytes('key', 32), _index(json));
+
+  JsonObject toJson() =>
+      JsonObject.of({'key': base64.encode(key), 'index': index});
 
   Future<MessageKeys> messageKeys() async {
     final seed = await hmacSha256(key, _messageKeySeed);

@@ -12,6 +12,8 @@ import 'dart:typed_data';
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
+import 'package:is_whatsapp_linked_device/src/proto/waHistorySync/WAWebProtobufsHistorySync.pb.dart'
+    as history;
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/message_plaintext.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
@@ -153,10 +155,17 @@ String _describe(Uint8List plaintext) {
     details.add('protocol type ${protocol.type.name}');
     if (protocol.hasHistorySyncNotification()) {
       final sync = protocol.historySyncNotification;
+      final set = [
+        for (final field in sync.info_.byIndex)
+          if (sync.hasField(field.tagNumber)) field.name,
+      ];
       details.add(
         'history sync ${sync.syncType.name}, ${sync.fileLength} bytes, '
-        'chunk ${sync.chunkOrder}',
+        'chunk ${sync.chunkOrder}, notification fields $set',
       );
+      if (sync.hasInitialHistBootstrapInlinePayload()) {
+        details.add(_describeInline(sync.initialHistBootstrapInlinePayload));
+      }
     }
     if (protocol.hasAppStateSyncKeyShare()) {
       details.add(
@@ -169,4 +178,35 @@ String _describe(Uint8List plaintext) {
     if (unknown.isNotEmpty) 'unknown field numbers $unknown',
     ...details,
   ].join('; ');
+}
+
+/// Sizes and counts from a history sync carried inside the notification,
+/// which is a zlib-compressed waHistorySync.HistorySync: never any content.
+String _describeInline(List<int> payload) {
+  final List<int> raw;
+  try {
+    raw = zlib.decode(payload);
+  } on FormatException catch (error) {
+    return 'inline payload of ${payload.length} bytes, not zlib ($error)';
+  }
+  final history.HistorySync sync;
+  try {
+    sync = history.HistorySync.fromBuffer(raw);
+  } on InvalidProtocolBufferException catch (error) {
+    return 'inline payload ${payload.length} bytes, ${raw.length} unzipped, '
+        'not a HistorySync ($error)';
+  }
+  final fields = [
+    for (final field in sync.info_.byIndex)
+      if (sync.hasField(field.tagNumber)) field.name,
+  ];
+  final messages = sync.conversations.fold<int>(
+    0,
+    (total, conversation) => total + conversation.messages.length,
+  );
+  return 'inline payload ${payload.length} bytes, ${raw.length} unzipped: '
+      'HistorySync ${sync.syncType.name}, fields $fields, '
+      '${sync.conversations.length} conversations holding $messages messages, '
+      '${sync.pushnames.length} push names, '
+      '${sync.phoneNumberToLidMappings.length} phone-to-LID mappings';
 }

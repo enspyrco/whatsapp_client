@@ -2,13 +2,17 @@
 // receiver decrypted it, replaying the ratchet keys that receiver
 // generated. The vectors come from test/libsignal_oracle/, run as its
 // header says; they hold only keys made for the test.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
+import 'package:is_whatsapp_linked_device/src/binary/jid.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
 import 'package:test/test.dart';
 
@@ -116,6 +120,15 @@ Future<Decrypted> _deliver(
       )
     : decrypter.decryptMessage(session, SignalMessage.parse(delivery.bytes)!);
 
+/// The fields only sending reads, which no decryption can check.
+List<Object> _sendingHalf(SessionState state) => [
+  state.senderChain.key,
+  state.senderChain.index,
+  state.senderRatchet.publicKey,
+  state.previousCounter,
+  state.remoteRegistrationId,
+];
+
 Matcher _fails(DecryptFailure failure) => throwsA(
   isA<SignalDecryptException>().having((e) => e.failure, 'failure', failure),
 );
@@ -153,6 +166,103 @@ void main() {
       expect(generated[0], scenario.ratchetPrivates.length);
     });
   }
+
+  for (final scenario in scenarios) {
+    test('"${scenario.name}" decrypts as Go did when the session is saved '
+        'and read back between deliveries', () async {
+      final (decrypter, _) = await scenario.decrypter();
+      SessionRecord? session;
+      for (final (i, delivery) in scenario.deliveries.indexed) {
+        final result = await _deliver(decrypter, session, delivery);
+        expect(result.plaintext, delivery.plaintext, reason: 'delivery $i');
+        final saved = jsonEncode(result.session.toJson());
+        session = await SessionRecord.fromJson(JsonObject.decode(saved));
+        expect(jsonEncode(session.toJson()), saved, reason: 'delivery $i');
+        final states = [result.session.current, ...result.session.archived];
+        final restored = [session.current, ...session.archived];
+        expect(restored, hasLength(states.length), reason: 'delivery $i');
+        for (final (j, state) in states.indexed) {
+          expect(
+            _sendingHalf(restored[j]),
+            _sendingHalf(state),
+            reason: 'delivery $i, state $j',
+          );
+        }
+      }
+    });
+  }
+
+  test(
+    'previousCounter, 0 until this device sends, is saved and read back',
+    () async {
+      final (decrypter, _) = await signedOnly.decrypter();
+      final first = await _deliver(
+        decrypter,
+        null,
+        signedOnly.deliveries.first,
+      );
+      final json = first.session.toJson();
+      final current = JsonObject.parse(json.raw('current'))!;
+      final sent = json.withFields({
+        'current': current.withFields({'previousCounter': 7}),
+      });
+      final restored = await SessionRecord.fromJson(
+        JsonObject.decode(jsonEncode(sent)),
+      );
+      expect(restored.current.previousCounter, 7);
+      expect(jsonEncode(restored.toJson()), jsonEncode(sent));
+    },
+  );
+
+  test('a saved session with a key of the wrong length is refused', () async {
+    final (decrypter, _) = await signedOnly.decrypter();
+    final first = await _deliver(decrypter, null, signedOnly.deliveries.first);
+    final json = first.session.toJson();
+    final current = JsonObject.parse(json.raw('current'))!;
+    final short = json.withFields({
+      'current': current.withFields({'rootKey': 'AAAA'}),
+    });
+    await expectLater(
+      SessionRecord.fromJson(JsonObject.decode(jsonEncode(short))),
+      throwsA(
+        isA<JsonFieldException>().having((e) => e.field, 'field', 'rootKey'),
+      ),
+    );
+  });
+
+  test(
+    'session files are owner-only, one per address, and read back',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('signal_sessions');
+      addTearDown(() => dir.delete(recursive: true));
+      final files = SignalSessionFiles(Directory('${dir.path}/sessions'));
+      final lid = SignalAddress.of(
+        DeviceJid('100000000000004', JidDomain.lid, 0),
+      )!;
+      final phone = SignalAddress.of(
+        DeviceJid('61400000000', JidDomain.whatsapp, 0),
+      )!;
+      expect(await files.load(lid), isNull);
+
+      final (decrypter, _) = await signedOnly.decrypter();
+      final first = await _deliver(
+        decrypter,
+        null,
+        signedOnly.deliveries.first,
+      );
+      await files.save(lid, first.session);
+
+      final file = File('${dir.path}/sessions/100000000000004_1.0.json');
+      expect(((await file.stat()).mode & 0x1ff).toRadixString(8), '600');
+      final folder = Directory('${dir.path}/sessions');
+      expect(((await folder.stat()).mode & 0x1ff).toRadixString(8), '700');
+      expect(
+        jsonEncode((await files.load(lid))!.toJson()),
+        jsonEncode(first.session.toJson()),
+      );
+      expect(await files.load(phone), isNull);
+    },
+  );
 
   test('a late message from a replaced session promotes it back', () async {
     final (decrypter, _) = await renewed.decrypter();
