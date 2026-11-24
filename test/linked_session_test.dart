@@ -379,8 +379,15 @@ void main() {
       await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
       expect(
         await next(),
+        isA<OneTimePreKeyUsed>()
+            .having((e) => e.id, 'id', 'm1')
+            .having((e) => e.preKey, 'preKey', PreKeyId.parse(7)),
+      );
+      expect(
+        await next(),
         isA<MessageReceipted>()
             .having((e) => e.id, 'id', 'm1')
+            .having((e) => e.kinds, 'kinds', [EncryptionKind.preKeyMessage])
             .having((e) => e.parts, 'parts', 1)
             .having((e) => e.again, 'again', 0),
       );
@@ -445,6 +452,7 @@ void main() {
       expect(
         await next(),
         isA<MessageReceipted>()
+            .having((e) => e.kinds, 'kinds', [EncryptionKind.message])
             .having((e) => e.parts, 'parts', 0)
             .having((e) => e.again, 'again', 1),
       );
@@ -514,6 +522,7 @@ void main() {
         expect(log, isEmpty);
         expect(saved, isEmpty);
         await server.send(_message('m9', _ownPhone, [_Fake.preKey]));
+        expect(await next(), isA<OneTimePreKeyUsed>());
         expect(await next(), isA<MessageReceipted>());
         await expectReceiptFor(server, 'm9');
         expect(log, [
@@ -531,6 +540,7 @@ void main() {
         await server.send(
           _message('m10', _ownPhone, [_Fake.preKey], state: 'false'),
         );
+        expect(await next(), isA<OneTimePreKeyUsed>());
         expect(await next(), isA<MessageReceipted>());
         expect(log, ['deliver m10/0', 'credentials']);
         expect(saved.last.oneTimePreKeys[PreKeyId.parse(7)!], isNull);

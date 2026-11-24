@@ -74,9 +74,18 @@ final class MarkedActive extends SessionEvent {
 /// Every part of the message [id] was handed over (or had been before) and
 /// its receipt sent: the server may now delete it.
 final class MessageReceipted extends SessionEvent {
-  const MessageReceipted(this.id, {required this.parts, required this.again});
+  const MessageReceipted(
+    this.id, {
+    required this.kinds,
+    required this.parts,
+    required this.again,
+  });
 
   final String id;
+
+  /// How each of its parts was encrypted, in order: a pre-key message
+  /// started a Signal session, a plain message used one already kept.
+  final List<EncryptionKind> kinds;
 
   /// How many parts were handed over this time.
   final int parts;
@@ -84,6 +93,15 @@ final class MessageReceipted extends SessionEvent {
   /// How many parts had already been handed over: a redelivery after a
   /// crash, or the server sending it twice.
   final int again;
+}
+
+/// The message [id] started a Signal session with the one-time pre-key
+/// [preKey], which is now deleted here: the server gives each one out once.
+final class OneTimePreKeyUsed extends SessionEvent {
+  const OneTimePreKeyUsed(this.id, this.preKey);
+
+  final String id;
+  final PreKeyId preKey;
 }
 
 /// Why a message was left on the server unreceipted.
@@ -383,6 +401,7 @@ final class LinkedSession {
               _credentials.oneTimePreKeys.without(used),
             ),
           );
+          _emit(OneTimePreKeyUsed(message.id, used));
         }
         if (refused != null) break;
       }
@@ -399,7 +418,14 @@ final class LinkedSession {
       await _send(peerProtocolReceipt(message, account));
     }
     await _send(deliveryReceipt(message, account));
-    _emit(MessageReceipted(message.id, parts: delivered, again: again));
+    _emit(
+      MessageReceipted(
+        message.id,
+        kinds: [for (final part in message.parts) part.kind],
+        parts: delivered,
+        again: again,
+      ),
+    );
   }
 
   /// whatsmeow's handleConnectSuccess: top up the pre-keys if either side
