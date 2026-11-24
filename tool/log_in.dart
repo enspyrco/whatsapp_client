@@ -130,11 +130,19 @@ Future<void> main(List<String> arguments) async {
             '(${message.unknownParts} unknown) to $path',
           );
         }
-      case MessageReceipted(:final id, :final parts, :final again):
+      case MessageReceipted(
+        :final id,
+        :final kinds,
+        :final parts,
+        :final again,
+      ):
+        final wires = [for (final kind in kinds) kind.wire];
         stdout.writeln(
-          '$now receipted $id: $parts parts handed over, '
+          '$now receipted $id ${wires.join(',')}: $parts parts handed over, '
           '$again already had been',
         );
+      case OneTimePreKeyUsed(:final id, :final preKey):
+        stdout.writeln('$now one-time pre-key ${preKey.value} used by $id');
       case MessageNotRead(:final id, :final reason, :final detail):
         stdout.writeln('$now left on the server: $id, ${reason.name} $detail');
         exitCode = 1;
