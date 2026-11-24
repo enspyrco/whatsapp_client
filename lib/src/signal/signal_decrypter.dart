@@ -35,6 +35,13 @@ final _aesCbc = AesCbc.with256bits(macAlgorithm: MacAlgorithm.empty);
 
 /// Why a message could not be decrypted.
 enum DecryptFailure {
+  /// The bytes are not a SignalMessage or PreKeySignalMessage.
+  malformed,
+
+  /// It needs something this device does not do yet, such as a Kyber
+  /// (PQXDH) pre-key.
+  unsupported,
+
   /// A SignalMessage arrived with no session to read it in.
   noSession,
 

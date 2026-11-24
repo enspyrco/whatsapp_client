@@ -5,6 +5,9 @@
 // and keepalive.go.
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:protobuf/protobuf.dart';
 
 import '../binary/node.dart';
 import '../connection/connection.dart';
@@ -14,8 +17,17 @@ import '../pairing/device_pairing.dart' show ConnectionOpener;
 import '../pairing/linked_account.dart';
 import '../pairing/pairing_stanzas.dart';
 import '../registration/registration.dart';
+import '../proto/waE2E/WAWebProtobufsE2E.pb.dart' as e2e;
 import '../signal/one_time_pre_keys.dart';
+import '../signal/signal_address.dart';
+import '../signal/signal_decrypter.dart';
+import '../signal/signal_session_files.dart';
+import 'incoming_message.dart';
+import 'message_plaintext.dart';
+import 'message_receipts.dart';
+import 'part_decryption.dart';
 import 'pre_key_stanzas.dart';
+import 'received_message.dart';
 
 /// Something that happened on a linked session.
 sealed class SessionEvent {
@@ -58,6 +70,58 @@ final class MarkedActive extends SessionEvent {
   const MarkedActive();
 }
 
+/// Every part of the message [id] was handed over (or had been before) and
+/// its receipt sent: the server may now delete it.
+final class MessageReceipted extends SessionEvent {
+  const MessageReceipted(this.id, {required this.parts, required this.again});
+
+  final String id;
+
+  /// How many parts were handed over this time.
+  final int parts;
+
+  /// How many parts had already been handed over: a redelivery after a
+  /// crash, or the server sending it twice.
+  final int again;
+}
+
+/// Why a message was left on the server unreceipted.
+enum NotReadReason {
+  /// The sender is not a device this session keeps Signal sessions with.
+  noSignalAddress,
+
+  /// A part would not decrypt.
+  undecryptable,
+
+  /// It has no part, or a part of a kind this device does not read.
+  unknownPart,
+
+  /// It decrypted, but its padding is wrong.
+  badPadding,
+
+  /// It decrypted to a plaintext version this device does not know.
+  unknownVersion,
+}
+
+/// The message [id] was not read, so it stays on the server and comes
+/// again at the next login. [detail] says why in words.
+final class MessageNotRead extends SessionEvent {
+  const MessageNotRead(this.id, this.reason, [this.detail = '']);
+
+  final String id;
+  final NotReadReason reason;
+  final String detail;
+}
+
+/// The message [id] decrypted to something that is not a waE2E.Message,
+/// and was refused with a negative ack: the server drops it.
+final class MessageRefused extends SessionEvent {
+  const MessageRefused(this.id, this.detail);
+
+  final String id;
+  final String detail;
+}
+
 /// A node this session does not handle yet, already acknowledged when it
 /// was a notification.
 final class NodeUnhandled extends SessionEvent {
@@ -82,14 +146,29 @@ final class SessionEnded extends SessionEvent {
   final ConnectionEnd end;
 }
 
+/// Where a session's decrypted messages go, and where the Signal sessions
+/// they were decrypted in are kept.
+typedef MessageReceiver = ({
+  SignalSessionStore sessions,
+  Future<void> Function(ReceivedMessage message) deliver,
+});
+
 /// A linked device logged in with its saved credentials.
 final class LinkedSession {
-  LinkedSession._(this._credentials, this._save, this._sleep, this._random);
+  LinkedSession._(
+    this._credentials,
+    this._save,
+    this._receiver,
+    this._sleep,
+    this._random,
+  );
 
   DeviceCredentials _credentials;
   final Future<void> Function(DeviceCredentials credentials) _save;
+  final MessageReceiver? _receiver;
   final Future<void> Function(Duration duration) _sleep;
   final Random _random;
+  late final PartDecrypter _decrypt;
 
   final StreamController<SessionEvent> _events = StreamController();
   late final WhatsAppConnection _connection;
@@ -104,12 +183,23 @@ final class LinkedSession {
   /// credentials (new pre-keys) with [save] before the server learns of
   /// them.
   ///
-  /// [open] connects to WhatsApp (the real server by default); [sleep]
+  /// With a [receiver], each decrypted message goes to its `deliver`, one
+  /// at a time and in the order they arrive. Only once `deliver` completes
+  /// is the session it was decrypted in saved to its `sessions`, its
+  /// one-time pre-key dropped, and the receipt sent, which lets the server
+  /// delete it. So a crash can hand the same message over twice, but never
+  /// lose it. Without one, messages are left alone: reported as
+  /// [NodeUnhandled], never receipted, and sent again at the next login.
+  ///
+  /// [open] connects to WhatsApp (the real server by default); [decrypt]
+  /// decrypts a part (this device's Signal receiver by default); [sleep]
   /// waits between keep-alive pings (a real timer by default).
   static Future<LinkedSession> start({
     required DeviceCredentials credentials,
     required Future<void> Function(DeviceCredentials credentials) save,
+    MessageReceiver? receiver,
     ConnectionOpener? open,
+    PartDecrypter? decrypt,
     Future<void> Function(Duration duration) sleep = _realSleep,
     Random? random,
   }) async {
@@ -124,7 +214,9 @@ final class LinkedSession {
           payload: payload,
         );
     final source = random ?? Random.secure();
-    final session = LinkedSession._(credentials, save, sleep, source);
+    final session = LinkedSession._(credentials, save, receiver, sleep, source);
+    session._decrypt =
+        decrypt ?? await signalPartDecrypter(() => session._credentials);
     final connection = await opener(loginPayload(account));
     session
       .._connection = connection
@@ -165,6 +257,13 @@ final class LinkedSession {
             break;
         }
       }
+      if ((_receiver, IncomingMessage.parse(node)) case (
+        final receiver?,
+        final message?,
+      )) {
+        await _receive(receiver, message);
+        continue;
+      }
       if (ServerNotification.parse(node) case final notification?) {
         await _send(notification.acknowledgement());
         if (notification.preKeysLeft case final left?) {
@@ -184,6 +283,121 @@ final class LinkedSession {
     _queries.abandonAll();
     _emit(SessionEnded(await _connection.ended));
     await _events.close();
+  }
+
+  /// whatsmeow's decryptMessages, in SynchronousAck's order: each part is
+  /// decrypted, handed over, and only then kept, so the receipts that end
+  /// it go out after everything they promise is on disk. Anything that
+  /// stops part way sends no receipt, and the server sends it all again.
+  Future<void> _receive(
+    MessageReceiver receiver,
+    IncomingMessage message,
+  ) async {
+    final address = SignalAddress.of(message.sender);
+    if (address == null) {
+      _emit(
+        MessageNotRead(
+          message.id,
+          NotReadReason.noSignalAddress,
+          '${message.sender}',
+        ),
+      );
+      return;
+    }
+    if (message.unknownParts > 0 || message.parts.isEmpty) {
+      _emit(
+        MessageNotRead(
+          message.id,
+          NotReadReason.unknownPart,
+          '${message.unknownParts} of its parts are of a kind not read here',
+        ),
+      );
+      return;
+    }
+    final fromUs = fromThisAccount(message, account);
+    var delivered = 0;
+    var again = 0;
+    var protocolFromPeer = false;
+    String? refused;
+    try {
+      var session = await receiver.sessions.load(address);
+      for (final (index, part) in message.parts.indexed) {
+        final Decrypted decrypted;
+        try {
+          decrypted = await _decrypt(session, part);
+        } on SignalDecryptException catch (error) {
+          if (error.failure == DecryptFailure.duplicate) {
+            again++;
+            continue;
+          }
+          _emit(
+            MessageNotRead(message.id, NotReadReason.undecryptable, '$error'),
+          );
+          return;
+        }
+        final plaintext = unpadPlaintext(decrypted.plaintext, part.version);
+        if (plaintext == null) {
+          _emit(MessageNotRead(message.id, NotReadReason.badPadding));
+          return;
+        }
+        if (part.version != 2 && part.version != 3) {
+          _emit(
+            MessageNotRead(
+              message.id,
+              NotReadReason.unknownVersion,
+              'version ${part.version}',
+            ),
+          );
+          return;
+        }
+        final content = part.version == 3
+            ? ArmadilloContent(plaintext)
+            : _e2eContent(plaintext);
+        if (content == null) {
+          refused = 'part $index is not a waE2E.Message';
+        } else {
+          if (content case E2EContent(:final message)) {
+            protocolFromPeer |= message.hasProtocolMessage();
+          }
+          await receiver.deliver(
+            ReceivedMessage(
+              id: message.id,
+              chat: message.recipient ?? message.from,
+              sender: message.sender,
+              fromThisAccount: fromUs,
+              part: index,
+              content: content,
+            ),
+          );
+          delivered++;
+        }
+        if (part.keepsSession) {
+          await receiver.sessions.save(address, decrypted.session);
+          session = decrypted.session;
+        }
+        if (decrypted.usedPreKey case final used?) {
+          await _keep(
+            _credentials.withOneTimePreKeys(
+              _credentials.oneTimePreKeys.without(used),
+            ),
+          );
+        }
+        if (refused != null) break;
+      }
+    } on Exception catch (error) {
+      _emit(SessionTrouble('receiving message ${message.id}', error));
+      return;
+    }
+    if (refused case final detail?) {
+      await _send(negativeAck(message, NackReason.invalidProtobuf));
+      _emit(MessageRefused(message.id, detail));
+      return;
+    }
+    if (protocolFromPeer && message.fromPeer) {
+      await _send(peerProtocolReceipt(message, account));
+    }
+    await _send(deliveryReceipt(message, account));
+    _emit(MessageReceipted(message.id, parts: delivered, again: again));
   }
 
   /// whatsmeow's handleConnectSuccess: top up the pre-keys if either side
@@ -282,3 +496,11 @@ final class LinkedSession {
 }
 
 Future<void> _realSleep(Duration duration) => Future<void>.delayed(duration);
+
+E2EContent? _e2eContent(Uint8List plaintext) {
+  try {
+    return E2EContent(e2e.Message.fromBuffer(plaintext));
+  } on InvalidProtocolBufferException {
+    return null;
+  }
+}

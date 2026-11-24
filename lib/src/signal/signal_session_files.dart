@@ -9,7 +9,16 @@ import '../storage/owner_only_files.dart';
 import 'signal_address.dart';
 import 'signal_decrypter.dart';
 
-final class SignalSessionFiles {
+/// Somewhere to keep Signal sessions, by the address they are with.
+abstract interface class SignalSessionStore {
+  /// The session with [address], or null when there is none.
+  Future<SessionRecord?> load(SignalAddress address);
+
+  /// Replaces the session with [address]; done when it is durable.
+  Future<void> save(SignalAddress address, SessionRecord session);
+}
+
+final class SignalSessionFiles implements SignalSessionStore {
   SignalSessionFiles(this.folder, {ProgramRunner run = Process.run})
     : _files = OwnerOnlyFiles(run: run);
 
@@ -19,14 +28,15 @@ final class SignalSessionFiles {
   File _file(SignalAddress address) =>
       File('${folder.path}/${address.fileName}.json');
 
-  /// The session with [address], or null when there is none.
+  @override
   Future<SessionRecord?> load(SignalAddress address) async {
     final file = _file(address);
     if (!await file.exists()) return null;
     return SessionRecord.fromJson(JsonObject.decode(await file.readAsString()));
   }
 
-  /// Replaces the session with [address] in one step.
+  /// Replaces the file in one step.
+  @override
   Future<void> save(SignalAddress address, SessionRecord session) =>
       _files.replace(_file(address), jsonEncode(session.toJson()));
 }

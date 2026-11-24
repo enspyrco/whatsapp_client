@@ -6,21 +6,19 @@
 // no pre-key is deleted.
 //
 //   dart run tool/decrypt_captured.dart
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+
+import 'package:checked_json/checked_json.dart';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
-    as e2e;
-import 'package:is_whatsapp_linked_device/src/proto/waHistorySync/WAWebProtobufsHistorySync.pb.dart'
-    as history;
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/message_plaintext.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
-import 'package:protobuf/protobuf.dart';
 
+import 'describe_message.dart';
 import 'device_credentials_file.dart';
 
 Future<void> main() async {
@@ -70,6 +68,10 @@ Future<void> main() async {
       '$name: <message> from ${message.sender}, sent ${_sentAt(message)}, '
       '${message.parts.length} parts, ${message.unknownParts} unknown',
     );
+    stdout.writeln('  attributes ${_attributes(message.node)}');
+    for (final child in message.node.children) {
+      stdout.writeln('  <${child.tag}> ${_attributes(child)}');
+    }
     for (final part in message.parts) {
       final sender = '${message.sender}';
       final String report;
@@ -88,6 +90,15 @@ Future<void> main() async {
   );
   exit(failed == 0 ? 0 : 1);
 }
+
+/// The stanza's attributes: ids, types and addresses, never content.
+String _attributes(Node node) => [
+  for (final MapEntry(:key, :value) in node.attributes.entries)
+    '$key=${switch (value) {
+      TextValue(:final text) => text,
+      JidValue(:final jid) => '$jid',
+    }}',
+].join(' ');
 
 int _sentAt(IncomingMessage message) => switch (message.node.attributes['t']) {
   TextValue(:final text) => int.tryParse(text) ?? 0,
@@ -125,88 +136,16 @@ Future<String> _decrypt(
     case EncryptionKind.senderKeyMessage:
       return 'a group sender-key message: not read yet';
   }
-  sessions[sender] = decrypted.session;
+  // Through JSON text and back, as LinkedSession's session files are, so a
+  // field the round trip loses breaks the next message here.
+  sessions[sender] = await SessionRecord.fromJson(
+    JsonObject.decode(jsonEncode(decrypted.session.toJson())),
+  );
   final plaintext = unpadPlaintext(decrypted.plaintext, part.version);
   if (plaintext == null) return '$header; decrypted, but the padding is wrong';
   if (part.version != 2) {
     return '$header; decrypted, ${plaintext.length} bytes of version '
         '${part.version}';
   }
-  return '$header; decrypted: ${_describe(plaintext)}';
-}
-
-/// Which fields of the waE2E.Message are set, and for a protocol message
-/// its type and a few sizes: never any content.
-String _describe(Uint8List plaintext) {
-  final e2e.Message message;
-  try {
-    message = e2e.Message.fromBuffer(plaintext);
-  } on InvalidProtocolBufferException catch (error) {
-    return 'not a waE2E.Message ($error)';
-  }
-  final fields = [
-    for (final field in message.info_.byIndex)
-      if (message.hasField(field.tagNumber)) field.name,
-  ];
-  final unknown = message.unknownFields.asMap().keys.toList();
-  final details = <String>[];
-  if (message.hasProtocolMessage()) {
-    final protocol = message.protocolMessage;
-    details.add('protocol type ${protocol.type.name}');
-    if (protocol.hasHistorySyncNotification()) {
-      final sync = protocol.historySyncNotification;
-      final set = [
-        for (final field in sync.info_.byIndex)
-          if (sync.hasField(field.tagNumber)) field.name,
-      ];
-      details.add(
-        'history sync ${sync.syncType.name}, ${sync.fileLength} bytes, '
-        'chunk ${sync.chunkOrder}, notification fields $set',
-      );
-      if (sync.hasInitialHistBootstrapInlinePayload()) {
-        details.add(_describeInline(sync.initialHistBootstrapInlinePayload));
-      }
-    }
-    if (protocol.hasAppStateSyncKeyShare()) {
-      details.add(
-        '${protocol.appStateSyncKeyShare.keys.length} app-state keys',
-      );
-    }
-  }
-  return [
-    'fields $fields',
-    if (unknown.isNotEmpty) 'unknown field numbers $unknown',
-    ...details,
-  ].join('; ');
-}
-
-/// Sizes and counts from a history sync carried inside the notification,
-/// which is a zlib-compressed waHistorySync.HistorySync: never any content.
-String _describeInline(List<int> payload) {
-  final List<int> raw;
-  try {
-    raw = zlib.decode(payload);
-  } on FormatException catch (error) {
-    return 'inline payload of ${payload.length} bytes, not zlib ($error)';
-  }
-  final history.HistorySync sync;
-  try {
-    sync = history.HistorySync.fromBuffer(raw);
-  } on InvalidProtocolBufferException catch (error) {
-    return 'inline payload ${payload.length} bytes, ${raw.length} unzipped, '
-        'not a HistorySync ($error)';
-  }
-  final fields = [
-    for (final field in sync.info_.byIndex)
-      if (sync.hasField(field.tagNumber)) field.name,
-  ];
-  final messages = sync.conversations.fold<int>(
-    0,
-    (total, conversation) => total + conversation.messages.length,
-  );
-  return 'inline payload ${payload.length} bytes, ${raw.length} unzipped: '
-      'HistorySync ${sync.syncType.name}, fields $fields, '
-      '${sync.conversations.length} conversations holding $messages messages, '
-      '${sync.pushnames.length} push names, '
-      '${sync.phoneNumberToLidMappings.length} phone-to-LID mappings';
+  return '$header; decrypted: ${describePlaintext(plaintext)}';
 }
