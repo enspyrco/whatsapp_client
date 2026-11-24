@@ -174,6 +174,11 @@ final class LoginRejected extends LoginAnswer {
   /// The `reason` attribute: 401 means the device was logged out.
   final String? reason;
   final Node node;
+
+  /// The phone removed this device; its credentials will never log in
+  /// again.
+  // wire-ok: the reason code the server writes, read where it arrives
+  bool get deviceRemoved => reason == '401';
 }
 
 /// Why this device refuses a pair-success, with the code and text the

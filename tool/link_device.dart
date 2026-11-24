@@ -9,52 +9,16 @@
 // device is left alone.
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/device_pairing.dart';
 import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
 
+import 'device_credentials_file.dart';
 import 'terminal_qr_code.dart';
-
-/// rw------- : the owner reads and writes, nobody else does anything.
-const int _ownerReadWrite = 0x180;
-const int _permissionBits = 0x1ff;
 
 const String _clearScreen = '\x1b[2J\x1b[H';
 
-File _credentialsPath(Map<String, String> environment) {
-  final stateHome = environment['XDG_STATE_HOME'];
-  final home = environment['HOME'];
-  final String base;
-  if (stateHome != null && stateHome.isNotEmpty) {
-    base = stateHome;
-  } else if (home != null && home.isNotEmpty) {
-    base = '$home/.local/state';
-  } else {
-    throw StateError('neither XDG_STATE_HOME nor HOME is set');
-  }
-  return File('$base/intersyntactic/whatsapp/device.json');
-}
-
-/// Saves [credentials], then reads back the file's mode and refuses the
-/// link, deleting the file, unless only its owner can read it.
-Future<void> _saveOwnerOnly(
-  CredentialsFile file,
-  DeviceCredentials credentials,
-) async {
-  await file.save(credentials);
-  final mode = (await file.file.stat()).mode & _permissionBits;
-  if (mode != _ownerReadWrite) {
-    await file.file.delete();
-    throw FileSystemException(
-      'the credentials file came out mode ${mode.toRadixString(8)}, '
-      'not 600, so it was deleted',
-      file.file.path,
-    );
-  }
-}
-
 Future<void> main() async {
-  final file = CredentialsFile(_credentialsPath(Platform.environment));
+  final file = deviceCredentialsFile(Platform.environment);
   final saved = await file.load();
   if (saved?.account case final account?) {
     stdout.writeln(
@@ -69,7 +33,7 @@ Future<void> main() async {
   try {
     await for (final event in linkDevice(
       keys: keys,
-      save: (credentials) => _saveOwnerOnly(file, credentials),
+      save: (credentials) => saveOwnerOnly(file, credentials),
     )) {
       switch (event) {
         case QrCodeReady(:final code, :final validFor):
