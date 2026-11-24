@@ -2,6 +2,8 @@
 // post-login pre-key top-up and active mark, refills on the server's
 // count notification, and the ways each can go wrong.
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
@@ -9,8 +11,18 @@ import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
+import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
+    as e2e;
+import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
+import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
+import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
+import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
+import 'package:is_whatsapp_linked_device/src/signal/ratchet_keys.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_whatsapp_server.dart';
@@ -101,11 +113,15 @@ void main() {
   /// accepts.
   Future<ServerSide> start({
     Future<void> Function(DeviceCredentials)? save,
+    MessageReceiver? receiver,
+    PartDecrypter? decrypt,
   }) async {
     final keys = credentials.keys;
     final starting = LinkedSession.start(
       credentials: credentials,
       save: save ?? (c) async => saved.add(c),
+      receiver: receiver,
+      decrypt: decrypt,
       open: (payload) => whatsApp.open(keys.noiseKey, payload),
       sleep: _never,
     );
@@ -309,4 +325,372 @@ void main() {
     expect(await next(), isA<SessionEnded>());
     expect(await events.moveNext(), isFalse);
   });
+
+  group('receiving', () {
+    late List<String> log;
+    late List<ReceivedMessage> delivered;
+    late _Sessions sessions;
+    late MessageReceiver receiver;
+
+    setUp(() async {
+      log = [];
+      delivered = [];
+      sessions = _Sessions(log);
+      final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
+      credentials = credentials.withOneTimePreKeys(
+        held.uploadedThrough(batch.last.id),
+      );
+      receiver = (
+        sessions: sessions,
+        deliver: (message) async {
+          log.add('deliver ${message.id}/${message.part}');
+          delivered.add(message);
+        },
+      );
+    });
+
+    Future<ServerSide> startReceiving({MessageReceiver? using}) => start(
+      save: (c) async {
+        log.add('credentials');
+        saved.add(c);
+      },
+      receiver: using ?? receiver,
+      decrypt: _fakeDecrypt,
+    );
+
+    /// The next stanza the client sends that is not an iq: the post-login
+    /// iqs go unanswered here.
+    Future<Node> nextSent(ServerSide server) async {
+      while (true) {
+        final node = await server.receive();
+        if (node.tag != 'iq') return node;
+      }
+    }
+
+    Future<void> expectReceiptFor(ServerSide server, String id) async {
+      final receipt = await nextSent(server);
+      expect(receipt.tag, 'receipt');
+      expect(_text(receipt, 'id'), id);
+    }
+
+    test('a message from our phone is handed over, kept, then receipted '
+        'as sender', () async {
+      final server = await startReceiving();
+      await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
+      expect(
+        await next(),
+        isA<MessageReceipted>()
+            .having((e) => e.id, 'id', 'm1')
+            .having((e) => e.parts, 'parts', 1)
+            .having((e) => e.again, 'again', 0),
+      );
+      expect(log, [
+        'deliver m1/0',
+        'session 100000000000004_1.0',
+        'credentials',
+      ]);
+      expect(saved.last.oneTimePreKeys[PreKeyId.parse(7)!], isNull);
+      expect(saved.last.oneTimePreKeys[PreKeyId.parse(6)!], isNotNull);
+      final [message] = delivered;
+      expect(message.fromThisAccount, isTrue);
+      expect(message.sender, _ownPhone);
+      expect(
+        message.content,
+        isA<E2EContent>().having(
+          (c) => c.message.conversation,
+          'conversation',
+          'hi',
+        ),
+      );
+
+      final receipt = await nextSent(server);
+      expect(receipt.tag, 'receipt');
+      expect(_text(receipt, 'id'), 'm1');
+      expect(receipt.attributes['to'], JidValue(_ownPhone));
+      expect(_text(receipt, 'type'), 'sender');
+    });
+
+    test('a protocol message between our devices gets the peer receipt '
+        'first', () async {
+      final server = await startReceiving();
+      await server.send(
+        _message('m2', _ownPhone, [_Fake.protocol], peer: true),
+      );
+      expect(await next(), isA<MessageReceipted>());
+      final peerReceipt = await nextSent(server);
+      expect(_text(peerReceipt, 'type'), 'peer_msg');
+      expect(
+        peerReceipt.attributes['to'],
+        const JidValue(UserAtServerJid('61400000000', JidServer.user)),
+      );
+      final receipt = await nextSent(server);
+      expect(_text(receipt, 'type'), 'sender');
+      expect(log, ['deliver m2/0', 'session 100000000000004_1.0']);
+    });
+
+    test('a message from someone else is receipted inactive', () async {
+      final server = await startReceiving();
+      await server.send(_message('m3', _friend, [_Fake.protocol]));
+      expect(await next(), isA<MessageReceipted>());
+      final receipt = await nextSent(server);
+      expect(_text(receipt, 'type'), 'inactive');
+      expect(receipt.attributes['to'], JidValue(_friend));
+      expect(delivered.single.fromThisAccount, isFalse);
+    });
+
+    test('a message already handed over is receipted, not handed over '
+        'again', () async {
+      final server = await startReceiving();
+      await server.send(_message('m4', _ownPhone, [_Fake.duplicate]));
+      expect(
+        await next(),
+        isA<MessageReceipted>()
+            .having((e) => e.parts, 'parts', 0)
+            .having((e) => e.again, 'again', 1),
+      );
+      expect(log, isEmpty);
+      await expectReceiptFor(server, 'm4');
+    });
+
+    test('an undecryptable message is left on the server', () async {
+      final server = await startReceiving();
+      await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+      expect(
+        await next(),
+        isA<MessageNotRead>().having(
+          (e) => e.reason,
+          'reason',
+          NotReadReason.undecryptable,
+        ),
+      );
+      await server.send(_message('m6', _ownPhone, [_Fake.protocol]));
+      expect(await next(), isA<MessageReceipted>());
+      await expectReceiptFor(server, 'm6');
+      expect(log, ['deliver m6/0', 'session 100000000000004_1.0']);
+    });
+
+    test('bad padding leaves it on the server, keeping nothing', () async {
+      final server = await startReceiving();
+      await server.send(_message('m7', _ownPhone, [_Fake.badPadding]));
+      expect(
+        await next(),
+        isA<MessageNotRead>().having(
+          (e) => e.reason,
+          'reason',
+          NotReadReason.badPadding,
+        ),
+      );
+      await server.send(_message('m8', _ownPhone, [_Fake.protocol]));
+      expect(await next(), isA<MessageReceipted>());
+      await expectReceiptFor(server, 'm8');
+      expect(log, ['deliver m8/0', 'session 100000000000004_1.0']);
+    });
+
+    test(
+      'when handing over fails, nothing is kept and no receipt is sent',
+      () async {
+        var fail = true;
+        final server = await startReceiving(
+          using: (
+            sessions: sessions,
+            deliver: (message) async {
+              if (fail) {
+                fail = false;
+                throw const FileSystemException('disk full');
+              }
+              log.add('deliver ${message.id}/${message.part}');
+            },
+          ),
+        );
+        await server.send(_message('m9', _ownPhone, [_Fake.preKey]));
+        expect(
+          await next(),
+          isA<SessionTrouble>().having(
+            (e) => e.doing,
+            'doing',
+            'receiving message m9',
+          ),
+        );
+        expect(log, isEmpty);
+        expect(saved, isEmpty);
+        await server.send(_message('m9', _ownPhone, [_Fake.preKey]));
+        expect(await next(), isA<MessageReceipted>());
+        await expectReceiptFor(server, 'm9');
+        expect(log, [
+          'deliver m9/0',
+          'session 100000000000004_1.0',
+          'credentials',
+        ]);
+      },
+    );
+
+    test(
+      'state="false" keeps no session, but still drops the pre-key',
+      () async {
+        final server = await startReceiving();
+        await server.send(
+          _message('m10', _ownPhone, [_Fake.preKey], state: 'false'),
+        );
+        expect(await next(), isA<MessageReceipted>());
+        expect(log, ['deliver m10/0', 'credentials']);
+        expect(saved.last.oneTimePreKeys[PreKeyId.parse(7)!], isNull);
+        await expectReceiptFor(server, 'm10');
+      },
+    );
+
+    test('a plaintext that is not a waE2E.Message is refused with a '
+        'negative ack, its session kept', () async {
+      final server = await startReceiving();
+      await server.send(_message('m11', _ownPhone, [_Fake.notProtobuf]));
+      expect(await next(), isA<MessageRefused>());
+      expect(log, ['session 100000000000004_1.0']);
+      final ack = await nextSent(server);
+      expect(ack.tag, 'ack');
+      expect(_text(ack, 'class'), 'message');
+      expect(_text(ack, 'id'), 'm11');
+      expect(_text(ack, 'error'), '491');
+    });
+
+    test('a part of a kind not read here leaves it on the server', () async {
+      final server = await startReceiving();
+      await server.send(_message('m12', _ownPhone, [], unknownKind: true));
+      expect(
+        await next(),
+        isA<MessageNotRead>().having(
+          (e) => e.reason,
+          'reason',
+          NotReadReason.unknownPart,
+        ),
+      );
+      await server.send(_message('m13', _ownPhone, [_Fake.protocol]));
+      expect(await next(), isA<MessageReceipted>());
+      await expectReceiptFor(server, 'm13');
+    });
+
+    test('without a receiver, messages are left alone', () async {
+      final server = await start();
+      await server.send(_message('m14', _ownPhone, [_Fake.preKey]));
+      expect(await next(), isA<NodeUnhandled>());
+      await server.send(_countNotification(40));
+      final ack = await nextSent(server);
+      expect(ack.tag, 'ack');
+      expect(_text(ack, 'class'), 'notification');
+    });
+  });
+}
+
+final _ownPhone = DeviceJid('100000000000004', JidDomain.lid, 0);
+
+final _friend = DeviceJid('61411111111', JidDomain.whatsapp, 0);
+
+/// What [_fakeDecrypt] does with a part, chosen by its one byte.
+enum _Fake {
+  /// Decrypts a text message, using one-time pre-key 7.
+  preKey,
+
+  /// Decrypts a protocol message.
+  protocol,
+  duplicate,
+  badMac,
+  badPadding,
+  notProtobuf,
+}
+
+Node _message(
+  String id,
+  Jid from,
+  List<_Fake> parts, {
+  bool peer = false,
+  String? state,
+  bool unknownKind = false,
+}) => Node(
+  'message',
+  attributes: {
+    'from': JidValue(from),
+    'type': const TextValue('text'),
+    'id': TextValue(id),
+    if (peer) 'category': const TextValue('peer'),
+    't': const TextValue('1795442775'),
+  },
+  content: ChildrenContent([
+    for (final part in parts)
+      Node(
+        'enc',
+        attributes: {
+          'v': const TextValue('2'),
+          'type': TextValue(part == _Fake.preKey ? 'pkmsg' : 'msg'),
+          if (state != null) 'state': TextValue(state),
+        },
+        content: BytesContent([part.index]),
+      ),
+    if (unknownKind)
+      Node(
+        'enc',
+        attributes: {
+          'v': const TextValue('2'),
+          'type': const TextValue('msmsg'),
+        },
+        content: BytesContent([0]),
+      ),
+  ]),
+);
+
+Uint8List _padded(e2e.Message message) =>
+    Uint8List.fromList([...message.writeToBuffer(), 1]);
+
+Future<Decrypted> _fakeDecrypt(SessionRecord? _, EncryptedPart part) async {
+  final session = SessionRecord(
+    SessionState(
+      rootKey: Uint8List(32),
+      localIdentity: Uint8List(32),
+      remoteIdentity: Uint8List(32),
+      baseKey: Uint8List(32),
+      remoteRegistrationId: 1,
+      senderRatchet: await X25519KeyPair.generate(),
+      senderChain: ChainKey(Uint8List(32), 0),
+      previousCounter: 0,
+      receiverChains: const [],
+    ),
+  );
+  Decrypted ok(List<int> plaintext, [PreKeyId? used]) => (
+    plaintext: Uint8List.fromList(plaintext),
+    session: session,
+    usedPreKey: used,
+  );
+  return switch (_Fake.values[part.ciphertext.single]) {
+    _Fake.preKey => ok(
+      _padded(e2e.Message()..conversation = 'hi'),
+      PreKeyId.parse(7),
+    ),
+    _Fake.protocol => ok(
+      _padded(
+        e2e.Message()
+          ..protocolMessage = (e2e.ProtocolMessage()
+            ..type = e2e.ProtocolMessage_Type.HISTORY_SYNC_NOTIFICATION),
+      ),
+    ),
+    _Fake.duplicate => throw const SignalDecryptException(
+      DecryptFailure.duplicate,
+    ),
+    _Fake.badMac => throw const SignalDecryptException(DecryptFailure.badMac),
+    _Fake.badPadding => ok([7]),
+    _Fake.notProtobuf => ok([0xff, 0xff, 0xff, 1]),
+  };
+}
+
+/// Sessions kept in memory, noting each save in [log].
+final class _Sessions implements SignalSessionStore {
+  _Sessions(this.log);
+
+  final List<String> log;
+  final Map<SignalAddress, SessionRecord> _held = {};
+
+  @override
+  Future<SessionRecord?> load(SignalAddress address) async => _held[address];
+
+  @override
+  Future<void> save(SignalAddress address, SessionRecord session) async {
+    log.add('session $address');
+    _held[address] = session;
+  }
 }

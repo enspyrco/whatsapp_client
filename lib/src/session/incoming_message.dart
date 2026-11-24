@@ -34,13 +34,22 @@ enum EncryptionKind {
 /// One `<enc>` child: its kind, the plaintext format version `v`, and the
 /// ciphertext.
 final class EncryptedPart {
-  const EncryptedPart(this.kind, this.version, this.ciphertext);
+  const EncryptedPart(
+    this.kind,
+    this.version,
+    this.ciphertext, {
+    this.keepsSession = true,
+  });
 
   final EncryptionKind kind;
 
   /// 2 is a padded waE2E.Message; 3 is an unpadded Armadillo payload.
   final int version;
   final Uint8List ciphertext;
+
+  /// False for a pre-key message marked `state="false"`: decrypt it, but
+  /// keep no session from it (whatsmeow's sessionlessSignalStore).
+  final bool keepsSession;
 }
 
 /// A `<message>` stanza.
@@ -51,8 +60,20 @@ final class IncomingMessage {
     this.from,
     this.participant,
     this.parts,
-    this.unknownParts,
-  );
+    this.unknownParts, {
+    required this.recipient,
+    required this.fromPeer,
+    required this.peerMessageType,
+  });
+
+  /// The chat, when [from] is this account's own device sending to it.
+  final Jid? recipient;
+
+  /// `category="peer"`: sent between this account's own devices.
+  final bool fromPeer;
+
+  /// `type="peer_msg"`, which changes the receipt's type.
+  final bool peerMessageType;
 
   final Node node;
   final String id;
@@ -104,6 +125,11 @@ final class IncomingMessage {
       _jid(node.attributes['participant']),
       List.unmodifiable(parts),
       unknown,
+      recipient: _jid(node.attributes['recipient']),
+      // wire-ok: attribute values, read where the node arrives
+      fromPeer: _text(node.attributes['category']) == 'peer',
+      // wire-ok: attribute values, read where the node arrives
+      peerMessageType: _text(node.attributes['type']) == 'peer_msg',
     );
   }
 
@@ -121,8 +147,22 @@ final class IncomingMessage {
       ChildrenContent() || ValueContent() || null => null,
     };
     if (kind == null || version == null || bytes == null) return null;
-    return EncryptedPart(kind, version, Uint8List.fromList(bytes));
+    final stateless =
+        kind == EncryptionKind.preKeyMessage &&
+        // wire-ok: the attribute value, read where the node arrives
+        _text(enc.attributes['state']) == 'false';
+    return EncryptedPart(
+      kind,
+      version,
+      Uint8List.fromList(bytes),
+      keepsSession: !stateless,
+    );
   }
+
+  static String? _text(NodeValue? value) => switch (value) {
+    TextValue(:final text) => text,
+    JidValue() || null => null,
+  };
 
   static Jid? _jid(NodeValue? value) => switch (value) {
     JidValue(:final jid) => jid,

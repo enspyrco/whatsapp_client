@@ -3,13 +3,18 @@
 // for a while, printing what happens. Node contents are never printed:
 // only each unhandled node's tag, type and sender.
 //
-//   dart run tool/log_in.dart [minutes] [--save-messages]
+//   dart run tool/log_in.dart [minutes] [--save-messages | --receive]
 //
 // minutes defaults to 2; Ctrl-C ends it early. --save-messages writes each
 // <message> stanza, encoded, into captured/ beside the credentials, one
 // file per message named by its first ciphertext's hash, so a decrypter
 // can be run on them offline. They are not acknowledged, so the server
 // delivers them again at the next login.
+//
+// --receive decrypts each message, prints what kind it is (never what it
+// says), keeps the Signal sessions in sessions/ beside the credentials, and
+// sends the receipts that let the server delete it, which cannot be undone.
+// Without it, messages are left on the server.
 //
 // Never run it while another client is logged in with the same
 // credentials: the second login makes the server end the first (440).
@@ -21,7 +26,10 @@ import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
+import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 
+import 'describe_message.dart';
 import 'device_credentials_file.dart';
 
 String _attribute(Node node, String name) => switch (node.attributes[name]) {
@@ -32,19 +40,21 @@ String _attribute(Node node, String name) => switch (node.attributes[name]) {
 
 Future<void> main(List<String> arguments) async {
   const saveFlag = '--save-messages';
+  const receiveFlag = '--receive';
   final saveMessages = arguments.contains(saveFlag);
+  final receive = arguments.contains(receiveFlag);
   final rest = [
     for (final argument in arguments)
       // wire-ok: the command line, read where it arrives
-      if (argument != saveFlag) argument,
+      if (argument != saveFlag && argument != receiveFlag) argument,
   ];
   final minutes = switch (rest) {
     [] => 2,
     [final text] => int.tryParse(text),
     _ => null,
   };
-  if (minutes == null || minutes < 1) {
-    stderr.writeln('usage: log_in [minutes] [--save-messages]');
+  if (minutes == null || minutes < 1 || (saveMessages && receive)) {
+    stderr.writeln('usage: log_in [minutes] [--save-messages | --receive]');
     exit(64);
   }
   final file = deviceCredentialsFile(Platform.environment);
@@ -66,6 +76,14 @@ Future<void> main(List<String> arguments) async {
   final session = await LinkedSession.start(
     credentials: saved,
     save: (credentials) => saveOwnerOnly(file, credentials),
+    receiver: receive
+        ? (
+            sessions: SignalSessionFiles(
+              Directory('${file.file.parent.path}/sessions'),
+            ),
+            deliver: _print,
+          )
+        : null,
   );
   final stop = Timer(Duration(minutes: minutes), session.close);
   final interrupted = ProcessSignal.sigint.watch().listen((_) {
@@ -112,6 +130,17 @@ Future<void> main(List<String> arguments) async {
             '(${message.unknownParts} unknown) to $path',
           );
         }
+      case MessageReceipted(:final id, :final parts, :final again):
+        stdout.writeln(
+          '$now receipted $id: $parts parts handed over, '
+          '$again already had been',
+        );
+      case MessageNotRead(:final id, :final reason, :final detail):
+        stdout.writeln('$now left on the server: $id, ${reason.name} $detail');
+        exitCode = 1;
+      case MessageRefused(:final id, :final detail):
+        stdout.writeln('$now refused $id: $detail');
+        exitCode = 1;
       case SessionTrouble(:final doing, :final error):
         stdout.writeln('$now trouble $doing: $error');
         exitCode = 1;
@@ -126,6 +155,20 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln('Not handled yet, by kind: $unhandled');
   }
   exit(exitCode);
+}
+
+/// Prints what a received message is, never what it says.
+Future<void> _print(ReceivedMessage message) async {
+  final now = DateTime.now().toIso8601String().substring(11, 19);
+  final what = switch (message.content) {
+    E2EContent(message: final content) => describeMessage(content),
+    ArmadilloContent(:final payload) => '${payload.length} bytes of Armadillo',
+  };
+  final ours = message.fromThisAccount ? ' (this account)' : '';
+  stdout.writeln(
+    '$now received ${message.id} part ${message.part} '
+    'from ${message.sender}$ours: $what',
+  );
 }
 
 /// Creates [folder] if needed and makes it owner-only either way.

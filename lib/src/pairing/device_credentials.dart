@@ -5,6 +5,7 @@ import 'package:checked_json/checked_json.dart';
 
 import '../registration/registration.dart';
 import '../signal/one_time_pre_keys.dart';
+import '../storage/owner_only_files.dart';
 import 'linked_account.dart';
 
 /// Everything a device must keep to log in again and to be written to: its
@@ -54,10 +55,11 @@ final class DeviceCredentials {
 
 /// Keeps [DeviceCredentials] in one JSON file that only its owner can read.
 final class CredentialsFile {
-  CredentialsFile(this.file, {this._run = Process.run});
+  CredentialsFile(this.file, {ProgramRunner run = Process.run})
+    : _files = OwnerOnlyFiles(run: run);
 
   final File file;
-  final Future<ProcessResult> Function(String, List<String>) _run;
+  final OwnerOnlyFiles _files;
 
   /// The saved credentials, or null when nothing has been saved.
   Future<DeviceCredentials?> load() async {
@@ -67,38 +69,7 @@ final class CredentialsFile {
     );
   }
 
-  /// Replaces the file in one step, so a crash leaves the old credentials
-  /// or the new ones, never half of either. The new file is made
-  /// owner-only before the secrets go into it, and so is its folder when
-  /// this creates it; a folder that already exists keeps its mode.
-  Future<void> save(DeviceCredentials credentials) async {
-    final folder = file.parent;
-    if (!await folder.exists()) {
-      await folder.create(recursive: true);
-      await _ownerOnly('700', folder.path);
-    }
-    final staging = File('${file.path}.new');
-    await staging.writeAsString('');
-    try {
-      await _ownerOnly('600', staging.path);
-    } on FileSystemException {
-      await staging.delete();
-      rethrow;
-    }
-    await staging.writeAsString(
-      jsonEncode(await credentials.toJson()),
-      flush: true,
-    );
-    await staging.rename(file.path);
-  }
-
-  Future<void> _ownerOnly(String mode, String path) async {
-    final chmod = await _run('chmod', [mode, path]);
-    if (chmod.exitCode != 0) {
-      throw FileSystemException(
-        'could not make it owner-only: ${chmod.stderr}',
-        path,
-      );
-    }
-  }
+  /// Replaces the file in one step, owner-only: see [OwnerOnlyFiles].
+  Future<void> save(DeviceCredentials credentials) async =>
+      _files.replace(file, jsonEncode(await credentials.toJson()));
 }
