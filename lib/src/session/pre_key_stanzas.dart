@@ -8,6 +8,7 @@ import '../binary/node.dart';
 import '../pairing/pairing_stanzas.dart';
 import '../registration/registration.dart';
 import '../signal/one_time_pre_keys.dart';
+import 'stanza_acknowledgements.dart';
 
 /// How many keys an ordinary upload sends: whatsmeow's WantedPreKeyCount.
 const int preKeyBatchSize = 50;
@@ -106,17 +107,6 @@ final class ServerNotification {
     );
   }
 
-  /// The ack whatsmeow's sendAck writes for it: same class, id and type,
-  /// back to whoever sent it.
-  Node acknowledgement() => Node(
-    'ack',
-    attributes: {
-      'class': TextValue(node.tag),
-      'id': ?node.attributes['id'],
-      'to': ?node.attributes['from'],
-      'participant': ?node.attributes['participant'],
-      'recipient': ?node.attributes['recipient'],
-      'type': ?node.attributes['type'],
-    },
-  );
+  /// The ack that stops the server sending it again.
+  Node acknowledgement() => acknowledgementOf(node);
 }

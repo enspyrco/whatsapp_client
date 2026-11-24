@@ -576,8 +576,45 @@ void main() {
       expect(ack.tag, 'ack');
       expect(_text(ack, 'class'), 'notification');
     });
+
+    test('a receipt is acknowledged even without a receiver', () async {
+      final server = await start();
+      await server.send(_receipt('r1', type: 'read'));
+      expect(await next(), isA<NodeUnhandled>());
+      final ack = await nextSent(server);
+      expect(ack.tag, 'ack');
+      expect(ack.attributes, {
+        'class': const TextValue('receipt'),
+        'id': const TextValue('r1'),
+        'to': JidValue(_contact),
+        'type': const TextValue('read'),
+      });
+    });
+
+    test('a retry receipt is not acknowledged', () async {
+      final server = await start();
+      await server.send(_receipt('r2', type: 'retry'));
+      expect(await next(), isA<NodeUnhandled>());
+      await server.send(_receipt('r3'));
+      expect(await next(), isA<NodeUnhandled>());
+      final ack = await nextSent(server);
+      expect(_text(ack, 'id'), 'r3', reason: 'r2 got no ack');
+      expect(ack.attributes.containsKey('type'), isFalse);
+    });
   });
 }
+
+final _contact = DeviceJid('100000000000009', JidDomain.lid, 9);
+
+/// A receipt from [_contact] for message [id].
+Node _receipt(String id, {String? type}) => Node(
+  'receipt',
+  attributes: {
+    'from': JidValue(_contact),
+    'id': TextValue(id),
+    'type': ?(type == null ? null : TextValue(type)),
+  },
+);
 
 final _ownPhone = DeviceJid('100000000000004', JidDomain.lid, 0);
 
