@@ -231,14 +231,14 @@ final class LinkedSession {
   ///
   /// [open] connects to WhatsApp (the real server by default); [decrypt]
   /// decrypts a part (this device's Signal receiver by default); [sleep]
-  /// waits between keep-alive pings (a real timer by default).
+  /// waits between keep-alive pings (a timer by default).
   static Future<LinkedSession> start({
     required DeviceCredentials credentials,
     required Future<void> Function(DeviceCredentials credentials) save,
     MessageReceiver? receiver,
     ConnectionOpener? open,
     PartDecrypter? decrypt,
-    Future<void> Function(Duration duration) sleep = _realSleep,
+    Future<void> Function(Duration duration) sleep = _delay,
     Random? random,
   }) async {
     final account = credentials.account;
@@ -633,7 +633,7 @@ final class LinkedSession {
   }
 }
 
-Future<void> _realSleep(Duration duration) => Future<void>.delayed(duration);
+Future<void> _delay(Duration duration) => Future<void>.delayed(duration);
 
 E2EContent? _e2eContent(Uint8List plaintext) {
   try {
