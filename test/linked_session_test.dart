@@ -20,6 +20,8 @@ import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/ratchet_keys.dart';
+import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
+import 'package:is_whatsapp_linked_device/src/signal/sender_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
@@ -27,6 +29,7 @@ import 'package:test/test.dart';
 
 import 'support/fake_whatsapp_server.dart';
 import 'support/pair_success_fixture.dart';
+import 'support/sender_key_sender.dart';
 
 Future<void> _never(Duration _) => Completer<void>().future;
 
@@ -330,18 +333,24 @@ void main() {
     late List<String> log;
     late List<ReceivedMessage> delivered;
     late _Sessions sessions;
+    late _SenderKeys senderKeys;
     late MessageReceiver receiver;
+
+    /// What a [_Fake.senderKey] part carries.
+    var distribution = <int>[];
 
     setUp(() async {
       log = [];
       delivered = [];
       sessions = _Sessions(log);
+      senderKeys = _SenderKeys(log);
       final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
       credentials = credentials.withOneTimePreKeys(
         held.uploadedThrough(batch.last.id),
       );
       receiver = (
         sessions: sessions,
+        senderKeys: senderKeys,
         deliver: (message) async {
           log.add('deliver ${message.id}/${message.part}');
           delivered.add(message);
@@ -355,7 +364,7 @@ void main() {
         saved.add(c);
       },
       receiver: using ?? receiver,
-      decrypt: _fakeDecrypt,
+      decrypt: (session, part) => _fakeDecrypt(session, part, distribution),
     );
 
     /// The next stanza the client sends that is not an iq: the post-login
@@ -501,6 +510,7 @@ void main() {
         final server = await startReceiving(
           using: (
             sessions: sessions,
+            senderKeys: senderKeys,
             deliver: (message) async {
               if (fail) {
                 fail = false;
@@ -611,6 +621,232 @@ void main() {
       expect(_text(ack, 'id'), 'r3', reason: 'r2 got no ack');
       expect(ack.attributes.containsKey('type'), isFalse);
     });
+
+    group('in a group', () {
+      final friendAddress = SignalAddress.of(_friend).toString();
+
+      TypeMatcher<MessageReceipted> receipted(
+        String id, {
+        int parts = 1,
+        int again = 0,
+      }) => isA<MessageReceipted>()
+          .having((e) => e.id, 'id', id)
+          .having((e) => e.parts, 'parts', parts)
+          .having((e) => e.again, 'again', again);
+
+      String? text(ReceivedMessage message) => switch (message.content) {
+        E2EContent(:final message) => message.conversation,
+        ArmadilloContent() => null,
+      };
+
+      test('the sender key from a direct part is kept before the group '
+          'part it opens', () async {
+        final sender = await SenderKeySender.start(keyId: 9);
+        distribution = sender.distribution();
+        final server = await startReceiving();
+        await server.send(
+          _groupMessage('g1', _friend, [
+            _senderKeyPart(),
+            await _groupPart(sender, 'hello group'),
+          ]),
+        );
+        expect(
+          await next(),
+          isA<SenderKeyKept>()
+              .having((e) => e.id, 'id', 'g1')
+              .having((e) => e.keyId, 'keyId', 9)
+              .having((e) => e.group.group, 'group', _group),
+        );
+        expect(
+          await next(),
+          receipted('g1', parts: 2).having((e) => e.kinds, 'kinds', [
+            EncryptionKind.message,
+            EncryptionKind.senderKeyMessage,
+          ]),
+        );
+        expect(log, [
+          'deliver g1/0',
+          'session $friendAddress',
+          'sender key $friendAddress',
+          'deliver g1/1',
+          'sender key $friendAddress',
+        ]);
+        expect(delivered.last.chat, _group);
+        expect(delivered.last.sender, _friend);
+        expect(text(delivered.last), 'hello group');
+        final receipt = await nextSent(server);
+        expect(_text(receipt, 'id'), 'g1');
+        expect(receipt.attributes['participant'], JidValue(_friend));
+      });
+
+      test('a later group message is read with the kept key', () async {
+        final sender = await SenderKeySender.start();
+        distribution = sender.distribution();
+        final server = await startReceiving();
+        await server.send(_groupMessage('g2', _friend, [_senderKeyPart()]));
+        expect(await next(), isA<SenderKeyKept>());
+        expect(await next(), receipted('g2'));
+        await sender.encrypt([1]); // one the server lost: skipped, kept
+        await server.send(
+          _groupMessage('g3', _friend, [await _groupPart(sender, 'third')]),
+        );
+        expect(await next(), receipted('g3'));
+        expect(text(delivered.last), 'third');
+      });
+
+      test(
+        'a group message with no sender key is left on the server',
+        () async {
+          final sender = await SenderKeySender.start();
+          final server = await startReceiving();
+          await server.send(
+            _groupMessage('g4', _friend, [await _groupPart(sender, 'lost')]),
+          );
+          expect(
+            await next(),
+            isA<MessageNotRead>()
+                .having((e) => e.reason, 'reason', NotReadReason.undecryptable)
+                .having((e) => e.detail, 'detail', contains('noSenderKey')),
+          );
+          expect(log, isEmpty);
+          await server.send(_message('m15', _friend, [_Fake.protocol]));
+          expect(await next(), receipted('m15'));
+          await expectReceiptFor(server, 'm15');
+        },
+      );
+
+      test('a group message sent before the key was given is receipted '
+          'unread', () async {
+        final sender = await SenderKeySender.start();
+        final early = await _groupPart(sender, 'before you joined');
+        distribution = sender.distribution();
+        final server = await startReceiving();
+        await server.send(
+          _groupMessage('g5', _friend, [_senderKeyPart(), early]),
+        );
+        expect(await next(), isA<SenderKeyKept>());
+        expect(
+          await next(),
+          receipted('g5').having((e) => e.neverReadable, 'neverReadable', 1),
+        );
+        expect(delivered, hasLength(1));
+        await expectReceiptFor(server, 'g5');
+      });
+
+      test('a stanza sent twice hands its group part over once: the key '
+          'given again does not wind the chain back', () async {
+        final sender = await SenderKeySender.start();
+        distribution = sender.distribution();
+        final stanza = _groupMessage('g6', _friend, [
+          _senderKeyPart(),
+          await _groupPart(sender, 'once'),
+        ]);
+        final server = await startReceiving();
+        await server.send(stanza);
+        expect(await next(), isA<SenderKeyKept>());
+        expect(await next(), receipted('g6', parts: 2));
+        await server.send(stanza);
+        expect(await next(), isA<SenderKeyKept>());
+        expect(await next(), receipted('g6', again: 1));
+        expect([for (final m in delivered) text(m)], ['', 'once', '']);
+      });
+
+      test('when handing over the group part fails, its key is not moved '
+          'on, and the redelivery reads it', () async {
+        final sender = await SenderKeySender.start();
+        distribution = sender.distribution();
+        var fail = true;
+        final server = await startReceiving(
+          using: (
+            sessions: sessions,
+            senderKeys: senderKeys,
+            deliver: (message) async {
+              if (message.part == 1 && fail) {
+                fail = false;
+                throw const FileSystemException('disk full');
+              }
+              log.add('deliver ${message.id}/${message.part}');
+              delivered.add(message);
+            },
+          ),
+        );
+        final stanza = _groupMessage('g7', _friend, [
+          _senderKeyPart(),
+          await _groupPart(sender, 'after the crash'),
+        ]);
+        await server.send(stanza);
+        expect(await next(), isA<SenderKeyKept>());
+        expect(await next(), isA<SessionTrouble>());
+        await server.send(stanza);
+        expect(await next(), isA<SenderKeyKept>());
+        expect(await next(), receipted('g7', parts: 2));
+        expect(text(delivered.last), 'after the crash');
+      });
+
+      test(
+        'a sender key sent from our own phone is unwrapped and kept',
+        () async {
+          final sender = await SenderKeySender.start(keyId: 4);
+          distribution = sender.distribution();
+          final server = await startReceiving();
+          await server.send(
+            _groupMessage('g8', _ownPhone, [
+              _enc('msg', [_Fake.senderKeyFromOwnDevice.index]),
+              await _groupPart(sender, 'from my phone'),
+            ]),
+          );
+          expect(
+            await next(),
+            isA<SenderKeyKept>().having((e) => e.keyId, 'keyId', 4),
+          );
+          expect(await next(), receipted('g8', parts: 2));
+          expect(text(delivered.last), 'from my phone');
+          expect(delivered.last.fromThisAccount, isTrue);
+        },
+      );
+
+      test('a malformed sender key is reported and skipped', () async {
+        distribution = [0x33, 0xff];
+        final server = await startReceiving();
+        await server.send(_groupMessage('g9', _friend, [_senderKeyPart()]));
+        expect(
+          await next(),
+          isA<SessionTrouble>().having(
+            (e) => e.doing,
+            'doing',
+            'reading the sender key in message g9',
+          ),
+        );
+        expect(await next(), receipted('g9'));
+      });
+
+      test(
+        'a sender-key part outside a group leaves it on the server',
+        () async {
+          final sender = await SenderKeySender.start();
+          final server = await startReceiving();
+          await server.send(
+            Node(
+              'message',
+              attributes: {
+                'from': JidValue(_friend),
+                'type': const TextValue('text'),
+                'id': const TextValue('m16'),
+              },
+              content: ChildrenContent([await _groupPart(sender, 'odd')]),
+            ),
+          );
+          expect(
+            await next(),
+            isA<MessageNotRead>().having(
+              (e) => e.reason,
+              'reason',
+              NotReadReason.unknownPart,
+            ),
+          );
+        },
+      );
+    });
   });
 }
 
@@ -641,7 +877,43 @@ enum _Fake {
   badMac,
   badPadding,
   notProtobuf,
+
+  /// Decrypts a sender-key distribution message.
+  senderKey,
+
+  /// Decrypts one wrapped as sent from this account's own device.
+  senderKeyFromOwnDevice,
 }
+
+final _group = const UserAtServerJid('120363000000000000', JidServer.group);
+
+/// A group stanza from [participant], with [parts] as its `<enc>`s.
+Node _groupMessage(String id, Jid participant, List<Node> parts) => Node(
+  'message',
+  attributes: {
+    'from': JidValue(_group),
+    'participant': JidValue(participant),
+    'type': const TextValue('text'),
+    'id': TextValue(id),
+    't': const TextValue('1795442775'),
+  },
+  content: ChildrenContent(parts),
+);
+
+Node _enc(String type, List<int> bytes) => Node(
+  'enc',
+  attributes: {'v': const TextValue('2'), 'type': TextValue(type)},
+  content: BytesContent(bytes),
+);
+
+/// A direct part that [_fakeDecrypt] opens to a sender-key distribution.
+Node _senderKeyPart() => _enc('msg', [_Fake.senderKey.index]);
+
+/// [text] as [sender]'s next group message, padded as WhatsApp pads.
+Future<Node> _groupPart(SenderKeySender sender, String text) async => _enc(
+  'skmsg',
+  await sender.encrypt(_padded(e2e.Message()..conversation = text)),
+);
 
 Node _message(
   String id,
@@ -685,7 +957,11 @@ Node _message(
 Uint8List _padded(e2e.Message message) =>
     Uint8List.fromList([...message.writeToBuffer(), 1]);
 
-Future<Decrypted> _fakeDecrypt(SessionRecord? _, EncryptedPart part) async {
+Future<Decrypted> _fakeDecrypt(
+  SessionRecord? _,
+  EncryptedPart part,
+  List<int> distribution,
+) async {
   final session = SessionRecord(
     SessionState(
       rootKey: Uint8List(32),
@@ -722,7 +998,40 @@ Future<Decrypted> _fakeDecrypt(SessionRecord? _, EncryptedPart part) async {
     _Fake.badMac => throw const SignalDecryptException(DecryptFailure.badMac),
     _Fake.badPadding => ok([7]),
     _Fake.notProtobuf => ok([0xff, 0xff, 0xff, 1]),
+    _Fake.senderKey => ok(_padded(_carrying(distribution))),
+    _Fake.senderKeyFromOwnDevice => ok(
+      _padded(
+        e2e.Message()
+          ..deviceSentMessage = (e2e.DeviceSentMessage()
+            ..destinationJID = '${_group.user}@${_group.server.wire}'
+            ..message = _carrying(distribution)),
+      ),
+    ),
   };
+}
+
+e2e.Message _carrying(List<int> distribution) =>
+    e2e.Message()
+      ..senderKeyDistributionMessage = (e2e.SenderKeyDistributionMessage()
+        ..groupID = '${_group.user}@${_group.server.wire}'
+        ..axolotlSenderKeyDistributionMessage = distribution);
+
+/// Sender keys kept in memory, noting each save in [log].
+final class _SenderKeys implements SenderKeyStore {
+  _SenderKeys(this.log);
+
+  final List<String> log;
+  final Map<SenderKeyName, SenderKeyRecord> _held = {};
+
+  @override
+  Future<SenderKeyRecord> load(SenderKeyName name) async =>
+      _held[name] ?? SenderKeyRecord.empty;
+
+  @override
+  Future<void> save(SenderKeyName name, SenderKeyRecord record) async {
+    log.add('sender key ${name.sender}');
+    _held[name] = record;
+  }
 }
 
 /// Sessions kept in memory, noting each save in [log].

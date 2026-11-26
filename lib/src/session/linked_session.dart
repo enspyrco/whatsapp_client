@@ -19,6 +19,8 @@ import '../pairing/pairing_stanzas.dart';
 import '../registration/registration.dart';
 import '../proto/waE2E/WAWebProtobufsE2E.pb.dart' as e2e;
 import '../signal/one_time_pre_keys.dart';
+import '../signal/sender_key_files.dart';
+import '../signal/sender_keys.dart';
 import '../signal/signal_address.dart';
 import '../signal/signal_decrypter.dart';
 import '../signal/signal_session_files.dart';
@@ -79,6 +81,7 @@ final class MessageReceipted extends SessionEvent {
     required this.kinds,
     required this.parts,
     required this.again,
+    this.neverReadable = 0,
   });
 
   final String id;
@@ -93,6 +96,21 @@ final class MessageReceipted extends SessionEvent {
   /// How many parts had already been handed over: a redelivery after a
   /// crash, or the server sending it twice.
   final int again;
+
+  /// How many group parts were sent before this device was given the
+  /// sender's key: no retry can bring that key, so they are receipted
+  /// unread.
+  final int neverReadable;
+}
+
+/// The message [id] carried [group]'s sender key [keyId], now kept, so
+/// group messages under it can be read.
+final class SenderKeyKept extends SessionEvent {
+  const SenderKeyKept(this.id, this.group, this.keyId);
+
+  final String id;
+  final SenderKeyName group;
+  final int keyId;
 }
 
 /// The message [id] started a Signal session with the one-time pre-key
@@ -166,9 +184,10 @@ final class SessionEnded extends SessionEvent {
 }
 
 /// Where a session's decrypted messages go, and where the Signal sessions
-/// they were decrypted in are kept.
+/// and group sender keys they were decrypted with are kept.
 typedef MessageReceiver = ({
   SignalSessionStore sessions,
+  SenderKeyStore senderKeys,
   Future<void> Function(ReceivedMessage message) deliver,
 });
 
@@ -335,27 +354,86 @@ final class LinkedSession {
       return;
     }
     final fromUs = fromThisAccount(message, account);
+    final group = SenderKeyName.of(message.from, address);
     var delivered = 0;
     var again = 0;
+    var neverReadable = 0;
     var protocolFromPeer = false;
     String? refused;
     try {
       var session = await receiver.sessions.load(address);
       for (final (index, part) in message.parts.indexed) {
-        final Decrypted decrypted;
+        final Uint8List decryptedBytes;
+        final Future<void> Function() keep;
         try {
-          decrypted = await _decrypt(session, part);
-        } on SignalDecryptException catch (error) {
-          if (error.failure == DecryptFailure.duplicate) {
-            again++;
-            continue;
+          if (part.kind == EncryptionKind.senderKeyMessage) {
+            if (group == null) {
+              _emit(
+                MessageNotRead(
+                  message.id,
+                  NotReadReason.unknownPart,
+                  'part $index is a sender-key message outside a group',
+                ),
+              );
+              return;
+            }
+            final groupMessage =
+                SenderKeyMessage.parse(part.ciphertext) ??
+                (throw const SignalDecryptException(DecryptFailure.malformed));
+            final record = await receiver.senderKeys.load(group);
+            final decrypted = await record.decrypt(groupMessage);
+            decryptedBytes = decrypted.plaintext;
+            keep = () => receiver.senderKeys.save(group, decrypted.record);
+          } else {
+            final decrypted = await _decrypt(session, part);
+            decryptedBytes = decrypted.plaintext;
+            keep = () async {
+              if (part.keepsSession) {
+                await receiver.sessions.save(address, decrypted.session);
+                session = decrypted.session;
+              }
+              if (decrypted.usedPreKey case final used?) {
+                await _keep(
+                  _credentials.withOneTimePreKeys(
+                    _credentials.oneTimePreKeys.without(used),
+                  ),
+                );
+                _emit(OneTimePreKeyUsed(message.id, used));
+              }
+            };
           }
-          _emit(
-            MessageNotRead(message.id, NotReadReason.undecryptable, '$error'),
-          );
-          return;
+        } on SignalDecryptException catch (error) {
+          switch (error.failure) {
+            case DecryptFailure.duplicate:
+              again++;
+              continue;
+            case DecryptFailure.beforeSenderKey:
+              // whatsmeow ignores ErrOldCounter: no retry can bring the key.
+              neverReadable++;
+              continue;
+            case DecryptFailure.malformed ||
+                DecryptFailure.unsupported ||
+                DecryptFailure.noSession ||
+                DecryptFailure.unknownSignedPreKey ||
+                DecryptFailure.unknownOneTimePreKey ||
+                DecryptFailure.tooFarAhead ||
+                DecryptFailure.badMac ||
+                DecryptFailure.badCiphertext ||
+                // Left on the server until a retry receipt can ask for
+                // the key again.
+                DecryptFailure.noSenderKey ||
+                DecryptFailure.badSignature:
+              _emit(
+                MessageNotRead(
+                  message.id,
+                  NotReadReason.undecryptable,
+                  '$error',
+                ),
+              );
+              return;
+          }
         }
-        final plaintext = unpadPlaintext(decrypted.plaintext, part.version);
+        final plaintext = unpadPlaintext(decryptedBytes, part.version);
         if (plaintext == null) {
           _emit(MessageNotRead(message.id, NotReadReason.badPadding));
           return;
@@ -391,17 +469,14 @@ final class LinkedSession {
           );
           delivered++;
         }
-        if (part.keepsSession) {
-          await receiver.sessions.save(address, decrypted.session);
-          session = decrypted.session;
-        }
-        if (decrypted.usedPreKey case final used?) {
-          await _keep(
-            _credentials.withOneTimePreKeys(
-              _credentials.oneTimePreKeys.without(used),
-            ),
-          );
-          _emit(OneTimePreKeyUsed(message.id, used));
+        await keep();
+        // The sender key comes in a direct part of the same stanza as the
+        // group parts it opens, so it is kept before the next part.
+        if ((group, content) case (
+          final group?,
+          E2EContent(message: final carried),
+        )) {
+          await _keepSenderKey(receiver, message.id, group, carried);
         }
         if (refused != null) break;
       }
@@ -424,8 +499,43 @@ final class LinkedSession {
         kinds: [for (final part in message.parts) part.kind],
         parts: delivered,
         again: again,
+        neverReadable: neverReadable,
       ),
     );
+  }
+
+  /// whatsmeow's processProtocolParts: a sender-key distribution in
+  /// [carried], or in the message it wraps when sent from this account's
+  /// own device, joins [group]'s record. One that will not parse is
+  /// reported and skipped, as whatsmeow logs and skips it.
+  Future<void> _keepSenderKey(
+    MessageReceiver receiver,
+    String id,
+    SenderKeyName group,
+    e2e.Message carried,
+  ) async {
+    final inner = carried.deviceSentMessage.hasMessage()
+        ? carried.deviceSentMessage.message
+        : carried;
+    if (!inner.hasSenderKeyDistributionMessage()) return;
+    final bytes =
+        inner.senderKeyDistributionMessage.axolotlSenderKeyDistributionMessage;
+    final distribution = SenderKeyDistribution.parse(bytes);
+    if (distribution == null) {
+      _emit(
+        SessionTrouble(
+          'reading the sender key in message $id',
+          FormatException('not a sender-key distribution from $group'),
+        ),
+      );
+      return;
+    }
+    final record = await receiver.senderKeys.load(group);
+    await receiver.senderKeys.save(
+      group,
+      record.withDistribution(distribution),
+    );
+    _emit(SenderKeyKept(id, group, distribution.keyId));
   }
 
   /// whatsmeow's handleConnectSuccess: top up the pre-keys if either side
