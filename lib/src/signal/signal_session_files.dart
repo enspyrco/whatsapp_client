@@ -7,7 +7,7 @@ import 'package:checked_json/checked_json.dart';
 
 import '../storage/owner_only_files.dart';
 import 'signal_address.dart';
-import 'signal_decrypter.dart';
+import 'signal_session.dart';
 
 /// Somewhere to keep Signal sessions, by the address they are with.
 abstract interface class SignalSessionStore {

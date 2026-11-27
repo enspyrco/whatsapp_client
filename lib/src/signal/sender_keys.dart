@@ -20,6 +20,7 @@ import '../proto/WhisperTextProtocol.pb.dart' as wire;
 import 'json_bytes.dart';
 import 'ratchet_keys.dart';
 import 'signal_decrypter.dart';
+import 'signal_session.dart';
 import 'signal_wire.dart';
 
 /// How many sender keys a record keeps for one sender: maxStates.

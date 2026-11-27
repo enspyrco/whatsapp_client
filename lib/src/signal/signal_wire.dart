@@ -1,7 +1,8 @@
-// Signal's two direct-message formats as they arrive in an <enc>: a
+// Signal's two direct-message formats as they travel in an <enc>: a
 // version byte, a protobuf, and (for a SignalMessage) an 8-byte MAC. Read
-// from bytes here and nowhere else. Ported from go.mau.fi/libsignal v0.2.3
-// serialize/ProtoBufferSerializer.go and protocol/.
+// from bytes and written to them here and nowhere else. Ported from
+// go.mau.fi/libsignal v0.2.3 serialize/ProtoBufferSerializer.go and
+// protocol/.
 import 'dart:typed_data';
 
 import 'package:protobuf/protobuf.dart';
@@ -162,3 +163,42 @@ Uint8List? publicKeyFromWire(List<int> bytes) =>
 /// [key] in libsignal's 33-byte form: the type byte, then the key.
 Uint8List publicKeyToWire(List<int> key) =>
     Uint8List.fromList([djbKeyType, ...key]);
+
+/// The version byte: libsignal writes the version as its decimal digit,
+/// which for 3 happens to equal (3 << 4) | 3.
+const int _versionByte = (signalVersion << 4) | signalVersion;
+
+/// A SignalMessage up to its MAC, which covers these bytes; all keys are
+/// 32 bytes.
+Uint8List signalMessageBeforeMac({
+  required Uint8List ratchetKey,
+  required int counter,
+  required int previousCounter,
+  required Uint8List ciphertext,
+}) {
+  final proto = wire.SignalMessage()
+    ..ratchetKey = publicKeyToWire(ratchetKey)
+    ..counter = counter
+    ..previousCounter = previousCounter
+    ..ciphertext = ciphertext;
+  return Uint8List.fromList([_versionByte, ...proto.writeToBuffer()]);
+}
+
+/// A PreKeySignalMessage around the complete SignalMessage [message].
+Uint8List preKeySignalMessageBytes({
+  required int registrationId,
+  required PreKeyId? preKeyId,
+  required int signedPreKeyId,
+  required Uint8List baseKey,
+  required Uint8List identityKey,
+  required Uint8List message,
+}) {
+  final proto = wire.PreKeySignalMessage()
+    ..baseKey = publicKeyToWire(baseKey)
+    ..identityKey = publicKeyToWire(identityKey)
+    ..message = message
+    ..registrationId = registrationId
+    ..signedPreKeyId = signedPreKeyId;
+  if (preKeyId != null) proto.preKeyId = preKeyId.value;
+  return Uint8List.fromList([_versionByte, ...proto.writeToBuffer()]);
+}

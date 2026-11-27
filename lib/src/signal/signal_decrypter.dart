@@ -6,30 +6,19 @@
 //
 // Every operation takes a session and returns a new one, so a message that
 // fails to decrypt leaves the session it was tried against unchanged.
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:checked_json/checked_json.dart';
 import 'package:cryptography/cryptography.dart';
 
-import 'json_bytes.dart';
 import 'key_agreement.dart';
 import 'one_time_pre_keys.dart';
 import 'ratchet_keys.dart';
+import 'signal_session.dart';
 import 'signal_wire.dart';
 
 /// How far ahead of its chain a message may be: libsignal's
 /// maxFutureMessages.
 const int maxSkippedMessages = 2000;
-
-/// How many skipped messages' keys a chain keeps: maxMessageKeys.
-const int maxKeptMessageKeys = 2000;
-
-/// How many receiving chains a session keeps: maxReceiverChains.
-const int maxReceiverChains = 5;
-
-/// How many replaced sessions a record keeps: archivedStatesMaxLength.
-const int maxArchivedSessions = 40;
 
 final _aesCbc = AesCbc.with256bits(macAlgorithm: MacAlgorithm.empty);
 
@@ -86,181 +75,6 @@ final class SignalDecryptException implements Exception {
       '${detail.isEmpty ? '' : ' ($detail)'}';
 }
 
-/// The keys for one of the sender's ratchet keys, and the keys of the
-/// messages on it that were skipped and have not arrived yet.
-final class ReceiverChain {
-  const ReceiverChain(this.theirRatchetKey, this.chainKey, this.skipped);
-
-  final Uint8List theirRatchetKey;
-  final ChainKey chainKey;
-  final List<MessageKeys> skipped;
-
-  static ReceiverChain fromJson(JsonObject json) {
-    final skipped = json.objects('skipped');
-    if (skipped.length > maxKeptMessageKeys) {
-      throw JsonFieldException('skipped', 'at most $maxKeptMessageKeys');
-    }
-    return ReceiverChain(
-      json.bytes('theirRatchetKey', 32),
-      ChainKey.fromJson(json.object('chainKey')),
-      List.unmodifiable(skipped.map(MessageKeys.fromJson)),
-    );
-  }
-
-  JsonObject toJson() => JsonObject.of({
-    'theirRatchetKey': base64.encode(theirRatchetKey),
-    'chainKey': chainKey.toJson(),
-    'skipped': [for (final keys in skipped) keys.toJson()],
-  });
-}
-
-/// One session with one sender device.
-final class SessionState {
-  const SessionState({
-    required this.rootKey,
-    required this.localIdentity,
-    required this.remoteIdentity,
-    required this.baseKey,
-    required this.remoteRegistrationId,
-    required this.senderRatchet,
-    required this.senderChain,
-    required this.previousCounter,
-    required this.receiverChains,
-  });
-
-  final Uint8List rootKey;
-
-  /// This device's identity public key.
-  final Uint8List localIdentity;
-
-  /// The sender's identity public key.
-  final Uint8List remoteIdentity;
-
-  /// The sender's base key from the pre-key message that set this up.
-  final Uint8List baseKey;
-  final int remoteRegistrationId;
-
-  /// This device's current ratchet key: the signed pre-key until the first
-  /// message arrives.
-  final X25519KeyPair senderRatchet;
-  final ChainKey senderChain;
-  final int previousCounter;
-
-  /// Oldest first.
-  final List<ReceiverChain> receiverChains;
-
-  SessionState _with({
-    Uint8List? rootKey,
-    X25519KeyPair? senderRatchet,
-    ChainKey? senderChain,
-    int? previousCounter,
-    List<ReceiverChain>? receiverChains,
-  }) => SessionState(
-    rootKey: rootKey ?? this.rootKey,
-    localIdentity: localIdentity,
-    remoteIdentity: remoteIdentity,
-    baseKey: baseKey,
-    remoteRegistrationId: remoteRegistrationId,
-    senderRatchet: senderRatchet ?? this.senderRatchet,
-    senderChain: senderChain ?? this.senderChain,
-    previousCounter: previousCounter ?? this.previousCounter,
-    receiverChains: receiverChains ?? this.receiverChains,
-  );
-
-  ReceiverChain? _chainFor(Uint8List theirRatchetKey) {
-    for (final chain in receiverChains) {
-      if (_equal(chain.theirRatchetKey, theirRatchetKey)) return chain;
-    }
-    return null;
-  }
-
-  static Future<SessionState> fromJson(JsonObject json) async {
-    final chains = json.objects('receiverChains');
-    if (chains.length > maxReceiverChains) {
-      throw JsonFieldException('receiverChains', 'at most $maxReceiverChains');
-    }
-    final previousCounter = json.integer('previousCounter');
-    if (previousCounter < 0) {
-      throw JsonFieldException('previousCounter', 'a counter of 0 or more');
-    }
-    return SessionState(
-      rootKey: json.bytes('rootKey', 32),
-      localIdentity: json.bytes('localIdentity', 32),
-      remoteIdentity: json.bytes('remoteIdentity', 32),
-      baseKey: json.bytes('baseKey', 32),
-      remoteRegistrationId: json.integer('remoteRegistrationId'),
-      senderRatchet: await X25519KeyPair.fromPrivateKey(
-        json.bytes('senderRatchet', 32),
-      ),
-      senderChain: ChainKey.fromJson(json.object('senderChain')),
-      previousCounter: previousCounter,
-      receiverChains: List.unmodifiable(chains.map(ReceiverChain.fromJson)),
-    );
-  }
-
-  /// The ratchet's private key is in it: store it owner-only.
-  JsonObject toJson() => JsonObject.of({
-    'rootKey': base64.encode(rootKey),
-    'localIdentity': base64.encode(localIdentity),
-    'remoteIdentity': base64.encode(remoteIdentity),
-    'baseKey': base64.encode(baseKey),
-    'remoteRegistrationId': remoteRegistrationId,
-    'senderRatchet': base64.encode(senderRatchet.privateKey),
-    'senderChain': senderChain.toJson(),
-    'previousCounter': previousCounter,
-    'receiverChains': [for (final chain in receiverChains) chain.toJson()],
-  });
-
-  SessionState _replacingChain(ReceiverChain chain) => _with(
-    receiverChains: [
-      for (final c in receiverChains)
-        _equal(c.theirRatchetKey, chain.theirRatchetKey) ? chain : c,
-    ],
-  );
-}
-
-/// The current session with a sender device, and the sessions it replaced,
-/// newest first, which a late message may still need.
-final class SessionRecord {
-  const SessionRecord(this.current, [this.archived = const []]);
-
-  final SessionState current;
-  final List<SessionState> archived;
-
-  Iterable<SessionState> get _all => [current, ...archived];
-
-  /// [state] becomes current and the old current is archived.
-  SessionRecord _replacedBy(SessionState state, {SessionState? dropping}) {
-    final archived = [
-      current,
-      for (final old in this.archived)
-        if (!identical(old, dropping)) old,
-    ];
-    return SessionRecord(
-      state,
-      List.unmodifiable(archived.take(maxArchivedSessions)),
-    );
-  }
-
-  static Future<SessionRecord> fromJson(JsonObject json) async {
-    final archived = json.objects('archived');
-    if (archived.length > maxArchivedSessions) {
-      throw JsonFieldException('archived', 'at most $maxArchivedSessions');
-    }
-    return SessionRecord(
-      await SessionState.fromJson(json.object('current')),
-      List.unmodifiable([
-        for (final state in archived) await SessionState.fromJson(state),
-      ]),
-    );
-  }
-
-  JsonObject toJson() => JsonObject.of({
-    'current': current.toJson(),
-    'archived': [for (final state in archived) state.toJson()],
-  });
-}
-
 /// What a decryption gives back.
 typedef Decrypted = ({
   Uint8List plaintext,
@@ -299,7 +113,7 @@ final class SignalDecrypter {
   ) async {
     final existing =
         session != null &&
-        session._all.any((state) => _equal(state.baseKey, message.baseKey));
+        session.all.any((state) => bytesEqual(state.baseKey, message.baseKey));
     if (existing) {
       final (record, plaintext) = await _decryptInRecord(
         session,
@@ -316,7 +130,7 @@ final class SignalDecrypter {
       plaintext: plaintext,
       session: session == null
           ? SessionRecord(decrypted)
-          : session._replacedBy(decrypted),
+          : session.replacedBy(decrypted),
       usedPreKey: message.preKeyId,
     );
   }
@@ -349,7 +163,7 @@ final class SignalDecrypter {
     for (final old in record.archived) {
       try {
         final (state, plaintext) = await _decryptInState(old, message);
-        return (record._replacedBy(state, dropping: old), plaintext);
+        return (record.replacedBy(state, dropping: old), plaintext);
       } on SignalDecryptException catch (failure) {
         if (failure.failure == DecryptFailure.duplicate) rethrow;
       }
@@ -421,7 +235,12 @@ final class SignalDecrypter {
         SecretBox(message.ciphertext, nonce: keys.iv, mac: Mac.empty),
         secretKey: SecretKey(keys.cipherKey),
       );
-      return (stepped, Uint8List.fromList(plaintext));
+      // Any message read in the session means the other device has it, so
+      // this device stops sending pre-key messages in it.
+      return (
+        stepped.copyWith(acknowledged: true),
+        Uint8List.fromList(plaintext),
+      );
     } on SecretBoxPaddingError catch (error) {
       throw SignalDecryptException(DecryptFailure.badCiphertext, '$error');
     }
@@ -434,7 +253,7 @@ final class SignalDecrypter {
     SessionState state,
     Uint8List theirRatchetKey,
   ) async {
-    if (state._chainFor(theirRatchetKey) != null) return state;
+    if (state.chainFor(theirRatchetKey) != null) return state;
     final receiving = await stepRoot(
       state.rootKey,
       theirRatchetKey,
@@ -451,14 +270,16 @@ final class SignalDecrypter {
       ReceiverChain(theirRatchetKey, receiving.chainKey, const []),
     ];
     final senderIndex = state.senderChain.index;
-    return state._with(
+    return state.copyWith(
       rootKey: sending.rootKey,
       receiverChains: List.unmodifiable(
         chains.length > maxReceiverChains
             ? chains.sublist(chains.length - maxReceiverChains)
             : chains,
       ),
-      previousCounter: senderIndex > 0 ? senderIndex - 1 : 0,
+      // Go computes index - 1 in uint32, so a chain never sent on gives
+      // 2^32 - 1, not 0; it goes on the wire, and whatsmeow sends it.
+      previousCounter: (senderIndex - 1) & 0xffffffff,
       senderRatchet: ourNewRatchet,
       senderChain: sending.chainKey,
     );
@@ -470,7 +291,7 @@ final class SignalDecrypter {
     SessionState state,
     SignalMessage message,
   ) async {
-    final chain = state._chainFor(message.ratchetKey)!; // just ensured
+    final chain = state.chainFor(message.ratchetKey)!; // just ensured
     final counter = message.counter;
     if (chain.chainKey.index > counter) {
       final saved = chain.skipped.where((k) => k.index == counter).firstOrNull;
@@ -481,7 +302,7 @@ final class SignalDecrypter {
         );
       }
       return (
-        state._replacingChain(
+        state.replacingChain(
           ReceiverChain(chain.theirRatchetKey, chain.chainKey, [
             for (final k in chain.skipped)
               if (!identical(k, saved)) k,
@@ -506,7 +327,7 @@ final class SignalDecrypter {
         ? skipped.sublist(skipped.length - maxKeptMessageKeys)
         : skipped;
     return (
-      state._replacingChain(
+      state.replacingChain(
         ReceiverChain(
           chain.theirRatchetKey,
           await key.next(),
@@ -516,14 +337,6 @@ final class SignalDecrypter {
       await key.messageKeys(),
     );
   }
-}
-
-bool _equal(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
 }
 
 bool _equalInConstantTime(List<int> a, List<int> b) {
