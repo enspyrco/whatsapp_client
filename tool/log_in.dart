@@ -27,6 +27,7 @@ import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
+import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 
 import 'describe_message.dart';
@@ -80,6 +81,9 @@ Future<void> main(List<String> arguments) async {
         ? (
             sessions: SignalSessionFiles(
               Directory('${file.file.parent.path}/sessions'),
+            ),
+            senderKeys: SenderKeyFiles(
+              Directory('${file.file.parent.path}/sender_keys'),
             ),
             deliver: _print,
           )
@@ -135,12 +139,18 @@ Future<void> main(List<String> arguments) async {
         :final kinds,
         :final parts,
         :final again,
+        :final neverReadable,
       ):
         final wires = [for (final kind in kinds) kind.wire];
+        final unreadable = neverReadable == 0
+            ? ''
+            : ', $neverReadable sent before this device had the sender key';
         stdout.writeln(
           '$now receipted $id ${wires.join(',')}: $parts parts handed over, '
-          '$again already had been',
+          '$again already had been$unreadable',
         );
+      case SenderKeyKept(:final id, :final group, :final keyId):
+        stdout.writeln('$now sender key $keyId kept from $id: $group');
       case OneTimePreKeyUsed(:final id, :final preKey):
         stdout.writeln('$now one-time pre-key ${preKey.value} used by $id');
       case MessageNotRead(:final id, :final reason, :final detail):
