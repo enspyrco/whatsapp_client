@@ -35,7 +35,7 @@ final _aesCbc = AesCbc.with256bits(macAlgorithm: MacAlgorithm.empty);
 
 /// Why a message could not be decrypted.
 enum DecryptFailure {
-  /// The bytes are not a SignalMessage or PreKeySignalMessage.
+  /// The bytes are not a message of the kind they arrived as.
   malformed,
 
   /// It needs something this device does not do yet, such as a Kyber
@@ -62,6 +62,16 @@ enum DecryptFailure {
 
   /// The MAC held but the ciphertext did not decrypt.
   badCiphertext,
+
+  /// A group message under a sender key this device was never given.
+  noSenderKey,
+
+  /// A group message whose signature does not match its sender key.
+  badSignature,
+
+  /// A group message sent before this device was given the sender key,
+  /// which it can never read.
+  beforeSenderKey,
 }
 
 final class SignalDecryptException implements Exception {
