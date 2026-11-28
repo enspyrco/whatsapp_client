@@ -164,6 +164,11 @@ Future<void> main(List<String> arguments) async {
       case SessionTrouble(:final doing, :final error):
         stdout.writeln('$now trouble $doing: $error');
         exitCode = 1;
+      case ReceiptArrived(:final receipt):
+        stdout.writeln(
+          '$now receipt ${receipt.kind.name} from ${receipt.device} for '
+          '${receipt.messageIds.join(', ')}',
+        );
       case DeliverFailed(:final id, :final part, :final error):
         stdout.writeln('$now handing over $id part $part failed: $error');
         exitCode = 1;
