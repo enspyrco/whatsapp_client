@@ -57,6 +57,7 @@ Future<void> main() async {
           MessageReceipted() ||
           SenderKeyKept() ||
           OneTimePreKeyUsed() ||
+          IdentityChanged() ||
           MessageNotRead() ||
           MessageRefused():
         break;

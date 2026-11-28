@@ -1,0 +1,596 @@
+// LinkedSession.sendText against a fake server: the device lookup, the
+// pre-key bundles for devices with no session, one part per device that
+// each device's own Signal receiver opens, sessions saved before the
+// stanza goes out, and every way the server's ack can answer.
+import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
+import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
+import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
+import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
+    as e2e;
+import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
+import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
+import 'package:is_whatsapp_linked_device/src/session/message_plaintext.dart';
+import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
+import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
+import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
+import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
+import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
+import 'package:is_whatsapp_linked_device/src/signal/sender_keys.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_session.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
+import 'package:test/test.dart';
+
+import 'support/fake_whatsapp_server.dart';
+import 'support/pair_success_fixture.dart';
+
+const _chat = UserAtServerJid('100000000000009', JidServer.lid);
+const _ownLid = UserAtServerJid('100000000000004', JidServer.lid);
+final _thisDevice = DeviceJid(_ownLid.user, JidDomain.lid, 4);
+
+LinkedAccount _account() => LinkedAccount(
+  phoneNumberJid: DeviceJid('61400000000', JidDomain.whatsapp, 4),
+  lid: _thisDevice,
+  signedDeviceIdentity: ADVSignedDeviceIdentity()
+    ..details = [1]
+    ..accountSignatureKey = List.filled(32, 1)
+    ..accountSignature = List.filled(64, 2)
+    ..deviceSignature = List.filled(64, 3),
+  platform: 'android',
+);
+
+String? _text(Node node, String attribute) =>
+    switch (node.attributes[attribute]) {
+      TextValue(:final text) => text,
+      JidValue() || null => null,
+    };
+
+Node _result(Node request, [List<Node> children = const []]) => Node(
+  'iq',
+  attributes: {
+    'from': const JidValue(serverJid),
+    'id': TextValue(_text(request, 'id')!),
+    'type': const TextValue('result'),
+  },
+  content: children.isEmpty ? null : ChildrenContent(children),
+);
+
+Node _children(String tag, List<Node> children) =>
+    Node(tag, content: ChildrenContent(children));
+
+Node _bytes(String tag, List<int> bytes) =>
+    Node(tag, content: BytesContent(Uint8List.fromList(bytes)));
+
+List<int> _threeBytes(int id) => [id >> 16 & 0xff, id >> 8 & 0xff, id & 0xff];
+
+/// Another device: its keys, the bundle the server gives out for it, and
+/// the Signal receiver that opens what was sent to it.
+final class _Device {
+  _Device._(this.jid, this.identity, this.signedPreKey, this.oneTime);
+
+  final DeviceJid jid;
+  final IdentityKeyPair identity;
+  final X25519KeyPair signedPreKey;
+  final X25519KeyPair oneTime;
+  static const signedPreKeyId = 1;
+  static const oneTimeId = 31;
+
+  static Future<_Device> make(String user, int device) async => _Device._(
+    DeviceJid(user, JidDomain.lid, device),
+    await IdentityKeyPair.generate(),
+    await X25519KeyPair.generate(),
+    await X25519KeyPair.generate(),
+  );
+
+  late final SignalDecrypter _decrypter = SignalDecrypter(
+    identity: identity,
+    signedPreKeyId: signedPreKeyId,
+    signedPreKey: signedPreKey,
+    oneTimePreKey: (id) async => id.value == oneTimeId ? oneTime : null,
+  );
+  SessionRecord? _session;
+
+  Future<Node> bundle() async => _children('user', [
+    _bytes('registration', [0, 0, 0x30, 0x39]),
+    _bytes('identity', identity.publicKey),
+    _children('key', [
+      _bytes('id', _threeBytes(oneTimeId)),
+      _bytes('value', oneTime.publicKey),
+    ]),
+    _children('skey', [
+      _bytes('id', _threeBytes(signedPreKeyId)),
+      _bytes('value', signedPreKey.publicKey),
+      _bytes(
+        'signature',
+        await identity.sign(publicKeyToWire(signedPreKey.publicKey)),
+      ),
+    ]),
+  ]).withJid(jid);
+
+  /// The message in [enc], decrypted as this device would.
+  Future<e2e.Message> open(Node enc) async {
+    final kind = _text(enc, 'type') == 'pkmsg'
+        ? EncryptionKind.preKeyMessage
+        : EncryptionKind.message;
+    final bytes = (enc.content! as BytesContent).bytes;
+    final decrypted = await decryptPart(
+      _decrypter,
+      _session,
+      EncryptedPart(kind, 2, bytes),
+    );
+    _session = decrypted.session;
+    return e2e.Message.fromBuffer(unpadPlaintext(decrypted.plaintext, 2)!);
+  }
+}
+
+extension on Node {
+  Node withJid(Jid jid) => Node(
+    tag,
+    attributes: {...attributes, 'jid': JidValue(jid)},
+    content: content,
+  );
+}
+
+/// The usync reply listing [devices] under [user].
+Node _usyncUser(UserAtServerJid user, List<int> devices) => Node(
+  'user',
+  attributes: {'jid': JidValue(user)},
+  content: ChildrenContent([
+    _children('devices', [
+      _children('device-list', [
+        for (final id in devices)
+          Node('device', attributes: {'id': TextValue('$id')}),
+      ]),
+    ]),
+  ]),
+);
+
+Node _ack(String id, {String? phash, String? error, String t = '1795442800'}) =>
+    Node(
+      'ack',
+      attributes: {
+        'class': const TextValue('message'),
+        'id': TextValue(id),
+        'from': const JidValue(_chat),
+        't': TextValue(t),
+        'phash': ?(phash == null ? null : TextValue(phash)),
+        'error': ?(error == null ? null : TextValue(error)),
+      },
+    );
+
+/// Sessions in memory, noting each save in [log].
+final class _Sessions implements SignalSessionStore {
+  _Sessions(this.log);
+
+  final List<String> log;
+  final Map<SignalAddress, SessionRecord> held = {};
+
+  /// When set, each save waits for it before it lands.
+  Completer<void>? holdSaves;
+
+  @override
+  Future<SessionRecord?> load(SignalAddress address) async => held[address];
+
+  @override
+  Future<void> save(SignalAddress address, SessionRecord session) async {
+    await holdSaves?.future;
+    log.add('session $address');
+    held[address] = session;
+  }
+}
+
+final class _NoSenderKeys implements SenderKeyStore {
+  @override
+  Future<SenderKeyRecord> load(SenderKeyName name) async =>
+      SenderKeyRecord.empty;
+
+  @override
+  Future<void> save(SenderKeyName name, SenderKeyRecord record) async {}
+}
+
+Future<void> _never(Duration _) => Completer<void>().future;
+
+void main() {
+  late FakeWhatsApp whatsApp;
+  late DeviceCredentials credentials;
+  late List<String> log;
+  late _Sessions sessions;
+  late StreamIterator<SessionEvent> events;
+  late _Device theirPhone;
+  late _Device theirLaptop;
+  late _Device ourPhone;
+  LinkedSession? started;
+  LinkedSession session() => started!;
+
+  setUp(() async {
+    whatsApp = FakeWhatsApp(await IdentityKeyPair.generate());
+    final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
+    credentials = DeviceCredentials(
+      await fixtureKeys(),
+      account: _account(),
+    ).withOneTimePreKeys(held.uploadedThrough(batch.last.id));
+    log = [];
+    sessions = _Sessions(log);
+    theirPhone = await _Device.make(_chat.user, 0);
+    theirLaptop = await _Device.make(_chat.user, 9);
+    ourPhone = await _Device.make(_ownLid.user, 0);
+  });
+
+  tearDown(() async {
+    if (started case final session?) {
+      await session.close();
+      await events.cancel();
+    }
+    started = null;
+  });
+
+  Future<SessionEvent> next() async {
+    expect(await events.moveNext(), isTrue);
+    return events.current;
+  }
+
+  Future<Node> expectIq(ServerSide server, String xmlns, String type) async {
+    final node = await server.receive();
+    expect(node.tag, 'iq');
+    expect(_text(node, 'xmlns'), xmlns);
+    expect(_text(node, 'type'), type);
+    return node;
+  }
+
+  /// A stocked, active session whose post-login iqs are answered.
+  Future<ServerSide> loggedIn({PartDecrypter? decrypt}) async {
+    final keys = credentials.keys;
+    final starting = LinkedSession.start(
+      credentials: credentials,
+      save: (_) async {},
+      receiver: (
+        sessions: sessions,
+        senderKeys: _NoSenderKeys(),
+        deliver: (message) async => log.add('deliver ${message.id}'),
+      ),
+      decrypt: decrypt,
+      open: (payload) => whatsApp.open(keys.noiseKey, payload),
+      sleep: _never,
+      random: Random(7),
+      clock: () => DateTime.utc(2026, 11, 28, 8),
+    );
+    final server = await whatsApp.nextServer();
+    started = await starting;
+    events = StreamIterator(session().events);
+    await server.send(Node('success', attributes: {'t': const TextValue('1')}));
+    expect(await next(), isA<LoggedIn>());
+    final count = await expectIq(server, 'encrypt', 'get');
+    await server.send(
+      _result(count, [
+        Node('count', attributes: {'value': const TextValue('10')}),
+      ]),
+    );
+    expect(await next(), isA<PreKeysCounted>());
+    final active = await expectIq(server, 'passive', 'set');
+    await server.send(_result(active));
+    expect(await next(), isA<MarkedActive>());
+    return server;
+  }
+
+  /// Answers the usync with both users' devices, this one among ours.
+  Future<void> answerLookup(ServerSide server) async {
+    final request = await expectIq(server, 'usync', 'get');
+    expect(
+      [
+        for (final user in request.child('usync')!.child('list')!.children)
+          user.attributes['jid'],
+      ],
+      const [JidValue(_chat), JidValue(_ownLid)],
+    );
+    await server.send(
+      _result(request, [
+        _children('usync', [
+          _children('list', [
+            _usyncUser(_chat, [0, 9]),
+            _usyncUser(_ownLid, [0, 4]),
+          ]),
+        ]),
+      ]),
+    );
+  }
+
+  /// Answers the bundle fetch, which must ask for exactly [devices].
+  Future<void> answerBundles(ServerSide server, List<_Device> devices) async {
+    final request = await expectIq(server, 'encrypt', 'get');
+    expect(
+      [
+        for (final user in request.child('key')!.children)
+          user.attributes['jid'],
+      ],
+      [for (final device in devices) JidValue(device.jid.addressed)],
+    );
+    await server.send(
+      _result(request, [
+        _children('list', [
+          for (final device in devices) await device.bundle(),
+        ]),
+      ]),
+    );
+  }
+
+  /// The `<enc>` addressed to [device] in [stanza].
+  Node encFor(Node stanza, _Device device) => stanza
+      .child('participants')!
+      .children
+      .singleWhere(
+        (to) => to.attributes['jid'] == JidValue(device.jid.addressed),
+      )
+      .child('enc')!;
+
+  String expectedHash() => participantListHash([
+    theirPhone.jid,
+    theirLaptop.jid,
+    ourPhone.jid,
+    _thisDevice,
+  ]);
+
+  test('a first message starts a session with every other device, saves '
+      'them, and each device opens its part', () async {
+    final server = await loggedIn();
+    final sending = session().sendText(_chat, 'hello');
+    await answerLookup(server);
+    await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+
+    final stanza = await server.receive();
+    expect(stanza.tag, 'message');
+    expect(log, [
+      'session ${SignalAddress.of(theirPhone.jid)}',
+      'session ${SignalAddress.of(theirLaptop.jid)}',
+      'session ${SignalAddress.of(ourPhone.jid)}',
+    ], reason: 'every session is saved before the stanza goes out');
+    final id = _text(stanza, 'id')!;
+    expect(id, matches(RegExp(r'^3EB0[0-9A-F]{18}$')));
+    expect(stanza.attributes['to'], const JidValue(_chat));
+    expect(stanza.child('participants')!.children, hasLength(3));
+    expect(stanza.child('device-identity'), isNotNull);
+
+    for (final device in [theirPhone, theirLaptop]) {
+      final enc = encFor(stanza, device);
+      expect(_text(enc, 'type'), 'pkmsg');
+      expect((await device.open(enc)).conversation, 'hello');
+    }
+    final own = await ourPhone.open(encFor(stanza, ourPhone));
+    expect(own.deviceSentMessage.destinationJID, '$_chat');
+    expect(own.deviceSentMessage.message.conversation, 'hello');
+
+    await server.send(_ack(id, phash: expectedHash()));
+    final sent = await sending;
+    expect(sent.id, id);
+    expect(sent.at, DateTime.utc(2026, 11, 23, 14, 6, 40));
+    expect(sent.reached, [theirPhone.jid, theirLaptop.jid, ourPhone.jid]);
+    expect(sent.missed, isEmpty);
+    expect(sent.deviceListCurrent, isTrue);
+  });
+
+  test('a second message reuses the saved sessions and fetches no '
+      'bundles', () async {
+    final server = await loggedIn();
+    final first = session().sendText(_chat, 'one');
+    await answerLookup(server);
+    await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+    final one = await server.receive();
+    for (final device in [theirPhone, theirLaptop, ourPhone]) {
+      await device.open(encFor(one, device));
+    }
+    await server.send(_ack(_text(one, 'id')!));
+    await first;
+
+    final second = session().sendText(_chat, 'two');
+    await answerLookup(server);
+    final two = await server.receive();
+    expect(two.tag, 'message', reason: 'no bundle fetch in between');
+    expect(_text(two, 'id'), isNot(_text(one, 'id')));
+    expect(
+      (await theirLaptop.open(encFor(two, theirLaptop))).conversation,
+      'two',
+    );
+    await server.send(_ack(_text(two, 'id')!));
+    expect((await second).reached, hasLength(3));
+  });
+
+  test('a device whose bundle is refused is left out, the rest are '
+      'sent to', () async {
+    final server = await loggedIn();
+    final sending = session().sendText(_chat, 'hello');
+    await answerLookup(server);
+    final request = await expectIq(server, 'encrypt', 'get');
+    await server.send(
+      _result(request, [
+        _children('list', [
+          await theirPhone.bundle(),
+          _children('user', [Node('error')]).withJid(theirLaptop.jid),
+          await ourPhone.bundle(),
+        ]),
+      ]),
+    );
+    final stanza = await server.receive();
+    expect(stanza.child('participants')!.children, hasLength(2));
+    expect(sessions.held[SignalAddress.of(theirLaptop.jid)], isNull);
+    await server.send(_ack(_text(stanza, 'id')!, phash: expectedHash()));
+    final sent = await sending;
+    expect(sent.reached, [theirPhone.jid, ourPhone.jid]);
+    expect(sent.missed.single.device, theirLaptop.jid);
+    expect(sent.missed.single.why, startsWith('serverError'));
+  });
+
+  test(
+    'a refused bundle fetch leaves out every device that needed one',
+    () async {
+      final server = await loggedIn();
+      final sending = session().sendText(_chat, 'hello');
+      await answerLookup(server);
+      final request = await expectIq(server, 'encrypt', 'get');
+      await server.send(
+        Node(
+          'iq',
+          attributes: {
+            'from': const JidValue(serverJid),
+            'id': TextValue(_text(request, 'id')!),
+            'type': const TextValue('error'),
+          },
+        ),
+      );
+      expect(
+        await next(),
+        isA<SessionTrouble>().having(
+          (e) => e.doing,
+          'doing',
+          contains('bundle'),
+        ),
+      );
+      await expectLater(
+        sending,
+        throwsA(
+          isA<MessageNotSent>().having(
+            (e) => e.failure,
+            'failure',
+            SendFailure.noDevices,
+          ),
+        ),
+      );
+      expect(log, isEmpty, reason: 'no session stepped for a message not sent');
+    },
+  );
+
+  test('an ack with an error code is a refusal', () async {
+    final server = await loggedIn();
+    final sending = session().sendText(_chat, 'hello');
+    await answerLookup(server);
+    await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+    final stanza = await server.receive();
+    await server.send(_ack(_text(stanza, 'id')!, error: '479'));
+    await expectLater(
+      sending,
+      throwsA(
+        isA<MessageNotSent>()
+            .having((e) => e.failure, 'failure', SendFailure.refused)
+            .having((e) => e.detail, 'detail', contains('479')),
+      ),
+    );
+  });
+
+  test('an ack with another participant hash says the device list is '
+      'stale', () async {
+    final server = await loggedIn();
+    final sending = session().sendText(_chat, 'hello');
+    await answerLookup(server);
+    await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+    final stanza = await server.receive();
+    await server.send(_ack(_text(stanza, 'id')!, phash: '2:AAAAAAAA'));
+    expect((await sending).deviceListCurrent, isFalse);
+  });
+
+  test('an ack for another id is not taken as this one', () async {
+    final server = await loggedIn();
+    final sending = session().sendText(_chat, 'hello');
+    await answerLookup(server);
+    await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+    final stanza = await server.receive();
+    await server.send(_ack('3EB0000000000000000000', error: '500'));
+    expect(await next(), isA<NodeUnhandled>());
+    await server.send(_ack(_text(stanza, 'id')!));
+    expect((await sending).reached, hasLength(3));
+  });
+
+  test('a connection that ends before the ack fails the send', () async {
+    final server = await loggedIn();
+    final sending = session().sendText(_chat, 'hello');
+    await answerLookup(server);
+    await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+    await server.receive();
+    await server.socket.close();
+    await expectLater(
+      sending,
+      throwsA(
+        isA<MessageNotSent>().having(
+          (e) => e.failure,
+          'failure',
+          SendFailure.connectionEnded,
+        ),
+      ),
+    );
+  });
+
+  test('a message that arrives while a send steps sessions waits for the '
+      'send to save them', () async {
+    final server = await loggedIn(
+      decrypt: (session, part) async => (
+        plaintext: Uint8List.fromList([
+          ...(e2e.Message()..conversation = 'hi').writeToBuffer(),
+          1,
+        ]),
+        session: session!,
+        usedPreKey: null,
+      ),
+    );
+    final sending = session().sendText(_chat, 'hello');
+    await answerLookup(server);
+    sessions.holdSaves = Completer();
+    await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+    await pumpEventQueue();
+    await server.send(
+      Node(
+        'message',
+        attributes: {
+          'from': JidValue(theirLaptop.jid),
+          'type': const TextValue('text'),
+          'id': const TextValue('in1'),
+          't': const TextValue('1795442775'),
+        },
+        content: ChildrenContent([
+          Node(
+            'enc',
+            attributes: {
+              'v': const TextValue('2'),
+              'type': const TextValue('msg'),
+            },
+            content: BytesContent(Uint8List.fromList([0])),
+          ),
+        ]),
+      ),
+    );
+    await pumpEventQueue();
+    expect(log, isEmpty, reason: 'the receive waits while the send saves');
+
+    sessions.holdSaves!.complete();
+    final stanza = await server.receive();
+    expect(stanza.tag, 'message');
+    final laptop = 'session ${SignalAddress.of(theirLaptop.jid)}';
+    final receipt = await server.receive();
+    expect(receipt.tag, 'receipt');
+    expect(log, [
+      'session ${SignalAddress.of(theirPhone.jid)}',
+      laptop,
+      'session ${SignalAddress.of(ourPhone.jid)}',
+      'deliver in1',
+      laptop,
+    ], reason: 'read in the session the send left, after it was saved');
+    await server.send(_ack(_text(stanza, 'id')!));
+    await sending;
+  });
+
+  test('only a LID is a chat', () async {
+    await loggedIn();
+    expect(
+      () => session().sendText(
+        const UserAtServerJid('61400000001', JidServer.user),
+        'hello',
+      ),
+      throwsArgumentError,
+    );
+  });
+}
