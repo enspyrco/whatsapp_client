@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:protobuf/protobuf.dart';
 
+import '../binary/jid.dart';
 import '../binary/node.dart';
 import '../connection/connection.dart';
 import '../connection/info_queries.dart';
@@ -31,6 +32,7 @@ import 'part_decryption.dart';
 import 'pre_key_stanzas.dart';
 import 'received_message.dart';
 import 'stanza_acknowledgements.dart';
+import 'user_sync_stanzas.dart';
 
 /// Something that happened on a linked session.
 sealed class SessionEvent {
@@ -273,6 +275,21 @@ final class LinkedSession {
   Future<void> close() async {
     _closed = true;
     await _connection.close();
+  }
+
+  /// Asks the server [lookup] about [users], phone numbers or LIDs with no
+  /// device: whatsmeow's usync. Throws [InfoQueryError] when the server
+  /// refuses or its reply has no user list.
+  Future<List<UserSyncEntry>> lookUpUsers(
+    UserSyncLookup lookup,
+    List<UserAtServerJid> users,
+  ) async {
+    final reply = await _queries.request(
+      InfoQueryNamespace.userSync,
+      InfoQueryType.get,
+      children: userSyncRequest(lookup, users, sessionId: _queries.nextId()),
+    );
+    return userSyncReplyOf(reply) ?? (throw InfoQueryError(reply));
   }
 
   Future<void> _read() async {

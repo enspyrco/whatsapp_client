@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
+import 'package:is_whatsapp_linked_device/src/connection/info_queries.dart';
 import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
@@ -17,6 +18,7 @@ import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
+import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/ratchet_keys.dart';
@@ -187,6 +189,95 @@ void main() {
       expect(await next(), isA<MarkedActive>());
     },
   );
+
+  group('looking up users', () {
+    const phone = UserAtServerJid('61400000001', JidServer.user);
+
+    /// Starts a stocked session and lets the post-login iqs through.
+    Future<ServerSide> loggedIn() async {
+      final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
+      credentials = credentials.withOneTimePreKeys(
+        held.uploadedThrough(batch.last.id),
+      );
+      final server = await start();
+      final count = await expectIq(server, 'encrypt', 'get');
+      await server.send(_result(count, [_count(10)]));
+      expect(await next(), isA<PreKeysCounted>());
+      final active = await expectIq(server, 'passive', 'set');
+      await server.send(_result(active));
+      return server;
+    }
+
+    test('sends a usync and reads the users in its reply', () async {
+      final server = await loggedIn();
+      final lookup = session().lookUpUsers(UserSyncLookup.devices, [phone]);
+      final request = await expectIq(server, 'usync', 'get');
+      final usync = request.child('usync')!;
+      // whatsmeow draws the sid from the iq id counter just before the id.
+      final id = _text(request, 'id')!;
+      final counter = int.parse(id.split('-').last);
+      expect(
+        _text(usync, 'sid'),
+        id.replaceFirst(RegExp(r'\d+$'), '${counter - 1}'),
+      );
+      expect(
+        usync.child('list')!.children.single.attributes['jid'],
+        const JidValue(phone),
+      );
+      await server.send(
+        _result(request, [
+          Node(
+            'usync',
+            content: ChildrenContent([
+              Node(
+                'list',
+                content: ChildrenContent([
+                  Node(
+                    'user',
+                    attributes: const {'jid': JidValue(phone)},
+                    content: ChildrenContent([
+                      Node(
+                        'devices',
+                        content: ChildrenContent([
+                          Node(
+                            'device-list',
+                            content: ChildrenContent([
+                              Node(
+                                'device',
+                                attributes: {'id': const TextValue('0')},
+                              ),
+                              Node(
+                                'device',
+                                attributes: {'id': const TextValue('4')},
+                              ),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ]),
+      );
+      final [user] = await lookup;
+      expect(user.user, phone);
+      expect(user.devices, [
+        DeviceJid(phone.user, JidDomain.whatsapp, 0),
+        DeviceJid(phone.user, JidDomain.whatsapp, 4),
+      ]);
+    });
+
+    test('a reply with no user list is refused', () async {
+      final server = await loggedIn();
+      final lookup = session().lookUpUsers(UserSyncLookup.devices, [phone]);
+      final request = await expectIq(server, 'usync', 'get');
+      await server.send(_result(request));
+      await expectLater(lookup, throwsA(isA<InfoQueryError>()));
+    });
+  });
 
   test('a stocked server gets no upload, only the active mark', () async {
     final (held, batch) = await OneTimePreKeys.none().nextUpload(10);

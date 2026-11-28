@@ -24,6 +24,7 @@ enum InfoQueryType {
 enum InfoQueryNamespace {
   encrypt('encrypt'),
   passive('passive'),
+  userSync('usync'),
   keepAlive('w:p');
 
   const InfoQueryNamespace(this.wire);
