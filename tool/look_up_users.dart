@@ -48,6 +48,8 @@ Future<void> main() async {
         exitCode = 1;
       case SessionTrouble(:final doing, :final error):
         stdout.writeln('trouble $doing: $error');
+      case ReceiptArrived():
+        break;
       case DeliverFailed(:final id, :final error):
         stdout.writeln('handing over $id failed: $error');
       case SessionFailed(:final error, :final stack):

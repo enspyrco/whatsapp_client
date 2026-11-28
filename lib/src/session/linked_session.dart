@@ -30,6 +30,7 @@ import '../signal/signal_session.dart';
 import '../signal/signal_session_files.dart';
 import 'direct_message_stanzas.dart';
 import 'incoming_message.dart';
+import 'incoming_receipt.dart';
 import 'message_ids.dart';
 import 'message_plaintext.dart';
 import 'message_receipts.dart';
@@ -179,8 +180,16 @@ final class IdentityChanged extends SessionEvent {
   final Jid device;
 }
 
+/// A receipt for one or more messages, already acknowledged: one of ours
+/// delivered or read, or one of this account's own devices reporting.
+final class ReceiptArrived extends SessionEvent {
+  const ReceiptArrived(this.receipt);
+
+  final IncomingReceipt receipt;
+}
+
 /// A node this session does not handle yet, already acknowledged when it
-/// was a notification.
+/// was a notification or a receipt.
 final class NodeUnhandled extends SessionEvent {
   const NodeUnhandled(this.node);
 
@@ -644,7 +653,13 @@ final class LinkedSession {
           continue;
         }
       }
-      if (receiptAcknowledgement(node) case final ack?) await _send(ack);
+      if (receiptAcknowledgement(node) case final ack?) {
+        await _send(ack);
+        if (IncomingReceipt.parse(node) case final receipt?) {
+          _emit(ReceiptArrived(receipt));
+          continue;
+        }
+      }
       _emit(NodeUnhandled(node));
     }
   }

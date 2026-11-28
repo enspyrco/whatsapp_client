@@ -63,6 +63,11 @@ Future<void> main(List<String> arguments) async {
         stdout.writeln('identity key changed, now trusted: $device');
       case SessionTrouble(:final doing, :final error):
         stdout.writeln('trouble $doing: $error');
+      case ReceiptArrived(:final receipt):
+        stdout.writeln(
+          'receipt ${receipt.kind.name} from ${receipt.device} for '
+          '${receipt.messageIds.join(', ')}',
+        );
       case DeliverFailed(error: _LeftOnServer()):
         break;
       case DeliverFailed(:final id, :final error):

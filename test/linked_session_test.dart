@@ -15,6 +15,7 @@ import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
+import 'package:is_whatsapp_linked_device/src/session/incoming_receipt.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
 import 'package:is_whatsapp_linked_device/src/session/pre_key_bundle_stanzas.dart';
@@ -809,10 +810,17 @@ void main() {
       expect(_text(ack, 'class'), 'notification');
     });
 
-    test('a receipt is acknowledged even without a receiver', () async {
+    test('a receipt is acknowledged and reported, even without a '
+        'receiver', () async {
       final server = await start();
       await server.send(_receipt('r1', type: 'read'));
-      expect(await next(), isA<NodeUnhandled>());
+      expect(
+        await next(),
+        isA<ReceiptArrived>()
+            .having((e) => e.receipt.kind, 'kind', ReceiptKind.read)
+            .having((e) => e.receipt.messageIds, 'ids', ['r1'])
+            .having((e) => e.receipt.device, 'device', _contact),
+      );
       final ack = await nextSent(server);
       expect(ack.tag, 'ack');
       expect(ack.attributes, {
@@ -828,7 +836,14 @@ void main() {
       await server.send(_receipt('r2', type: 'retry'));
       expect(await next(), isA<NodeUnhandled>());
       await server.send(_receipt('r3'));
-      expect(await next(), isA<NodeUnhandled>());
+      expect(
+        await next(),
+        isA<ReceiptArrived>().having(
+          (e) => e.receipt.kind,
+          'kind',
+          ReceiptKind.delivered,
+        ),
+      );
       final ack = await nextSent(server);
       expect(_text(ack, 'id'), 'r3', reason: 'r2 got no ack');
       expect(ack.attributes.containsKey('type'), isFalse);
