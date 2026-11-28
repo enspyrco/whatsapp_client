@@ -1,0 +1,63 @@
+{
+  "emptyHash": "2:47DEQpj8",
+  "phash": "2:nVAkKXf0",
+  "reply": "00f804190414f801f80279f801f80271f807f8040e0cfaff8661400000001f03f802f8020ff801f80236f805f8033b082df8033b08ec22f8053bfc0969735f686f737465649b08ff0199f8033b08fc0178f8039e08ec79f80376edbffaff88123456789012345f76f8040e0cfaff8661400000003f03f801f80376edbffaff88123456789012345f76f8040e0cfaff88123456789012345f76f801f8020ff801f80236f802f8033b082df8053b08e3fc0969735f686f737465649bf8040e0cfaff8661400000002f03f801f80376edbffaff8661400000001f03f8020ef801f8020ff801f80236f801f8033b0855f804250cfaff8661400000002f03f801f8020ff801f80236f801f8033b0845f801fc09736964652d6c697374",
+  "users": [
+    {
+      "jid": "61400000001@s.whatsapp.net",
+      "lid": "123456789012345@lid",
+      "devices": [
+        {
+          "user": "61400000001",
+          "rawAgent": 0,
+          "device": 0,
+          "server": "s.whatsapp.net"
+        },
+        {
+          "user": "61400000001",
+          "rawAgent": 0,
+          "device": 4,
+          "server": "s.whatsapp.net"
+        },
+        {
+          "user": "61400000001",
+          "rawAgent": 0,
+          "device": 99,
+          "server": "hosted"
+        }
+      ],
+      "phash": "2:x+6Xby0L"
+    },
+    {
+      "jid": "61400000003@s.whatsapp.net",
+      "lid": "123456789012345@lid",
+      "devices": [],
+      "phash": "2:47DEQpj8"
+    },
+    {
+      "jid": "123456789012345@lid",
+      "lid": "",
+      "devices": [
+        {
+          "user": "123456789012345",
+          "rawAgent": 0,
+          "device": 0,
+          "server": "lid"
+        },
+        {
+          "user": "123456789012345",
+          "rawAgent": 0,
+          "device": 7,
+          "server": "hosted.lid"
+        }
+      ],
+      "phash": "2:g8VpAAi6"
+    },
+    {
+      "jid": "61400000002@s.whatsapp.net",
+      "lid": "61400000001@s.whatsapp.net",
+      "devices": [],
+      "phash": "2:47DEQpj8"
+    }
+  ]
+}
