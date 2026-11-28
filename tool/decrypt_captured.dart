@@ -16,6 +16,7 @@ import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/message_plaintext.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_session.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
 
 import 'describe_message.dart';

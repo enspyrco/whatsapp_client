@@ -12,6 +12,7 @@ import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_session.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
 import 'package:test/test.dart';

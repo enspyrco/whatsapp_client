@@ -1,0 +1,223 @@
+{
+  "scenarios": [
+    {
+      "name": "replies in a session the other side started",
+      "local": {
+        "identityPrivate": "70c8b7076523a58462cc26e6fec5c80713a3069990419a38836d735d65c8c945",
+        "registrationId": 1921053314,
+        "signedPreKeyId": 0,
+        "signedPreKeyPrivate": "c87291996ed402937008973d9528f239253d6166dfa3d74a1bc71664d174d071",
+        "preKeys": [
+          {
+            "id": 1,
+            "private": "38636590fac70da232b147c54f5b9d14f084fad7e9d7a97ca44e8a3605c39273"
+          },
+          {
+            "id": 2,
+            "private": "e8f19fe86c9f3c261db5a51cbf20b37ea92fcb5db37f079ca34fc4b0c02eaf7e"
+          },
+          {
+            "id": 3,
+            "private": "f850ca3189e1e3c1080cd5a26613c7059c5afaf0efcf4e1e446f62fbb8881176"
+          }
+        ]
+      },
+      "localKeyPrivates": [
+        "fd938e6bd42a33803fa1b02342d55cb1cbbd5bb8c5527ddf435b140aa5bd9de9",
+        "315e51edfe4e1d7ee9787c09b2b2ea94551046c6998434a3df314c6b06441b9d"
+      ],
+      "steps": [
+        {
+          "direction": "receive",
+          "kind": "pkmsg",
+          "bytes": "33080112210545fdd1e8f4ce0294a2e2eb0b9f4ef338f5b1f79d49ee6b15aaac2af4b309c11e1a21053b21dcb0d07ced7553188de820cc54c834d9dc4d2e6c868572c7059e0c5aee442242330a21059b426b59c104214e5ba3babfbbbd83bf11b087a3c33eb2e3bb5126ad0d08b8291000180022109fec5595cc6fa74bbf2497981e2ebcccc199a8155e7b384928c39f83fb0f3000",
+          "plaintext": "6f70656e696e67"
+        },
+        {
+          "direction": "send",
+          "kind": "msg",
+          "bytes": "330a2105fb97c500f748c1814fe90d5f76c120e372a11b48f5ca9f5059cb8e84d549087d100018ffffffff0f2210c4df56805b3eaaae22ef9f46880e0ae3bd2e41295c559a7d",
+          "plaintext": "7265706c79206f6e65"
+        },
+        {
+          "direction": "send",
+          "kind": "msg",
+          "bytes": "330a2105fb97c500f748c1814fe90d5f76c120e372a11b48f5ca9f5059cb8e84d549087d100118ffffffff0f2210f30c7dbe13c41d2ae710893bc0c18166cca3baccd6c43d78",
+          "plaintext": "7265706c792074776f"
+        },
+        {
+          "direction": "receive",
+          "kind": "msg",
+          "bytes": "330a210574c960a0648546a4ea731efb6d0feaecb593f4629e2c8e0e14bfb786e90c9c17100018012220bb23b0b29f5106818dd6b5e9b2a8b9cfdcd3e87f4b865a1bfcd0814a4165f5de4997a9aca94c94eb",
+          "plaintext": "616674657220746865207265706c696573"
+        },
+        {
+          "direction": "receive",
+          "kind": "pkmsg",
+          "bytes": "33080112210545fdd1e8f4ce0294a2e2eb0b9f4ef338f5b1f79d49ee6b15aaac2af4b309c11e1a21053b21dcb0d07ced7553188de820cc54c834d9dc4d2e6c868572c7059e0c5aee442242330a21059b426b59c104214e5ba3babfbbbd83bf11b087a3c33eb2e3bb5126ad0d08b829100118002210ef4ce015186a56452a34bfc73f81ebb2e92947722a94597528c39f83fb0f3000",
+          "plaintext": "6c617465206f70656e696e67"
+        },
+        {
+          "direction": "send",
+          "kind": "msg",
+          "bytes": "330a210561b8ad75b5f109c28ac8e0e35488c71d9b92974ebfd1f238ceb801da76b009001000180122104de3ed215ed3fccd502b61a342a0ab192f6eebe09f30b5a9",
+          "plaintext": "7265706c79207468726565"
+        }
+      ]
+    },
+    {
+      "name": "starts a session from a bundle",
+      "local": {
+        "identityPrivate": "20e8877f0c80c40625a01dcdd93e62365d670b5dbebdd19039740a79a7ff2249",
+        "registrationId": 4230195696,
+        "signedPreKeyId": 0,
+        "signedPreKeyPrivate": "f856e3785a6c53ff80e1ab09f4f87e35db15cf3a41c58c2bbdf6bac2675e6660",
+        "preKeys": [
+          {
+            "id": 1,
+            "private": "d08be0a183315d34716e2333b9a5f1b7bec3db5b5cfbe3981e2dd78103a10d54"
+          },
+          {
+            "id": 2,
+            "private": "b0cebf10be43463ca209045498799115b5e098eae896cc3375b6759017b4ef66"
+          },
+          {
+            "id": 3,
+            "private": "08a41be66c0efd6b3a80a74d395b3f83f785bc271dd5ed41ddc3aeb5ddc1dd60"
+          }
+        ]
+      },
+      "localKeyPrivates": [
+        "cfbb29e9c045e6b25cf165f2ea0507aa937b9046b6184ec4c5a582a28887f0eb",
+        "3994f18b21f4ad2da4fc4be3ce6dd4822bd39864a8d6f757fef173bc1327a9d9",
+        "2f447e1539a0396624ed802a161ecf75f74718c25f92f5a7952221d478f83667",
+        "753d341cd6a09c9687b3ed6dcc1304f2ca216ac3aa8f379e90ed39aaeef0fea2",
+        "38b44469b14a69f70e88187884a5fc4d207cb70f4aa42ffe2a4664788fe112f1",
+        "54360f0d391950afa2e6e64b6c59221847858a8b79fefe4573b351a8d25b93b5",
+        "58badbf715f951eaf1654b0048f19af1a9587fb0211bbafaa3341ac87fc446bd"
+      ],
+      "steps": [
+        {
+          "direction": "bundle",
+          "bundle": {
+            "registrationId": 303695685,
+            "identityPublic": "764fc0de5bf11f7a37fa245e64e4feb03c692fb68da4a6270a553d96f0d29353",
+            "signedPreKeyId": 0,
+            "signedPreKeyPublic": "6bf7061351c00be5f0da365e451a97ea3f3d1b612128c0531e1e4f7366aae233",
+            "signedPreKeySignature": "71420d6245a664d54645b0d4dfb4c5e5a181d24bd5f20c76f97d54ac603ace4bead746d135ad729947ee0d6b6f54aaf90238e2675ffe2f7aa9842eec9a6f208f",
+            "preKeyId": 1,
+            "preKeyPublic": "0d06651f761169598d5ffe7d40f56cc0423d58acba530a27f1716881cb4d1f04"
+          }
+        },
+        {
+          "direction": "send",
+          "kind": "pkmsg",
+          "bytes": "33080112210574a2ad1f9d1acbf8436221a8b9340d62b32e45d25f773f05c83ebc41626a18651a21051815a1c190e61c621e2465dccf1bc992c5c266b40acc6bdb93112beb10767a002242330a2105a144f0f454f0539d7b700cdc7d78817d5ebc29ab75fbe12ca6c48996a622dd4e100018002210c1d64d76f0f450d8d46ff4d1bd2965d8ab12948269b2994c28f0d38ee10f3000",
+          "plaintext": "6669727374"
+        },
+        {
+          "direction": "send",
+          "kind": "pkmsg",
+          "bytes": "33080112210574a2ad1f9d1acbf8436221a8b9340d62b32e45d25f773f05c83ebc41626a18651a21051815a1c190e61c621e2465dccf1bc992c5c266b40acc6bdb93112beb10767a002242330a2105a144f0f454f0539d7b700cdc7d78817d5ebc29ab75fbe12ca6c48996a622dd4e100118002210ce7d8bd1bb60027a7d1289d182995077cbe337cada295e9928f0d38ee10f3000",
+          "plaintext": "7365636f6e64"
+        },
+        {
+          "direction": "receive",
+          "kind": "msg",
+          "bytes": "330a2105eba7a9f676e19a812342800e7fb5f9a701d502be97835ee4e1a8bda8f6516502100018ffffffff0f22107c50009ec4aa73bd201b6df5101f54ed260ada5ce0ae5789",
+          "plaintext": "7265706c79"
+        },
+        {
+          "direction": "send",
+          "kind": "msg",
+          "bytes": "330a21051f48915c2aa84baf862ee261134db7e5e3d3191f1e55db2e481f4a88ec9d8e7d1000180122108e83cba8deabb7c463dac10e485cfcabe0f4e4e709659dd0",
+          "plaintext": "616674657220746865207265706c79"
+        },
+        {
+          "direction": "send",
+          "kind": "msg",
+          "bytes": "330a21051f48915c2aa84baf862ee261134db7e5e3d3191f1e55db2e481f4a88ec9d8e7d100118012210636f8ee387b2c55c072d059d60b728905e5afa860726f8e2",
+          "plaintext": "616e6420616761696e"
+        },
+        {
+          "direction": "bundle",
+          "bundle": {
+            "registrationId": 303695685,
+            "identityPublic": "764fc0de5bf11f7a37fa245e64e4feb03c692fb68da4a6270a553d96f0d29353",
+            "signedPreKeyId": 0,
+            "signedPreKeyPublic": "6bf7061351c00be5f0da365e451a97ea3f3d1b612128c0531e1e4f7366aae233",
+            "signedPreKeySignature": "71420d6245a664d54645b0d4dfb4c5e5a181d24bd5f20c76f97d54ac603ace4bead746d135ad729947ee0d6b6f54aaf90238e2675ffe2f7aa9842eec9a6f208f",
+            "preKeyId": 2,
+            "preKeyPublic": "d389bd647e4ab7afc0f69c8ba1c322a2e150759e1a1c839ce68e8b41b3573619"
+          }
+        },
+        {
+          "direction": "send",
+          "kind": "pkmsg",
+          "bytes": "330802122105478afbccf6643de0f48f821d5b304444ca3c9ba433fc74bc03bd7df11ae706211a21051815a1c190e61c621e2465dccf1bc992c5c266b40acc6bdb93112beb10767a002242330a210542a65b5a9ee813ed7202e1b301ec0344eed8a979c9acdb0734db1876a06ee51f10001800221071739031e223d20cb9240fa4acd0eb218e9657ab6ba1226b28f0d38ee10f3000",
+          "plaintext": "61206e65772073657373696f6e"
+        },
+        {
+          "direction": "receive",
+          "kind": "msg",
+          "bytes": "330a2105f86b5bc3307f8707eefc1a35d12f247cae4911e0a5996383daba53e88872bb74100018002220cb7f3ef16fba222132a1d17bd4bcb3e786ddb55bdc5b01a45e823cad5d1fdd894489154ca7f559f0",
+          "plaintext": "6c61746520696e20746865206f6c642073657373696f6e"
+        },
+        {
+          "direction": "send",
+          "kind": "msg",
+          "bytes": "330a2105af387e6db36eb60e6fab90e91e66479292a907ac03fa35a7e8617fb3a8742f011000180122203d54d6599e9c64389688a99b075bee96623ed2d9edc95e9e55996b4210a60625d3d0bc3a30b6504e",
+          "plaintext": "6261636b20696e20746865206f6c642073657373696f6e"
+        }
+      ]
+    },
+    {
+      "name": "starts a session, signed pre-key only",
+      "local": {
+        "identityPrivate": "a099a01f2b32fb275a954e1808eb25b3310b4062ff1e73fa891cea3b219bf576",
+        "registrationId": 819371056,
+        "signedPreKeyId": 0,
+        "signedPreKeyPrivate": "600adfe87c542c300a84b07b3554ffdc07fd8644c35ad5d6be37e1720d192257",
+        "preKeys": [
+          {
+            "id": 1,
+            "private": "e88f3484c4b54f3ae490060629d33de4a546c3157d7d1d228154e208ea75494f"
+          },
+          {
+            "id": 2,
+            "private": "c05fbb1d5b9faa0dceea63b62a067b7a69b0b5ddbc6f51be62f199bbece0b15f"
+          },
+          {
+            "id": 3,
+            "private": "f8448af4c57fc81036edc20f93fa4f42801c1592b2b4dfafe911525e15cb706f"
+          }
+        ]
+      },
+      "localKeyPrivates": [
+        "8dd5b7800d596ad6391b5ff1b6ec02ad43aed9d07e62e334119f149c8137284d",
+        "2e9df8ea4c635f43bfde4369724da96a4755bc22d697a5d35cef19c8d5ff9024"
+      ],
+      "steps": [
+        {
+          "direction": "bundle",
+          "bundle": {
+            "registrationId": 3382517728,
+            "identityPublic": "acf178f4c89cba33fc913b32b27789e3fd1acd494b3d5d7c38f343b1c5459222",
+            "signedPreKeyId": 0,
+            "signedPreKeyPublic": "0a60c41ff7e8583b9fce4e03ea707848e8c70424a66ec9f719de8cb12863206c",
+            "signedPreKeySignature": "37284a07c85acbc3dda8028d6bdd6c5866fc22e269b9a4ac4807db3aba68bdee07a7a51678e1ac732f719491f9cd5397aa87fa843eeffc95aa6f2a42824cb60c",
+            "preKeyId": null,
+            "preKeyPublic": null
+          }
+        },
+        {
+          "direction": "send",
+          "kind": "pkmsg",
+          "bytes": "33122105b3a9406ba4d8e77a2fd516cf4e219ba15755adab19b8dbf252fcaea13106292e1a2105f6d71fb2978e1d501359b9fdd7faa38d688fe30c3dba79e38695577088cc54322242330a21054b36b087e188ad00eedbacd1927990f3aef3df6e143d5646a43a07b3b3f7d21c100018002210c6eea3b509f11285bec256196a9d4d9d2af5be125461ee3228b0b8da86033000",
+          "plaintext": "6e6f206f6e652d74696d65206b6579"
+        }
+      ]
+    }
+  ],
+  "source": "go.mau.fi/libsignal v0.2.3, tests/signal_send_vectors_test.go"
+}

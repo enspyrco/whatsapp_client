@@ -3,6 +3,7 @@
 import '../pairing/device_credentials.dart';
 import '../signal/key_agreement.dart';
 import '../signal/signal_decrypter.dart';
+import '../signal/signal_session.dart';
 import '../signal/signal_wire.dart';
 import 'incoming_message.dart';
 

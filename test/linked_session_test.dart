@@ -24,6 +24,7 @@ import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
 import 'package:is_whatsapp_linked_device/src/signal/sender_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_session.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 import 'package:test/test.dart';
 
