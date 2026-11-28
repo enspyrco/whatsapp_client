@@ -63,6 +63,12 @@ Future<void> main(List<String> arguments) async {
         stdout.writeln('identity key changed, now trusted: $device');
       case SessionTrouble(:final doing, :final error):
         stdout.writeln('trouble $doing: $error');
+      case DeliverFailed(error: _LeftOnServer()):
+        break;
+      case DeliverFailed(:final id, :final error):
+        stdout.writeln('handing over $id failed: $error');
+      case SessionFailed(:final error, :final stack):
+        stdout.writeln('reading stopped: $error\n$stack');
       case SessionEnded(:final end):
         stdout.writeln('ended: $end');
       case PreKeysCounted() ||

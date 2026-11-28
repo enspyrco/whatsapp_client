@@ -687,11 +687,10 @@ void main() {
         await server.send(_message('m9', _ownPhone, [_Fake.preKey]));
         expect(
           await next(),
-          isA<SessionTrouble>().having(
-            (e) => e.doing,
-            'doing',
-            'receiving message m9',
-          ),
+          isA<DeliverFailed>()
+              .having((e) => e.id, 'id', 'm9')
+              .having((e) => e.part, 'part', 0)
+              .having((e) => e.error, 'error', isA<FileSystemException>()),
         );
         expect(log, isEmpty);
         expect(saved, isEmpty);
@@ -706,6 +705,55 @@ void main() {
         ]);
       },
     );
+
+    test(
+      'an Error from handing over is reported, and reading goes on',
+      () async {
+        var fail = true;
+        final server = await startReceiving(
+          using: (
+            sessions: sessions,
+            senderKeys: senderKeys,
+            deliver: (message) async {
+              if (fail) {
+                fail = false;
+                throw StateError('a bug in deliver');
+              }
+              log.add('deliver ${message.id}/${message.part}');
+            },
+          ),
+        );
+        await server.send(_message('m9e', _ownPhone, [_Fake.preKey]));
+        expect(
+          await next(),
+          isA<DeliverFailed>()
+              .having((e) => e.id, 'id', 'm9e')
+              .having((e) => e.error, 'error', isA<StateError>()),
+        );
+        expect(saved, isEmpty);
+        await server.send(_message('m9e', _ownPhone, [_Fake.preKey]));
+        expect(await next(), isA<OneTimePreKeyUsed>());
+        expect(await next(), isA<MessageReceipted>());
+        await expectReceiptFor(server, 'm9e');
+      },
+    );
+
+    test('an Error from a store ends the session, reported first', () async {
+      final server = await startReceiving(
+        using: (
+          sessions: _BrokenSessions(),
+          senderKeys: senderKeys,
+          deliver: (message) async {},
+        ),
+      );
+      await server.send(_message('m9s', _ownPhone, [_Fake.preKey]));
+      expect(
+        await next(),
+        isA<SessionFailed>().having((e) => e.error, 'error', isA<StateError>()),
+      );
+      expect(await next(), isA<SessionEnded>());
+      expect(await events.moveNext(), isFalse);
+    });
 
     test(
       'state="false" keeps no session, but still drops the pre-key',
@@ -940,7 +988,10 @@ void main() {
         ]);
         await server.send(stanza);
         expect(await next(), isA<SenderKeyKept>());
-        expect(await next(), isA<SessionTrouble>());
+        expect(
+          await next(),
+          isA<DeliverFailed>().having((e) => e.part, 'part', 1),
+        );
         await server.send(stanza);
         expect(await next(), isA<SenderKeyKept>());
         expect(await next(), receipted('g7', parts: 2));
@@ -1204,6 +1255,16 @@ final class _SenderKeys implements SenderKeyStore {
 }
 
 /// Sessions kept in memory, noting each save in [log].
+/// A store with a bug: every load throws an [Error].
+final class _BrokenSessions implements SignalSessionStore {
+  @override
+  Future<SessionRecord?> load(SignalAddress address) async =>
+      throw StateError('a bug in the store');
+
+  @override
+  Future<void> save(SignalAddress address, SessionRecord session) async {}
+}
+
 final class _Sessions implements SignalSessionStore {
   _Sessions(this.log);
 

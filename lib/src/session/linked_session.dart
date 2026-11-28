@@ -196,6 +196,29 @@ final class SessionTrouble extends SessionEvent {
   final Exception error;
 }
 
+/// The receiver's `deliver` threw for part [part] of message [id]. Nothing
+/// of that part is kept and no receipt is sent, so the server delivers the
+/// message again at the next login.
+final class DeliverFailed extends SessionEvent {
+  const DeliverFailed(this.id, this.part, this.error, this.stack);
+
+  final String id;
+  final int part;
+
+  /// An [Exception] or an [Error]: whatever `deliver` threw.
+  final Object error;
+  final StackTrace stack;
+}
+
+/// Reading stopped on something thrown that nothing else catches: a bug,
+/// here or in a store passed in. [SessionEnded] follows.
+final class SessionFailed extends SessionEvent {
+  const SessionFailed(this.error, this.stack);
+
+  final Object error;
+  final StackTrace stack;
+}
+
 /// The connection ended; nothing more follows.
 final class SessionEnded extends SessionEvent {
   const SessionEnded(this.end);
@@ -559,7 +582,28 @@ final class LinkedSession {
     return true;
   }
 
+  /// Ends the session whatever stops [_readNodes]: anything thrown out of
+  /// it is reported as [SessionFailed], and the session still ends with
+  /// [SessionEnded], instead of escaping a loop nobody awaits.
   Future<void> _read() async {
+    try {
+      await _readNodes();
+    } on Object catch (error, stack) {
+      _emit(SessionFailed(error, stack));
+    } finally {
+      await _connection.close();
+      _closed = true;
+      _queries.abandonAll();
+      for (final MapEntry(key: id, value: waiting) in _awaitingAcks.entries) {
+        waiting.completeError(MessageNotSent(id, SendFailure.connectionEnded));
+      }
+      _awaitingAcks.clear();
+      _emit(SessionEnded(await _connection.ended));
+      await _events.close();
+    }
+  }
+
+  Future<void> _readNodes() async {
     var loggedIn = false;
     await for (final node in _connection.nodes) {
       if (_queries.takeReply(node)) continue;
@@ -603,14 +647,6 @@ final class LinkedSession {
       if (receiptAcknowledgement(node) case final ack?) await _send(ack);
       _emit(NodeUnhandled(node));
     }
-    _closed = true;
-    _queries.abandonAll();
-    for (final MapEntry(key: id, value: waiting) in _awaitingAcks.entries) {
-      waiting.completeError(MessageNotSent(id, SendFailure.connectionEnded));
-    }
-    _awaitingAcks.clear();
-    _emit(SessionEnded(await _connection.ended));
-    await _events.close();
   }
 
   /// whatsmeow's decryptMessages, in SynchronousAck's order: each part is
@@ -750,16 +786,23 @@ final class LinkedSession {
           if (content case E2EContent(:final message)) {
             protocolFromPeer |= message.hasProtocolMessage();
           }
-          await receiver.deliver(
-            ReceivedMessage(
-              id: message.id,
-              chat: message.recipient ?? message.from,
-              sender: message.sender,
-              fromThisAccount: fromUs,
-              part: index,
-              content: content,
-            ),
-          );
+          try {
+            await receiver.deliver(
+              ReceivedMessage(
+                id: message.id,
+                chat: message.recipient ?? message.from,
+                sender: message.sender,
+                fromThisAccount: fromUs,
+                part: index,
+                content: content,
+              ),
+            );
+          } on Object catch (error, stack) {
+            // deliver is the caller's code, so even an Error from it is
+            // reported rather than left to stop the read loop.
+            _emit(DeliverFailed(message.id, index, error, stack));
+            return;
+          }
           delivered++;
         }
         await keep();

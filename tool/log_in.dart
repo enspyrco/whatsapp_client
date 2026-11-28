@@ -164,6 +164,12 @@ Future<void> main(List<String> arguments) async {
       case SessionTrouble(:final doing, :final error):
         stdout.writeln('$now trouble $doing: $error');
         exitCode = 1;
+      case DeliverFailed(:final id, :final part, :final error):
+        stdout.writeln('$now handing over $id part $part failed: $error');
+        exitCode = 1;
+      case SessionFailed(:final error, :final stack):
+        stdout.writeln('$now reading stopped: $error\n$stack');
+        exitCode = 1;
       case SessionEnded(:final end):
         stdout.writeln('$now ended: $end');
         if (end is StreamErrorEnd) exitCode = 1;
