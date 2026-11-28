@@ -146,6 +146,19 @@ final class DeviceJid extends Jid {
   @override
   JidServer get server => domain?.server ?? JidServer.user;
 
+  /// The JID to write when addressing this device. whatsmeow writes device
+  /// 0 of a phone number or LID as plain `user@server` and every other
+  /// device as an AD_JID, so this does the same.
+  Jid get addressed => switch (domain) {
+    JidDomain.whatsapp ||
+    JidDomain.lid when device == 0 => UserAtServerJid(user, server),
+    JidDomain.whatsapp ||
+    JidDomain.lid ||
+    JidDomain.hosted ||
+    JidDomain.hostedLid ||
+    null => this,
+  };
+
   @override
   bool operator ==(Object other) =>
       other is DeviceJid &&

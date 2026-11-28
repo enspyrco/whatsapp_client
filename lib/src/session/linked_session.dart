@@ -29,6 +29,7 @@ import 'incoming_message.dart';
 import 'message_plaintext.dart';
 import 'message_receipts.dart';
 import 'part_decryption.dart';
+import 'pre_key_bundle_stanzas.dart';
 import 'pre_key_stanzas.dart';
 import 'received_message.dart';
 import 'stanza_acknowledgements.dart';
@@ -290,6 +291,21 @@ final class LinkedSession {
       children: userSyncRequest(lookup, users, sessionId: _queries.nextId()),
     );
     return userSyncReplyOf(reply) ?? (throw InfoQueryError(reply));
+  }
+
+  /// Fetches [devices]' pre-key bundles: whatsmeow's fetchPreKeys. Each
+  /// fetch uses up one of the device's one-time pre-keys on the server.
+  /// Throws [InfoQueryError] when the server refuses or its reply has no
+  /// list.
+  Future<List<FetchedPreKeyBundle>> fetchPreKeyBundles(
+    List<DeviceJid> devices,
+  ) async {
+    final reply = await _queries.request(
+      InfoQueryNamespace.encrypt,
+      InfoQueryType.get,
+      children: preKeyBundleRequest(devices),
+    );
+    return await preKeyBundlesOf(reply) ?? (throw InfoQueryError(reply));
   }
 
   Future<void> _read() async {

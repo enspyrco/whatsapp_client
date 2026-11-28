@@ -17,6 +17,7 @@ import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.d
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
+import 'package:is_whatsapp_linked_device/src/session/pre_key_bundle_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
@@ -276,6 +277,50 @@ void main() {
       final request = await expectIq(server, 'usync', 'get');
       await server.send(_result(request));
       await expectLater(lookup, throwsA(isA<InfoQueryError>()));
+    });
+
+    test('fetches bundles with an encrypt get and reads the reply', () async {
+      final server = await loggedIn();
+      final device = DeviceJid(phone.user, JidDomain.whatsapp, 4);
+      final fetch = session().fetchPreKeyBundles([device]);
+      final request = await expectIq(server, 'encrypt', 'get');
+      expect(
+        request.child('key')!.children.single.attributes['jid'],
+        JidValue(device),
+      );
+      await server.send(
+        _result(request, [
+          Node(
+            'list',
+            content: ChildrenContent([
+              Node(
+                'user',
+                attributes: {'jid': JidValue(device)},
+                content: ChildrenContent([Node('error')]),
+              ),
+            ]),
+          ),
+        ]),
+      );
+      final [fetched] = await fetch;
+      expect(
+        fetched,
+        isA<PreKeyBundleRefused>().having(
+          (r) => r.problem,
+          'problem',
+          PreKeyBundleProblem.serverError,
+        ),
+      );
+    });
+
+    test('a bundle reply with no list is refused', () async {
+      final server = await loggedIn();
+      final fetch = session().fetchPreKeyBundles([
+        DeviceJid(phone.user, JidDomain.whatsapp, 4),
+      ]);
+      final request = await expectIq(server, 'encrypt', 'get');
+      await server.send(_result(request));
+      await expectLater(fetch, throwsA(isA<InfoQueryError>()));
     });
   });
 
