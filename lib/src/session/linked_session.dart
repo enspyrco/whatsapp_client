@@ -19,15 +19,21 @@ import '../pairing/linked_account.dart';
 import '../pairing/pairing_stanzas.dart';
 import '../registration/registration.dart';
 import '../proto/waE2E/WAWebProtobufsE2E.pb.dart' as e2e;
+import '../signal/key_agreement.dart';
 import '../signal/one_time_pre_keys.dart';
 import '../signal/sender_key_files.dart';
 import '../signal/sender_keys.dart';
 import '../signal/signal_address.dart';
 import '../signal/signal_decrypter.dart';
+import '../signal/signal_encrypter.dart';
+import '../signal/signal_session.dart';
 import '../signal/signal_session_files.dart';
+import 'direct_message_stanzas.dart';
 import 'incoming_message.dart';
+import 'message_ids.dart';
 import 'message_plaintext.dart';
 import 'message_receipts.dart';
+import 'message_send_acks.dart';
 import 'part_decryption.dart';
 import 'pre_key_bundle_stanzas.dart';
 import 'pre_key_stanzas.dart';
@@ -162,6 +168,17 @@ final class MessageRefused extends SessionEvent {
   final String detail;
 }
 
+/// [device] showed an identity key other than the one its Signal session
+/// held, and the new key is now trusted in its place: whatsmeow's
+/// IdentityChange with AutoTrustIdentity. Usually the person reinstalled
+/// WhatsApp; it is also what a key swapped in transit looks like, which
+/// is why it is reported every time.
+final class IdentityChanged extends SessionEvent {
+  const IdentityChanged(this.device);
+
+  final Jid device;
+}
+
 /// A node this session does not handle yet, already acknowledged when it
 /// was a notification.
 final class NodeUnhandled extends SessionEvent {
@@ -186,8 +203,60 @@ final class SessionEnded extends SessionEvent {
   final ConnectionEnd end;
 }
 
+/// What the server said when it took a sent message.
+typedef SentMessage = ({
+  String id,
+
+  /// When the server took it, when the ack said.
+  DateTime? at,
+
+  /// The devices it was encrypted to.
+  List<DeviceJid> reached,
+
+  /// The devices it could not be encrypted to, and why in words: no
+  /// session and no usable pre-key bundle. whatsmeow skips them the same
+  /// way and sends to the rest.
+  List<({DeviceJid device, String why})> missed,
+
+  /// False when the server's participant list hash differs from the one
+  /// sent: it knows devices the lookup did not list.
+  bool deviceListCurrent,
+});
+
+/// Why a message was not sent, or not confirmed.
+enum SendFailure {
+  /// No device could be encrypted to, so nothing went out.
+  noDevices,
+
+  /// The server's ack carried an error code.
+  refused,
+
+  /// No ack came within [infoQueryTimeout]. It may still have been sent.
+  timedOut,
+
+  /// The connection ended before the ack came. It may still have been
+  /// sent.
+  connectionEnded,
+}
+
+final class MessageNotSent implements Exception {
+  const MessageNotSent(this.id, this.failure, [this.detail = '']);
+
+  final String id;
+  final SendFailure failure;
+  final String detail;
+
+  @override
+  String toString() => 'message $id not sent (${failure.name}) $detail';
+}
+
 /// Where a session's decrypted messages go, and where the Signal sessions
 /// and group sender keys they were decrypted with are kept.
+///
+/// A message is decrypted, delivered and its session saved while sends
+/// wait, so the two never step the same session at once. So `deliver`
+/// must not wait for a [LinkedSession.sendText]: that send would wait for
+/// `deliver` to finish, and neither would.
 typedef MessageReceiver = ({
   SignalSessionStore sessions,
   SenderKeyStore senderKeys,
@@ -202,6 +271,8 @@ final class LinkedSession {
     this._receiver,
     this._sleep,
     this._random,
+    this._clock,
+    this._encrypter,
   );
 
   DeviceCredentials _credentials;
@@ -209,6 +280,8 @@ final class LinkedSession {
   final MessageReceiver? _receiver;
   final Future<void> Function(Duration duration) _sleep;
   final Random _random;
+  final DateTime Function() _clock;
+  final SignalEncrypter _encrypter;
   late final PartDecrypter _decrypt;
 
   final StreamController<SessionEvent> _events = StreamController();
@@ -216,6 +289,13 @@ final class LinkedSession {
   late final InfoQueries _queries;
   Future<void>? _uploading;
   bool _closed = false;
+
+  /// The last piece of work that loads and saves Signal sessions; the next
+  /// one starts after it.
+  Future<void> _sessionWork = Future.value();
+
+  /// Sent messages waiting for their ack, by id.
+  final Map<String, Completer<MessageSendAck>> _awaitingAcks = {};
 
   /// Everything that happens, in order, ending with [SessionEnded].
   Stream<SessionEvent> get events => _events.stream;
@@ -234,7 +314,9 @@ final class LinkedSession {
   ///
   /// [open] connects to WhatsApp (the real server by default); [decrypt]
   /// decrypts a part (this device's Signal receiver by default); [sleep]
-  /// waits between keep-alive pings (a timer by default).
+  /// waits between keep-alive pings (a timer by default); [clock] dates
+  /// new message ids; [newKeyPair] makes the keys a new outgoing Signal
+  /// session starts from (random by default).
   static Future<LinkedSession> start({
     required DeviceCredentials credentials,
     required Future<void> Function(DeviceCredentials credentials) save,
@@ -243,6 +325,8 @@ final class LinkedSession {
     PartDecrypter? decrypt,
     Future<void> Function(Duration duration) sleep = _delay,
     Random? random,
+    DateTime Function() clock = DateTime.now,
+    Future<X25519KeyPair> Function()? newKeyPair,
   }) async {
     final account = credentials.account;
     if (account == null) {
@@ -255,7 +339,19 @@ final class LinkedSession {
           payload: payload,
         );
     final source = random ?? Random.secure();
-    final session = LinkedSession._(credentials, save, receiver, sleep, source);
+    final session = LinkedSession._(
+      credentials,
+      save,
+      receiver,
+      sleep,
+      source,
+      clock,
+      SignalEncrypter(
+        identity: credentials.keys.identity,
+        registrationId: credentials.keys.registrationId,
+        newKeyPair: newKeyPair,
+      ),
+    );
     session._decrypt =
         decrypt ?? await signalPartDecrypter(() => session._credentials);
     final connection = await opener(loginPayload(account));
@@ -308,10 +404,166 @@ final class LinkedSession {
     return await preKeyBundlesOf(reply) ?? (throw InfoQueryError(reply));
   }
 
+  /// Sends [text] to [chat], a person's LID, and waits for the server to
+  /// take it: whatsmeow's SendMessage through sendDM.
+  ///
+  /// It looks up the person's devices and this account's, starts a Signal
+  /// session from a pre-key bundle with each device that has none, and
+  /// saves every session it steps before the message goes out, so a crash
+  /// never sends twice under one key. A bundle is fetched only for a
+  /// device with no session, so it has no earlier key to differ from.
+  ///
+  /// Needs a receiver, whose sessions it shares. Throws [MessageNotSent],
+  /// or [InfoQueryError] when the device lookup is refused.
+  Future<SentMessage> sendText(UserAtServerJid chat, String text) async {
+    if (chat.server != JidServer.lid) {
+      throw ArgumentError.value(chat, 'chat', 'is not a LID');
+    }
+    final sessions =
+        _receiver?.sessions ??
+        (throw StateError('sending needs a receiver, whose sessions it uses'));
+    final account = this.account;
+    final users = await lookUpUsers(UserSyncLookup.devices, [
+      chat,
+      UserAtServerJid(account.lid.user, JidServer.lid),
+    ]);
+    final devices = [for (final user in users) ...user.devices];
+    final missed = <({DeviceJid device, String why})>[];
+    final recipients = <(DirectMessageRecipient, SignalAddress)>[];
+    for (final recipient in directMessageRecipients(devices, account)) {
+      switch (SignalAddress.of(recipient.device)) {
+        case final address?:
+          recipients.add((recipient, address));
+        case null:
+          missed.add((device: recipient.device, why: 'no Signal address'));
+      }
+    }
+    final bundles = await _bundlesFor([
+      for (final (recipient, address) in recipients)
+        if (await sessions.load(address) == null) recipient.device,
+    ]);
+
+    final id = newMessageId(
+      now: _clock(),
+      ownUser: account.phoneNumberJid.user,
+      random: _random,
+    );
+    final plaintexts = directTextPlaintexts(text, chat);
+    final acked = Completer<MessageSendAck>();
+    final reached = <DeviceJid>[];
+    await _withSessions(() async {
+      final parts = <DirectMessagePart>[];
+      final stepped = <(SignalAddress, SessionRecord)>[];
+      for (final (recipient, address) in recipients) {
+        // Loaded again here: a message read since the lookup may have
+        // started a session with this device.
+        var session = await sessions.load(address);
+        if (session == null) {
+          switch (bundles[address]) {
+            case PreKeyBundleFetched(:final bundle):
+              session = await _encrypter.startSession(null, bundle);
+            case PreKeyBundleRefused(:final problem, :final detail):
+              missed.add((
+                device: recipient.device,
+                why: '${problem.name}: $detail',
+              ));
+              continue;
+            case null:
+              missed.add((device: recipient.device, why: 'no bundle came'));
+              continue;
+          }
+        }
+        final plaintext = recipient.ownDevice
+            ? plaintexts.ours
+            : plaintexts.theirs;
+        final encrypted = await _encrypter.encrypt(
+          session,
+          padPlaintext(plaintext, _random),
+        );
+        stepped.add((address, encrypted.session));
+        parts.add((
+          device: recipient.device,
+          ciphertext: encrypted.ciphertext,
+          isPreKeyMessage: encrypted.isPreKeyMessage,
+        ));
+      }
+      if (parts.isEmpty) throw MessageNotSent(id, SendFailure.noDevices);
+      for (final (address, session) in stepped) {
+        await sessions.save(address, session);
+      }
+      _awaitingAcks[id] = acked;
+      await _connection.send(
+        directTextMessageStanza(
+          id: id,
+          chat: chat,
+          parts: parts,
+          account: account,
+        ),
+      );
+      reached.addAll([for (final part in parts) part.device]);
+    });
+    final MessageSendAck ack;
+    try {
+      ack = await acked.future.timeout(
+        infoQueryTimeout,
+        onTimeout: () => throw MessageNotSent(id, SendFailure.timedOut),
+      );
+    } finally {
+      _awaitingAcks.remove(id);
+    }
+    if (ack.error case final code?) {
+      throw MessageNotSent(id, SendFailure.refused, 'error $code');
+    }
+    final phash = ack.phash;
+    return (
+      id: id,
+      at: ack.at,
+      reached: reached,
+      missed: missed,
+      deviceListCurrent: phash == null || phash == participantListHash(devices),
+    );
+  }
+
+  /// whatsmeow's fetchPreKeysNoError: [devices]' bundles by address, or
+  /// none when the fetch itself is refused, which leaves those devices
+  /// out rather than failing the send.
+  Future<Map<SignalAddress, FetchedPreKeyBundle>> _bundlesFor(
+    List<DeviceJid> devices,
+  ) async {
+    if (devices.isEmpty) return const {};
+    try {
+      return {
+        for (final fetched in await fetchPreKeyBundles(devices))
+          ?SignalAddress.of(fetched.device): fetched,
+      };
+    } on InfoQueryError catch (error) {
+      _emit(SessionTrouble('fetching pre-key bundles', error));
+      return const {};
+    }
+  }
+
+  /// Runs [work] once the Signal session work before it is done.
+  Future<T> _withSessions<T>(Future<T> Function() work) {
+    final done = _sessionWork.then((_) => work());
+    _sessionWork = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
+
+  /// Hands [node] to the send waiting for it, and says whether it was one.
+  bool _takeAck(Node node) {
+    final ack = messageSendAckOf(node);
+    if (ack == null) return false;
+    final waiting = _awaitingAcks.remove(ack.id);
+    if (waiting == null) return false;
+    waiting.complete(ack);
+    return true;
+  }
+
   Future<void> _read() async {
     var loggedIn = false;
     await for (final node in _connection.nodes) {
       if (_queries.takeReply(node)) continue;
+      if (_takeAck(node)) continue;
       if (!loggedIn) {
         switch (LoginAnswer.parse(node)) {
           case LoginAccepted():
@@ -332,7 +584,7 @@ final class LinkedSession {
         final receiver?,
         final message?,
       )) {
-        await _receive(receiver, message);
+        await _withSessions(() => _receive(receiver, message));
         continue;
       }
       if (ServerNotification.parse(node) case final notification?) {
@@ -353,6 +605,10 @@ final class LinkedSession {
     }
     _closed = true;
     _queries.abandonAll();
+    for (final MapEntry(key: id, value: waiting) in _awaitingAcks.entries) {
+      waiting.completeError(MessageNotSent(id, SendFailure.connectionEnded));
+    }
+    _awaitingAcks.clear();
     _emit(SessionEnded(await _connection.ended));
     await _events.close();
   }
@@ -422,8 +678,12 @@ final class LinkedSession {
             decryptedBytes = decrypted.plaintext;
             keep = () async {
               if (part.keepsSession) {
+                final before = session;
                 await receiver.sessions.save(address, decrypted.session);
                 session = decrypted.session;
+                if (_identityChanged(before, decrypted.session)) {
+                  _emit(IdentityChanged(message.sender));
+                }
               }
               if (decrypted.usedPreKey case final used?) {
                 await _keep(
@@ -667,6 +927,20 @@ final class LinkedSession {
 }
 
 Future<void> _delay(Duration duration) => Future<void>.delayed(duration);
+
+/// Whether [after] trusts another identity key than [before] did. The key a
+/// session holds is the only record of a device's identity kept here, as
+/// whatsmeow's identity table, which it fills and checks the same way.
+bool _identityChanged(SessionRecord? before, SessionRecord after) {
+  if (before == null) return false;
+  final was = before.current.remoteIdentity;
+  final now = after.current.remoteIdentity;
+  if (was.length != now.length) return true;
+  for (var i = 0; i < was.length; i++) {
+    if (was[i] != now[i]) return true;
+  }
+  return false;
+}
 
 E2EContent? _e2eContent(Uint8List plaintext) {
   try {

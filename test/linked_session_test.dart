@@ -563,6 +563,33 @@ void main() {
       expect(_text(receipt, 'type'), 'sender');
     });
 
+    test('a session started over one with another identity key is '
+        'trusted and reported', () async {
+      final address = SignalAddress.of(_ownPhone)!;
+      sessions._held[address] = await _sessionTrusting(
+        Uint8List(32)..fillRange(0, 32, 1),
+      );
+      final server = await startReceiving();
+      await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
+      expect(
+        await next(),
+        isA<IdentityChanged>().having((e) => e.device, 'device', _ownPhone),
+      );
+      expect(await next(), isA<OneTimePreKeyUsed>());
+      expect(await next(), isA<MessageReceipted>());
+      expect(sessions._held[address]!.current.remoteIdentity, Uint8List(32));
+    });
+
+    test('a session with the same identity key reports no change', () async {
+      sessions._held[SignalAddress.of(_ownPhone)!] = await _sessionTrusting(
+        Uint8List(32),
+      );
+      final server = await startReceiving();
+      await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
+      expect(await next(), isA<OneTimePreKeyUsed>());
+      expect(await next(), isA<MessageReceipted>());
+    });
+
     test('a protocol message between our devices gets the peer receipt '
         'first', () async {
       final server = await startReceiving();
@@ -1094,24 +1121,29 @@ Node _message(
 Uint8List _padded(e2e.Message message) =>
     Uint8List.fromList([...message.writeToBuffer(), 1]);
 
+/// A session whose other device has identity key [remoteIdentity]; every
+/// session [_fakeDecrypt] gives back has all zeros.
+Future<SessionRecord> _sessionTrusting(Uint8List remoteIdentity) async =>
+    SessionRecord(
+      SessionState(
+        rootKey: Uint8List(32),
+        localIdentity: Uint8List(32),
+        remoteIdentity: remoteIdentity,
+        baseKey: Uint8List(32),
+        remoteRegistrationId: 1,
+        senderRatchet: await X25519KeyPair.generate(),
+        senderChain: ChainKey(Uint8List(32), 0),
+        previousCounter: 0,
+        receiverChains: const [],
+      ),
+    );
+
 Future<Decrypted> _fakeDecrypt(
   SessionRecord? _,
   EncryptedPart part,
   List<int> distribution,
 ) async {
-  final session = SessionRecord(
-    SessionState(
-      rootKey: Uint8List(32),
-      localIdentity: Uint8List(32),
-      remoteIdentity: Uint8List(32),
-      baseKey: Uint8List(32),
-      remoteRegistrationId: 1,
-      senderRatchet: await X25519KeyPair.generate(),
-      senderChain: ChainKey(Uint8List(32), 0),
-      previousCounter: 0,
-      receiverChains: const [],
-    ),
-  );
+  final session = await _sessionTrusting(Uint8List(32));
   Decrypted ok(List<int> plaintext, [PreKeyId? used]) => (
     plaintext: Uint8List.fromList(plaintext),
     session: session,
