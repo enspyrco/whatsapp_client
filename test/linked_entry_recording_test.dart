@@ -33,12 +33,13 @@ ReceivedMessage _received(
   e2e.Message message, {
   bool fromThisAccount = false,
   bool noSentAt = false,
+  int part = 0,
 }) => ReceivedMessage(
   id: '3EB0ABC',
   chat: const UserAtServerJid('120363000000000000', JidServer.group),
   sender: DeviceJid('204061100000001', JidDomain.lid, 2),
   fromThisAccount: fromThisAccount,
-  part: 0,
+  part: part,
   content: E2EContent(message),
   sentAt: noSentAt ? null : _sentAt,
   chatInOtherForm: null,
@@ -117,6 +118,19 @@ void main() {
       expect(writer.sent.last.$2, writer.sent.first.$2);
     },
   );
+
+  test('two parts of one message carrying the same content make the same '
+      'bytes, so they are one entry', () async {
+    final writer = _FakeWriter();
+    await recordReceivedPart(_received(_text('hello')), _account, writer.write);
+    await recordReceivedPart(
+      _received(_text('hello'), part: 1),
+      _account,
+      writer.write,
+    );
+
+    expect(writer.sent.last.$2, writer.sent.first.$2);
+  });
 
   test('already recorded is taken, and says so', () async {
     final recording = await recordReceivedPart(
