@@ -104,13 +104,17 @@ today. The airlock still checks that the endpoint's address equals the trajector
 ### 4. The effect: generic on the wire, WhatsApp only inside the driver
 
 What crosses the airlock is not WhatsApp's. It is an action the airlock grants and a driver
-carries out, so it gets a vocabulary of its own, `is_send_to_address_vocabulary`, as each
-action did when is_effects was split. It depends on conversation_vocabulary and
-checked_json.
+carries out, and it lives in is_conversation_vocabulary beside `RepliesThroughDriverToAddress`,
+the endpoint it carries out. The other actions each have a vocabulary of their own because
+each brings its own address type; this one is made only of conversation_vocabulary's types,
+so a package of its own would keep nothing out of the driver.
 
 ```
-SendToAddress { address: AddressInExternalSystem, pieces: List<ReplyText> }   // never empty
+SendToAddress.answering(RepliesThroughDriverToAddress to, List<ReplyText> pieces)  // null if empty
+// wire: {"address": …, "pieces": [...]}
 ```
+
+- **It is made only from the endpoint**, so its address is always the granted one.
 
 - **Each piece is a `ReplyText`**, never blank and kept byte for byte from the writer to the
   driver, so what was drawn is what gets sent (section 3 says what the grant approves). The
@@ -119,7 +123,7 @@ SendToAddress { address: AddressInExternalSystem, pieces: List<ReplyText> }   //
   checks every piece against WhatsApp's limit before sending any, and answers `NothingRan`
   for one too long, so an approved reply is never cut short by the driver partway.
 - **One reply is one effect**, however many pieces: one grant, one driver call, one outcome.
-  The decoder refuses an empty list.
+  The decoder refuses an empty list or a blank piece.
 - **No quote field in version one.** The decoders are strict, so a field nobody writes would
   still fix its shape. When quoting is decided, a minor release adds one built from
   `SourceMessageId` (the id) and `ActorId` (the author). The existing `Quote` doesn't fit,
@@ -242,7 +246,7 @@ above.
 | Repo | Change |
 |---|---|
 | conversation_vocabulary | `WebReplyEndpoint`, `RepliesThroughDriverToAddress`, its `PostedMessage` case and `ReplyEndpointCase` value; breaking release (0.3.0). conversation-vocabulary-67 builds it |
-| send_to_address_vocabulary (new) | `SendToAddress`; conversation-vocabulary-67 builds it beside the 0.3.0 split |
+| conversation_vocabulary, the same release | `SendToAddress`, in https://github.com/intersyntactic/conversation_vocabulary/pull/12 |
 | airlock_api | `WritesReplyContentForDriver`, beside the web writers' interfaces, which moved here from the retired is_reply_requests_api (https://github.com/intersyntactic/airlock_api/pull/56) because the airlock calls them |
 | is_whatsapp_linked_device_api | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote` |
 | whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it |
