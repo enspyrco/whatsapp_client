@@ -72,12 +72,26 @@ The writer never names the address. It draws only the content pieces, and the ai
 attaches the granted address without parsing it:
 
 ```
-abstract interface class WritesReplyContentForDriver   // is_reply_requests_api
+abstract interface class WritesReplyContentForDriver   // is_airlock_api
   List<String> draw(ReplyContent content);              // text pieces, in order; no address
 ```
 
 Nothing between the grant and the driver can choose an address, so a reply to another chat
 can't be built.
+
+**The writer cuts, the driver doesn't.** The pieces the writer draws are the pieces sent, one
+WhatsApp message each. WhatsApp's writer cuts as the Cloud route's already does
+(whatsapp_module `WhatsAppText.split`, at most 4096 characters, at the last whitespace,
+trimming whitespace at each cut) and joins the footer on.
+
+**What the grant approves is the whole `ReplyContent`, not the pieces.** The airlock decides
+on the content and draws after, as it does for Slack and Teams today
+(`replyToOwnConversation` calls `writer.draw` when carrying out). So the pieces joined back
+are the approved words, not the approved bytes: a cut drops the whitespace it falls on, as
+Slack's writer changes bytes by escaping. Drawing is pure, so the same content always draws
+the same pieces, and deciding again draws them again. Moving the cut before the decision,
+so the grant records the pieces themselves, would make it byte for byte; that is the
+airlock's call and changes the web path too, so it is not in version one.
 
 **The limit:** that holds only once the endpoint exists. The endpoint itself is vouched for
 by the module's translator, as it is for Teams and Slack, so the trust has the same shape as
@@ -91,11 +105,17 @@ action did when is_effects was split. It depends on conversation_vocabulary and
 checked_json.
 
 ```
-SendToAddress { address: AddressInExternalSystem, text: ReplyText }
+SendToAddress { address: AddressInExternalSystem, pieces: List<ReplyText> }   // never empty
 ```
 
-- **`text` is a `ReplyText`**, never blank and kept byte for byte, so what was approved is
-  what gets sent.
+- **Each piece is a `ReplyText`**, never blank and kept byte for byte from the writer to the
+  driver, so what was drawn is what gets sent (section 3 says what the grant approves). The
+  driver sends them in order as separate messages.
+- **A piece's length limit is the service's**, so it stays out of the vocabulary. The driver
+  checks every piece against WhatsApp's limit before sending any, and answers `NothingRan`
+  for one too long, so an approved reply is never cut short by the driver partway.
+- **One reply is one effect**, however many pieces: one grant, one driver call, one outcome.
+  The decoder refuses an empty list.
 - **No quote field in version one.** The decoders are strict, so a field nobody writes would
   still fix its shape. When quoting is decided, a minor release adds one built from
   `SourceMessageId` (the id) and `ActorId` (the author). The existing `Quote` doesn't fit,
@@ -107,9 +127,13 @@ A Signal driver would take the same wire format.
 by the module and the driver, gains:
 - `LinkedChat.address()` → `AddressInExternalSystem` and
   `LinkedChat.parseAddress(AddressInExternalSystem)` → `LinkedChat?`;
-- the same pair for a sender and its `ActorId`.
+- for a sender, `sender.actorId()` → `ActorId` and `LinkedSender.actorJidOf(ActorId)` →
+  `WhatsAppJid?`. An `ActorId` holds one JID (the LID, else the phone number), so it can't
+  give back a sender that had both; the reverse returns the JID, and its round trip is on
+  `sender.actorJid`.
 
-A round-trip test pins each pair. The module's translator encodes with these, and stops
+A round-trip test pins each pair (released in 0.3.0,
+https://github.com/intersyntactic/whatsapp_linked_device_api/pull/2). The module's translator encodes with these, and stops
 formatting the strings itself (whatsapp_module `lib/src/linked_event_translator.dart:113`
 and `:119`). The driver parses with them, and answers `NothingRan` for an address not in its
 form. Inside the driver, a send is the API's own types:
@@ -137,13 +161,18 @@ A group quote needs:
 **Version one answers one-to-one chats only**, because group send isn't built. A group
 address is `NothingRan('group send not built yet')`, never a silent failure.
 
-The outcome is `is_outcome_vocabulary`'s `Outcome<LinkedMessageId>`:
+The outcome is `is_outcome_vocabulary`'s `Outcome<List<LinkedMessageId>>`, read the way
+Slack's `postedMessages` reads its pieces. B stops at the first piece that isn't acknowledged:
 
-- `Ran(id)`: the server acknowledged the send with id `id`.
+- `Ran(ids)`: the server acknowledged every piece, with these ids, in order.
 - `NothingRan(why)`: nothing went out. For example the device was removed, the address
-  doesn't parse, it is a group, or the device lookup was refused.
-- `StoppedPartway(why)`: it can't be told whether it went out, for example when the
-  connection drops between the send and the server's acknowledgement.
+  doesn't parse, it is a group, the device lookup was refused, or the first piece was
+  refused.
+- `StoppedPartway(why, done)`: `done` is the ids of the pieces acknowledged before the stop,
+  an empty list when none was (is_outcome_vocabulary keeps null for "which finished isn't known"), so
+  the logbook records which part of the reply went out. The piece it stopped on may or may
+  not have gone out, for example
+  when the connection drops between the send and the server's acknowledgement.
 
 ### 5. Device B (this repo)
 
@@ -163,8 +192,11 @@ The outcome is `is_outcome_vocabulary`'s `Outcome<LinkedMessageId>`:
 
 ### 6. The message id, from the grant
 
-The sender picks a WhatsApp message id. B derives it from the granted effect: a hash of the
-grant's entry id, in WhatsApp's id format. Two things follow:
+The sender picks a WhatsApp message id. B derives each piece's id from the granted effect: a
+hash of the grant's entry id and the piece's index, written in WhatsApp's own message-id
+format as the single id was. The index is
+needed because recipients drop a repeated id, so pieces sharing one would lose all but the
+first. Two things follow:
 
 - **The logbook ties each sent message to its grant.** Device A records B's echo under that
   same id, so neither side has to read the other.
@@ -173,7 +205,10 @@ grant's entry id, in WhatsApp's id format. Two things follow:
   id.
 
 **Unverified:** whether WhatsApp's server accepts, refuses or silently drops a second send
-with the same id. Until that is checked, the airlock does not retry a `StoppedPartway`.
+with the same id. Until that is checked, the airlock does not retry a `StoppedPartway`; it
+records `done`, so a person can see which pieces went out. Once a repeated id is known to be
+dropped, retrying the whole reply becomes safe: the pieces already sent come again under
+their old ids and are dropped.
 
 **Not retrying doesn't close the crash window.** If the airlock crashes between B's send and
 its own outcome write, a restart can decide again and send again. That is the same exposure
@@ -204,7 +239,7 @@ above.
 |---|---|
 | conversation_vocabulary | `WebReplyEndpoint`, `RepliesThroughDriverToAddress`, its `PostedMessage` case and `ReplyEndpointCase` value; breaking release (0.3.0). conversation-vocabulary-67 builds it |
 | send_to_address_vocabulary (new) | `SendToAddress`; conversation-vocabulary-67 builds it beside the 0.3.0 split |
-| reply_requests_api | `WritesReplyContentForDriver` |
+| airlock_api | `WritesReplyContentForDriver`, beside the web writers' interfaces, which moved here from the retired is_reply_requests_api (https://github.com/intersyntactic/airlock_api/pull/56) because the airlock calls them |
 | is_whatsapp_linked_device_api | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote` |
 | whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it |
 | airlock | An arm for `RepliesThroughDriverToAddress`: check the endpoint's address against the trajectory's, draw, attach the granted address, call the driver the grant names, record the outcome |
