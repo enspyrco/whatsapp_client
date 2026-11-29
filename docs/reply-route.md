@@ -1,7 +1,8 @@
 # The reply route: from an agent's reply to a WhatsApp chat
 
-Status: design, for review by whatsapp_module, the airlock, and the conversation
-vocabulary. Nothing here is built.
+Status: design, revised after review by whatsapp_module and the conversation vocabulary (29
+Nov). The airlock's review is pending. Nothing here is built. This is a trust-boundary change,
+so each PR that builds it carries the trust-boundary lines and label, and gets a /cage-match.
 
 ## The premise
 
@@ -16,140 +17,178 @@ Two linked devices on one WhatsApp number, joined only through the logbook:
 One linked device allows one live connection: a second login with the same credentials
 gets stream error 440. So A and B are two separate links, made by two QR scans.
 
-## The finding the design turns on: ReplyEndpoint assumes the web
+## The finding the design turns on: ReplyEndpoint assumes the airlock sends
 
-Every reply today is a web request. `ReplyEndpoint` (is_conversation_vocabulary) has two
-cases, `RepliesUnderWebAddress` (Teams) and `RepliesWithPinnedBodyFields` (Slack, WhatsApp
-Cloud), and its base type requires `origin`, `admitsAddress` and `redirectsStayUnder`. The
-airlock carries a reply out by matching on that endpoint and a `CarriesOutWebRequests`
-(airlock `lib/src/trajectory.dart:365`). A module's writer (is_reply_requests_api) draws
-`ProposedRequest`s, and the web request driver sends them.
+Every reply today is a web request the airlock sends. `ReplyEndpoint`
+(is_conversation_vocabulary) has two cases:
+- `RepliesUnderWebAddress`, for Teams;
+- `RepliesWithPinnedBodyFields`, for Slack and WhatsApp Cloud.
 
-A reply through device B is not a web request. Nothing in it has an origin or a path. So
-it can't be a third case of today's `ReplyEndpoint` without faking those members. The
-type has to split.
+Its base type requires `origin`, `admitsAddress` and `redirectsStayUnder`. The airlock
+carries a reply out by matching on the endpoint and a `CarriesOutWebRequests` (airlock
+`lib/src/trajectory.dart:365`). A module's writer draws `ProposedRequest`s, and the web
+request driver sends them.
+
+A reply through device B is not a request the airlock sends. A driver that speaks the
+protocol sends it to an address the grant names. (Being "a connection held open" is not what
+sets it apart: Matrix keeps no connection either, and its sends are web requests that already
+fit `RepliesUnderWebAddress`.) This case would also fit a Signal linked device, XMPP, IRC or
+SMTP. It can't be a third case of today's `ReplyEndpoint` without faking the web members, so
+the type splits.
 
 ## Proposal
 
-### 1. A reply endpoint for a chat on a driver's connection (conversation_vocabulary)
+### 1. The endpoint (conversation_vocabulary)
 
 ```
 sealed class ReplyEndpoint
-├── sealed class WebReplyEndpoint        // origin, admitsAddress, redirectsStayUnder move here
+├── sealed class WebReplyEndpoint             // origin, admitsAddress, redirectsStayUnder move here
 │   ├── RepliesUnderWebAddress
 │   └── RepliesWithPinnedBodyFields
-└── RepliesOverChatConnection(chat: ChatAddress)
+└── RepliesThroughDriverToAddress(address: AddressInExternalSystem)
 ```
 
-`RepliesOverChatConnection` means that replies go to one chat, over a connection a driver
-holds open. A message on that connection names its chat; there is no address to confine it
-by. `ChatAddress` is opaque to the vocabulary, like `AddressInExternalSystem`. For WhatsApp
-it is the module's `whatsapp-linked:<jid>`.
+- **The case is named for how it keeps a reply to its conversation**, as the other two are: a
+  driver sends it to exactly `address`.
+- **No new address type.** `whatsapp-linked:<jid>` already is an `AddressInExternalSystem`,
+  the type the docking station and flight rules key trajectories and missions on. With one
+  type, the airlock can check at no cost that the endpoint's address equals the trajectory's.
+- **The base stays sealed**, so the airlock's switch stays exhaustive. `PostedMessage` gains a
+  matching third case (one per endpoint case), and `ReplyEndpointCase` gains a wire value.
+- **The break is small.** conversation-vocabulary-67 grepped every clone's origin/main: nothing
+  outside tests reads the three web members off a bare `ReplyEndpoint`.
 
-Existing code that matches on `RepliesUnderWebAddress` or `RepliesWithPinnedBodyFields`
-keeps compiling. Code that reads `origin` off a bare `ReplyEndpoint` has to match on
-`WebReplyEndpoint` first. That is a breaking release of the vocabulary, and the
-compiler finds every place.
+### 2. Which driver: the grant names it
 
-### 2. Confinement by construction, not by check
+Routing on the `whatsapp-linked:` prefix would mean reading meaning out of a string, so the
+airlock doesn't do that. Hard-coding the one driver there is would make this case WhatsApp
+under a general name. Instead, **the grant names the driver** as a typed value. Which program
+may send is the airlock's decision, not something the module vouches for. (Naming the driver
+on the endpoint, or in flight rules, were the alternatives considered.)
 
-For web replies, the airlock checks every drawn request against the endpoint
-(`admitsAddress`, `admitsBody`). For a chat connection there is something stronger: the
-writer never names the chat at all. The writer draws only the content pieces, and the
-airlock attaches the chat from its own grant. A reply to a different chat then can't be
-built, so nothing has to catch one.
+### 3. Confinement: by construction after the endpoint, vouched for before it
+
+The writer never names the address. It draws only the content pieces, and the airlock
+attaches the granted address without parsing it:
 
 ```
-abstract interface class WritesChatConnectionReplies   // is_reply_requests_api
-  List<ChatSendContent> draw(ReplyContent content);     // text pieces, in order; no chat
-  Outcome<SentChatMessage> sent(ChatSendAnswer answer);
+abstract interface class WritesReplyContentForDriver   // is_reply_requests_api
+  List<String> draw(ReplyContent content);              // text pieces, in order; no address
 ```
 
-### 3. The effect and its outcome (is_whatsapp_linked_device_api)
+Nothing between the grant and the driver can choose an address, so a reply to another chat
+can't be built.
 
-The driver's wire format, in the API's own types (never strings parsed back):
+**The limit:** that holds only once the endpoint exists. The endpoint itself is vouched for
+by the module's translator, as it is for Teams and Slack, so the trust has the same shape as
+today. The airlock still checks that the endpoint's address equals the trajectory's address.
+
+### 4. The effect: generic on the wire, WhatsApp only inside the driver
+
+What crosses the airlock is not WhatsApp's, so it lives in a vocabulary:
+
+```
+SendToAddress { address: AddressInExternalSystem, text: String, quote: QuotedMessage? }
+```
+
+A Signal driver would take the same wire format.
+
+**One package owns both directions of the address.** is_whatsapp_linked_device_api, shared
+by the module and the driver, gains:
+- `LinkedChat.address()` → `AddressInExternalSystem` and
+  `LinkedChat.parseAddress(AddressInExternalSystem)` → `LinkedChat?`;
+- the same pair for a sender and its `ActorId`.
+
+A round-trip test pins each pair. The module's translator encodes with these, and stops
+formatting the strings itself (whatsapp_module `lib/src/linked_event_translator.dart:113`
+and `:119`). The driver parses with them, and answers `NothingRan` for an address not in its
+form. Inside the driver, a send is the API's own types:
 
 ```
 LinkedSend { chat: LinkedChat, text: String, quote: LinkedQuote? }
 LinkedQuote { id: LinkedMessageId, author: LinkedSender, quotedText: String? }
 ```
 
-- `chat` comes from the grant's `RepliesOverChatConnection.chat`, changed from
-  `whatsapp-linked:<jid>` back into a `LinkedChat`.
-- `quote` stays **optional and unset** in the first version. Whether a reply quotes, and
-  where the quote lives, is Nick's call with agent-loop and the airlock. It can't live on the
-  endpoint: the docking station fixes that when a trajectory starts, so every reply would
-  quote the first message. If it comes, it is a field on each reply the loop writes.
-  - **Required for a group quote:** `id`, the quoted message's `contextInfo.stanzaID`, and
-    `author`, its `contextInfo.participant`. An id alone doesn't say whose message it was.
-  - **Optional:** `quotedText`, the quoted message's `contextInfo.quotedMessage`. It only
-    makes the quote render; without it, a device that doesn't have the original shows the
-    quote as unavailable.
+**The quote stays optional and unset in the first version** (Nick, 29 Nov 16:18). It can't
+live on the endpoint: the docking station fixes that when a trajectory starts, so every
+reply would quote the first message. When it comes:
+- the loop names the message it answers (its own pick, `unansweredTurn`, not the model's),
+  by that message's admission entry hash;
+- the airlock checks the hash was admitted on this trajectory;
+- the quote's id and author come from that admission, parsed with the same API functions.
 
-The outcome, as `is_outcome_vocabulary`'s `Outcome<LinkedMessageId>`:
+A group quote needs:
+- **Required:** `id`, the quoted message's `contextInfo.stanzaID`, and `author`, its
+  `contextInfo.participant`. An id alone doesn't say whose message it was.
+- **Optional:** `quotedText`, the quoted message's `contextInfo.quotedMessage`. It only
+  makes the quote render; without it, a device that doesn't have the original shows the
+  quote as unavailable.
+
+**Version one answers one-to-one chats only**, because group send isn't built. A group
+address is `NothingRan('group send not built yet')`, never a silent failure.
+
+The outcome is `is_outcome_vocabulary`'s `Outcome<LinkedMessageId>`:
 
 - `Ran(id)`: the server acknowledged the send with id `id`.
-- `NothingRan(why)`: nothing went out. For example the device was removed, the chat is not a
-  LID or group jid, or the device lookup was refused.
+- `NothingRan(why)`: nothing went out. For example the device was removed, the address
+  doesn't parse, it is a group, or the device lookup was refused.
 - `StoppedPartway(why)`: it can't be told whether it went out, for example when the
   connection drops between the send and the server's acknowledgement.
 
-### 4. Device B (this repo)
+### 5. Device B (this repo)
 
 `bin/whatsapp_linked_driver.dart`:
 
-- A `LinkedSession` whose receiver decrypts and **discards** what arrives. Every message to
+- **A `LinkedSession` whose receiver decrypts and discards what arrives.** Every message to
   the account reaches every device, B included. B must acknowledge and receipt each one, and
   keep its Signal sessions and trusted identities current. Otherwise its ratchets drift from
   senders who started sessions with it, and the server holds an ever-growing queue for it.
   B never needs other members' group sender keys, because it sends with its own.
-- A Unix socket only the airlock's user may call (`SocketUserCheck.only`, as in
-  web_request_driver). One `LinkedSend` in, one `Outcome` line out, then close.
-- Sends to the account's own other devices too, wrapped as `deviceSentMessage`, which the
-  DM path already does. **That is how device A sees each reply**: it records B's send as an
+- **A Unix socket only the airlock's user may call** (`SocketUserCheck.only`, as in
+  web_request_driver). One `SendToAddress` in, one `Outcome` line out, then close.
+- **Copies to the account's own other devices too**, wrapped as `deviceSentMessage`, which
+  the DM path already does. That is how device A sees each reply: it records B's send as an
   entry with `fromThisAccount: true`, so the logbook confirms the reply went out. Group send
-  (not built yet) must do the same, with a test.
+  must do the same, with a test.
 
-### 5. The message id, chosen so a retry can't double-post
+### 6. The message id, from the grant
 
-The sender picks a WhatsApp message id. If B derived it from the granted effect (a hash of
-the grant's entry id, in WhatsApp's id format), an airlock retry after a `StoppedPartway`
-would reuse the id. Recipient clients drop a repeated id. **Unverified:** I have not checked
-whether WhatsApp's server accepts, refuses or silently drops a second send with the same id.
-Until that is checked, the airlock does not retry a `StoppedPartway`.
+The sender picks a WhatsApp message id. B derives it from the granted effect: a hash of the
+grant's entry id, in WhatsApp's id format. Two things follow:
 
-### 6. Failures that must reach a person
+- **The logbook ties each sent message to its grant.** Device A records B's echo under that
+  same id, so neither side has to read the other.
+- **A retry can't double-post on our side.** A repeated send would reuse the id and hit the
+  docking station's (address, key) dedupe on the echo, and recipient clients drop a repeated
+  id.
+
+**Unverified:** whether WhatsApp's server accepts, refuses or silently drops a second send
+with the same id. Until that is checked, the airlock does not retry a `StoppedPartway`.
+
+### 7. Failures that must reach a person
 
 - **B is unlinked by the phone.** The driver answers every effect with
-  `NothingRan('device removed')` and stays up, so the airlock records why. It must not exit
-  silently.
+  `NothingRan('device removed')` and stays up, so the airlock records why. The operator
+  would otherwise see it only through outcomes, so the alerting for 440/428 must cover B's
+  "device removed" too, not only exit codes.
 - **A is unlinked.** The relay exits 4 and isn't restarted, and replies stop being echoed.
-  The 440/428 alerting task covers both.
 - **B is replaced by another login (440).** It exits 3 and isn't restarted, like A.
 
 ## Who builds what
 
 | Repo | Change |
 |---|---|
-| conversation_vocabulary | `WebReplyEndpoint` and `RepliesOverChatConnection`; breaking release |
-| reply_requests_api | `WritesChatConnectionReplies` |
-| is_whatsapp_linked_device_api | `LinkedSend`, `LinkedQuote` (unused at first) |
-| whatsapp_module | The translator sets `RepliesOverChatConnection(chat)`; a writer for it; `whatsapp-linked:<jid>` back into `LinkedChat` |
-| airlock | An arm for `RepliesOverChatConnection`: draw, attach the granted chat, call the driver, record the outcome |
+| conversation_vocabulary | `WebReplyEndpoint`, `RepliesThroughDriverToAddress`, its `PostedMessage` case and `ReplyEndpointCase` value; `SendToAddress` and `QuotedMessage` (here or in a send vocabulary); breaking release. conversation-vocabulary-67 has offered to build it once the shape settles |
+| reply_requests_api | `WritesReplyContentForDriver` |
+| is_whatsapp_linked_device_api | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote` |
+| whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it |
+| airlock | An arm for `RepliesThroughDriverToAddress`: check the endpoint's address against the trajectory's, draw, attach the granted address, call the driver the grant names, record the outcome |
 | whatsapp_linked_device | Device B; group send (needed for group replies) |
 | infra | B's user, socket and unit, and a second link |
 
 ## Open questions
 
-1. **Who turns `whatsapp-linked:<jid>` back into a `LinkedChat`?** whatsapp_module makes the
-   string, so it should parse it back (one package owns both directions, and a test pins the
-   round trip). The cost: the airlock has to call a module-provided step to build the
-   `LinkedSend`, where today it calls a pure writer. I lean towards keeping that step in the
-   module's writer: `draw` returns `LinkedSend`s built from the grant's chat, and the airlock
-   compares the chat each one names with the grant's, through the module's own
-   `linkedAddress`. That gives up section 2's "by construction" for a check. **This is the
-   one I'm least sure of.**
-2. Is `RepliesOverChatConnection` general enough for a Signal or Matrix linked device later,
-   or is it the WhatsApp case under a general name? Its definition (a chat named on a
-   connection a driver holds) fits both.
-3. Section 5: whether the server dedupes a repeated id.
+1. Whether WhatsApp's server dedupes a repeated message id (section 6).
+2. How the grant names the driver: the airlock's call.
+3. Whether `SendToAddress` lives in conversation_vocabulary or in a vocabulary of its own:
+   the vocabulary's call.
