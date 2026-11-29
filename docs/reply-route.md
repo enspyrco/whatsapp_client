@@ -1,7 +1,7 @@
 # The reply route: from an agent's reply to a WhatsApp chat
 
-Status: design, revised after review by whatsapp_module and the conversation vocabulary (29
-Nov). The airlock's review is pending. Nothing here is built. This is a trust-boundary change,
+Status: design, settled in review by whatsapp_module, the conversation vocabulary and the
+airlock (29 Nov). Nothing here is built. This is a trust-boundary change,
 so each PR that builds it carries the trust-boundary lines and label, and gets a /cage-match.
 
 ## The premise
