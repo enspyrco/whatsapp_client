@@ -110,8 +110,9 @@ each brings its own address type; this one is made only of conversation_vocabula
 so a package of its own would keep nothing out of the driver.
 
 ```
-SendToAddress.answering(RepliesThroughDriverToAddress to, List<ReplyText> pieces)  // null if empty
-// wire: {"address": …, "pieces": [...]}
+SendToAddress.answering(RepliesThroughDriverToAddress to, GrantedReplyKey key,
+                        List<ReplyText> pieces)                // null if pieces is empty
+// wire: {"address": …, "key": …, "pieces": [...]}
 ```
 
 - **It is made only from the endpoint**, so its address is always the granted one.
@@ -200,11 +201,26 @@ Slack's `postedMessages` reads its pieces. B stops at the first piece that isn't
 
 ### 6. The message id, from the grant
 
-The sender picks a WhatsApp message id. B derives each piece's id from the granted effect: a
-hash of the grant's entry id and the piece's index, written in WhatsApp's own message-id
-format as the single id was. The index is
+The sender picks a WhatsApp message id. B derives each piece's id as a hash of the send's
+`key` and the piece's index, written in WhatsApp's own message-id format. The index is
 needed because recipients drop a repeated id, so pieces sharing one would lose all but the
-first. Two things follow:
+first.
+
+**The key comes from the grant's content.** B never sees the grant entry; what it gets is
+the `SendToAddress`, so the id's source has to travel in it. `GrantedReplyKey` is equal
+exactly when two sends carry the same granted reply, including when the airlock decides it
+again after a crash. The airlock sets it, as hex, from the id of the decision entry that
+grants the reply: the SHA-256 of the entry's bytes (is_shapes `EntryId`, is_logbook's
+object id). The decision's encoding holds no timestamp and no randomness, and the logbook
+client returns that same id for `Written` and `AlreadyRecorded`, so a re-decide that writes
+the same bytes gets the same key; the arm holds it where it calls the driver (airlock-60
+confirmed each from the code). A logbook row number, a sequence or anything random would not do: each
+differs on the second write.
+
+**Every piece is recorded.** The airlock records `Outcome<List<PostedMessage>>`, one
+`PostedThroughDriverToAddress` per piece, so a split reply leaves no piece unrecorded.
+
+Two things follow:
 
 - **The logbook ties each sent message to its grant.** Device A records B's echo under that
   same id, so neither side has to read the other.
