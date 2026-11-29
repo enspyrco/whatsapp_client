@@ -165,6 +165,13 @@ grant's entry id, in WhatsApp's id format. Two things follow:
 **Unverified:** whether WhatsApp's server accepts, refuses or silently drops a second send
 with the same id. Until that is checked, the airlock does not retry a `StoppedPartway`.
 
+**Not retrying doesn't close the crash window.** If the airlock crashes between B's send and
+its own outcome write, a restart can decide again and send again. That is the same exposure
+web replies have today (the airlock's SIGTERM drain, https://github.com/intersyntactic/airlock/pull/40,
+covers only a graceful stop), not a new one. The id from the grant narrows it only if
+deciding again produces the same grant entry. If it produces a new entry, the second send
+carries a new id, and recipients see the reply twice.
+
 ### 7. Failures that must reach a person
 
 - **B is unlinked by the phone.** The driver answers every effect with
