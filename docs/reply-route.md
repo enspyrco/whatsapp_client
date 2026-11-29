@@ -80,9 +80,13 @@ Nothing between the grant and the driver can choose an address, so a reply to an
 can't be built.
 
 **The writer cuts, the driver doesn't.** The pieces the writer draws are the pieces sent, one
-WhatsApp message each. WhatsApp's writer cuts as the Cloud route's already does
-(whatsapp_module `WhatsAppText.split`, at most 4096 characters, at the last whitespace,
-trimming whitespace at each cut) and joins the footer on.
+WhatsApp message each. No WhatsApp reply writer exists yet, for either route; the one built
+for this route cuts with `WhatsAppText.split`, which whatsapp_module already has and tests
+(at most 4096 characters, at the last whitespace, trimming whitespace at each cut).
+
+**The footer is never split**, as Slack's writer does it: it joins the last piece when the
+two fit in 4096 characters, and is a piece of its own when they don't. Every piece fits,
+and drawing stays pure.
 
 **What the grant approves is the whole `ReplyContent`, not the pieces.** The airlock decides
 on the content and draws after, as it does for Slack and Teams today
