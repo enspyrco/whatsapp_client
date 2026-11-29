@@ -85,11 +85,21 @@ today. The airlock still checks that the endpoint's address equals the trajector
 
 ### 4. The effect: generic on the wire, WhatsApp only inside the driver
 
-What crosses the airlock is not WhatsApp's, so it lives in a vocabulary:
+What crosses the airlock is not WhatsApp's. It is an action the airlock grants and a driver
+carries out, so it gets a vocabulary of its own, `is_send_to_address_vocabulary`, as each
+action did when is_effects was split. It depends on conversation_vocabulary and
+checked_json.
 
 ```
-SendToAddress { address: AddressInExternalSystem, text: String, quote: QuotedMessage? }
+SendToAddress { address: AddressInExternalSystem, text: ReplyText }
 ```
+
+- **`text` is a `ReplyText`**, never blank and kept byte for byte, so what was approved is
+  what gets sent.
+- **No quote field in version one.** The decoders are strict, so a field nobody writes would
+  still fix its shape. When quoting is decided, a minor release adds one built from
+  `SourceMessageId` (the id) and `ActorId` (the author). The existing `Quote` doesn't fit,
+  because its author can be `UnknownAuthor`, and a group quote needs a definite one.
 
 A Signal driver would take the same wire format.
 
@@ -105,7 +115,7 @@ and `:119`). The driver parses with them, and answers `NothingRan` for an addres
 form. Inside the driver, a send is the API's own types:
 
 ```
-LinkedSend { chat: LinkedChat, text: String, quote: LinkedQuote? }
+LinkedSend { chat: LinkedChat, text: String }    // quote: LinkedQuote? once quoting is decided
 LinkedQuote { id: LinkedMessageId, author: LinkedSender, quotedText: String? }
 ```
 
@@ -185,7 +195,8 @@ carries a new id, and recipients see the reply twice.
 
 | Repo | Change |
 |---|---|
-| conversation_vocabulary | `WebReplyEndpoint`, `RepliesThroughDriverToAddress`, its `PostedMessage` case and `ReplyEndpointCase` value; `SendToAddress` and `QuotedMessage` (here or in a send vocabulary); breaking release. conversation-vocabulary-67 has offered to build it once the shape settles |
+| conversation_vocabulary | `WebReplyEndpoint`, `RepliesThroughDriverToAddress`, its `PostedMessage` case and `ReplyEndpointCase` value; breaking release (0.3.0). conversation-vocabulary-67 builds it |
+| send_to_address_vocabulary (new) | `SendToAddress`; conversation-vocabulary-67 builds it beside the 0.3.0 split |
 | reply_requests_api | `WritesReplyContentForDriver` |
 | is_whatsapp_linked_device_api | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote` |
 | whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it |
@@ -197,5 +208,6 @@ carries a new id, and recipients see the reply twice.
 
 1. Whether WhatsApp's server dedupes a repeated message id (section 6).
 2. How the grant names the driver: the airlock's call.
-3. Whether `SendToAddress` lives in conversation_vocabulary or in a vocabulary of its own:
-   the vocabulary's call.
+3. Who supplies the reply's destination: the writer, with the airlock checking it, or the
+   grant, with the airlock passing it through unread (this doc). airlock-60 leans to the
+   check; see its review on the PR.
