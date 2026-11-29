@@ -25,6 +25,8 @@ import 'package:crypto/crypto.dart';
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
+import 'package:is_whatsapp_linked_device/src/session/linked_entries.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
 import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
@@ -85,7 +87,7 @@ Future<void> main(List<String> arguments) async {
             senderKeys: SenderKeyFiles(
               Directory('${file.file.parent.path}/sender_keys'),
             ),
-            deliver: _print,
+            deliver: (message) => _print(message, account),
           )
         : null,
   );
@@ -189,7 +191,7 @@ Future<void> main(List<String> arguments) async {
 }
 
 /// Prints what a received message is, never what it says.
-Future<void> _print(ReceivedMessage message) async {
+Future<void> _print(ReceivedMessage message, LinkedAccount account) async {
   final now = DateTime.now().toIso8601String().substring(11, 19);
   final what = switch (message.content) {
     E2EContent(message: final content) => describeMessage(content),
@@ -200,7 +202,26 @@ Future<void> _print(ReceivedMessage message) async {
     '$now received ${message.id} part ${message.part} '
     'from ${message.sender}$ours: $what',
   );
+  stdout.writeln(
+    '$now   entry: ${_entryShape(linkedEntryOf(message, account))}',
+  );
 }
+
+/// The entry [writing] made, without its text: where, from whom, and
+/// whether it is addressed to this account.
+String _entryShape(LinkedEntryWriting writing) => switch (writing) {
+  EntryWritten(:final entry) =>
+    '${entry.chat.isGroup ? 'group' : 'direct'} ${entry.chat}, '
+        'sender ${entry.sender}, sent ${entry.sentAt.toIso8601String()}, '
+        'mentions us ${entry.mentionsThisAccount}, '
+        'reply ${switch (entry.replyTo) {
+          null => 'none',
+          final reply => 'to ${reply.id.value} by ${reply.author}, '
+              'ours ${reply.fromThisAccount}',
+        }}',
+  NoEntry() => 'none (nothing a person sees)',
+  EntryNotWritten(:final why) => 'not written: $why',
+};
 
 /// Creates [folder] if needed and makes it owner-only either way.
 Future<void> _ownerOnlyFolder(Directory folder) async {
