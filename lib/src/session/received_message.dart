@@ -32,7 +32,21 @@ final class ReceivedMessage {
     required this.fromThisAccount,
     required this.part,
     required this.content,
+    required this.sentAt,
+    required this.chatInOtherForm,
+    required this.senderInOtherForm,
   });
+
+  /// When the sender's device sent it, from the stanza's `t`, in UTC and to
+  /// the second; null when the stanza had no readable `t`.
+  final DateTime? sentAt;
+
+  /// [chat] in its other form (a LID for a phone number, or the other way
+  /// round), when the stanza gave it. Never set for a group.
+  final Jid? chatInOtherForm;
+
+  /// [sender] in its other form, when the stanza gave it.
+  final Jid? senderInOtherForm;
 
   /// The stanza's id. The same message can be handed over twice, after a
   /// crash between handing it over and saving the session: the receiver

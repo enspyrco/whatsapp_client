@@ -17,15 +17,25 @@ Node _enc(String type, {String? v = '2', List<int>? bytes = const [1, 2]}) =>
       content: bytes == null ? null : BytesContent(Uint8List.fromList(bytes)),
     );
 
-Node _message(List<Node> children, {Jid? participant, Jid? from}) => Node(
+Node _message(
+  List<Node> children, {
+  Jid? participant,
+  Jid? from,
+  Map<String, NodeValue> extra = const {},
+}) => Node(
   'message',
   attributes: {
     'from': JidValue(from ?? _phone),
     'id': const TextValue('3EB0ABC'),
     'participant': ?(participant == null ? null : JidValue(participant)),
+    ...extra,
   },
   content: ChildrenContent(children),
 );
+
+final _phoneNumber = DeviceJid('61400000000', JidDomain.whatsapp, 0);
+final _contactLid = DeviceJid('204061100000002', JidDomain.lid, 0);
+const _contactPhoneNumber = UserAtServerJid('61411111112', JidServer.user);
 
 void main() {
   test('reads a direct message and its encrypted parts in order', () {
@@ -78,5 +88,129 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  group('sent-at time', () {
+    test('reads t as seconds since the epoch, in UTC', () {
+      final message = IncomingMessage.parse(
+        _message([], extra: {'t': const TextValue('1795442775')}),
+      )!;
+      expect(message.sentAt, DateTime.utc(2026, 11, 23, 14, 6, 15));
+      expect(message.sentAt!.isUtc, isTrue);
+    });
+
+    test('is null with no t, or a t that is not a whole number', () {
+      expect(IncomingMessage.parse(_message([]))!.sentAt, isNull);
+      expect(
+        IncomingMessage.parse(
+          _message([], extra: {'t': const TextValue('soon')}),
+        )!.sentAt,
+        isNull,
+      );
+    });
+  });
+
+  group('addresses in their other form', () {
+    test('a LID participant in a group gives its phone number', () {
+      final message = IncomingMessage.parse(
+        _message(
+          [],
+          from: _group,
+          participant: _phone,
+          extra: {
+            'participant_pn': JidValue(_phoneNumber),
+            'participant_lid': JidValue(_contactLid),
+          },
+        ),
+      )!;
+      expect(message.senderInOtherForm, _phoneNumber);
+      expect(message.chat, _group);
+      expect(message.chatInOtherForm, isNull);
+    });
+
+    test('a phone-number participant in a group gives its LID', () {
+      final message = IncomingMessage.parse(
+        _message(
+          [],
+          from: _group,
+          participant: _phoneNumber,
+          extra: {
+            'participant_pn': JidValue(_phoneNumber),
+            'participant_lid': JidValue(_contactLid),
+          },
+        ),
+      )!;
+      expect(message.senderInOtherForm, _contactLid);
+    });
+
+    test('a direct message from a LID gives sender_pn, for the chat too', () {
+      final message = IncomingMessage.parse(
+        _message(
+          [],
+          from: _contactLid,
+          extra: {
+            'sender_pn': const JidValue(_contactPhoneNumber),
+            'sender_lid': JidValue(_phone),
+          },
+        ),
+      )!;
+      expect(message.senderInOtherForm, _contactPhoneNumber);
+      expect(message.chat, _contactLid);
+      expect(message.chatInOtherForm, _contactPhoneNumber);
+    });
+
+    test('a direct message from a phone number gives sender_lid', () {
+      final message = IncomingMessage.parse(
+        _message(
+          [],
+          from: _phoneNumber,
+          extra: {
+            'sender_pn': const JidValue(_contactPhoneNumber),
+            'sender_lid': JidValue(_contactLid),
+          },
+        ),
+      )!;
+      expect(message.senderInOtherForm, _contactLid);
+      expect(message.chatInOtherForm, _contactLid);
+    });
+
+    test('a copy from this account gives its recipient in the other form', () {
+      final message = IncomingMessage.parse(
+        _message(
+          [],
+          from: _phone,
+          extra: {
+            'recipient': JidValue(_contactLid),
+            'peer_recipient_pn': const JidValue(_contactPhoneNumber),
+            'peer_recipient_lid': JidValue(_phone),
+            'sender_pn': JidValue(_phoneNumber),
+          },
+        ),
+      )!;
+      expect(message.chat, _contactLid);
+      expect(message.chatInOtherForm, _contactPhoneNumber);
+      expect(message.senderInOtherForm, _phoneNumber);
+    });
+
+    test('a copy to a phone-number recipient gives peer_recipient_lid', () {
+      final message = IncomingMessage.parse(
+        _message(
+          [],
+          from: _phone,
+          extra: {
+            'recipient': const JidValue(_contactPhoneNumber),
+            'peer_recipient_pn': const JidValue(_contactPhoneNumber),
+            'peer_recipient_lid': JidValue(_contactLid),
+          },
+        ),
+      )!;
+      expect(message.chatInOtherForm, _contactLid);
+    });
+
+    test('none given is null', () {
+      final message = IncomingMessage.parse(_message([]))!;
+      expect(message.senderInOtherForm, isNull);
+      expect(message.chatInOtherForm, isNull);
+    });
   });
 }

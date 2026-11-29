@@ -900,6 +900,9 @@ void main() {
         ]);
         expect(delivered.last.chat, _group);
         expect(delivered.last.sender, _friend);
+        expect(delivered.last.senderInOtherForm, _friendLid);
+        expect(delivered.last.chatInOtherForm, isNull);
+        expect(delivered.last.sentAt, DateTime.utc(2026, 11, 23, 14, 6, 15));
         expect(text(delivered.last), 'hello group');
         final receipt = await nextSent(server);
         expect(_text(receipt, 'id'), 'g1');
@@ -1095,6 +1098,7 @@ Node _receipt(String id, {String? type}) => Node(
 final _ownPhone = DeviceJid('100000000000004', JidDomain.lid, 0);
 
 final _friend = DeviceJid('61411111111', JidDomain.whatsapp, 0);
+final _friendLid = DeviceJid('204061100000001', JidDomain.lid, 0);
 
 /// What [_fakeDecrypt] does with a part, chosen by its one byte.
 enum _Fake {
@@ -1123,6 +1127,7 @@ Node _groupMessage(String id, Jid participant, List<Node> parts) => Node(
   attributes: {
     'from': JidValue(_group),
     'participant': JidValue(participant),
+    'participant_lid': JidValue(_friendLid),
     'type': const TextValue('text'),
     'id': TextValue(id),
     't': const TextValue('1795442775'),

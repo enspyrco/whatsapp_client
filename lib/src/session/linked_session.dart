@@ -805,11 +805,14 @@ final class LinkedSession {
             await receiver.deliver(
               ReceivedMessage(
                 id: message.id,
-                chat: message.recipient ?? message.from,
+                chat: message.chat,
                 sender: message.sender,
                 fromThisAccount: fromUs,
                 part: index,
                 content: content,
+                sentAt: message.sentAt,
+                chatInOtherForm: message.chatInOtherForm,
+                senderInOtherForm: message.senderInOtherForm,
               ),
             );
           } on Object catch (error, stack) {
