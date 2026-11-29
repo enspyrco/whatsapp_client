@@ -64,10 +64,27 @@ final class IncomingMessage {
     required this.recipient,
     required this.fromPeer,
     required this.peerMessageType,
+    required this.sentAt,
+    required this.senderInOtherForm,
+    required this.recipientInOtherForm,
   });
 
   /// The chat, when [from] is this account's own device sending to it.
   final Jid? recipient;
+
+  /// When the sender's device sent it, from `t` in seconds, in UTC; null
+  /// when the stanza has no `t` or it is not a whole number.
+  final DateTime? sentAt;
+
+  /// The [sender]'s address in its other form, when the stanza gives it:
+  /// their phone number for a LID sender, their LID for a phone number
+  /// sender (`participant_pn` or `participant_lid` in a group,
+  /// `sender_pn` or `sender_lid` otherwise).
+  final Jid? senderInOtherForm;
+
+  /// The [recipient]'s address in its other form, when the stanza gives
+  /// it (`peer_recipient_pn` or `peer_recipient_lid`).
+  final Jid? recipientInOtherForm;
 
   /// `category="peer"`: sent between this account's own devices.
   final bool fromPeer;
@@ -95,6 +112,18 @@ final class IncomingMessage {
   /// The device that encrypted it: [participant] in a group, else [from].
   Jid get sender => participant ?? from;
 
+  /// Where it was sent: the group, the [recipient] of a copy from this
+  /// account's own device, or else the sender.
+  Jid get chat => recipient ?? from;
+
+  /// [chat]'s address in its other form, when the stanza gives it. A group
+  /// has only one form.
+  Jid? get chatInOtherForm => switch ((recipient, participant)) {
+    (_?, _) => recipientInOtherForm,
+    (null, _?) => null,
+    (null, null) => senderInOtherForm,
+  };
+
   /// The message [node] is, or null when it is not a `<message>` with an
   /// id and a sender.
   static IncomingMessage? parse(Node node) {
@@ -118,14 +147,38 @@ final class IncomingMessage {
         parts.add(part);
       }
     }
+    final participant = _jid(node.attributes['participant']);
+    final sender = participant ?? from;
+    final senderIsLid = sender.server == JidServer.lid;
+    final recipient = _jid(node.attributes['recipient']);
+    final seconds = int.tryParse(_text(node.attributes['t']) ?? '');
+    // wire-ok: attribute names, read where the node arrives
+    final senderOtherName = switch ((participant != null, senderIsLid)) {
+      (true, true) => 'participant_pn',
+      (true, false) => 'participant_lid',
+      (false, true) => 'sender_pn',
+      (false, false) => 'sender_lid',
+    };
     return IncomingMessage._(
       node,
       id,
       from,
-      _jid(node.attributes['participant']),
+      participant,
       List.unmodifiable(parts),
       unknown,
-      recipient: _jid(node.attributes['recipient']),
+      sentAt: seconds == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true),
+      senderInOtherForm: _jid(node.attributes[senderOtherName]),
+      recipientInOtherForm: recipient == null
+          ? null
+          : _jid(
+              node.attributes[recipient.server == JidServer.lid
+                  // wire-ok: attribute names, read where the node arrives
+                  ? 'peer_recipient_pn'
+                  : 'peer_recipient_lid'],
+            ),
+      recipient: recipient,
       // wire-ok: attribute values, read where the node arrives
       fromPeer: _text(node.attributes['category']) == 'peer',
       // wire-ok: attribute values, read where the node arrives
