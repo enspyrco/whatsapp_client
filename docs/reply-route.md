@@ -178,9 +178,16 @@ with the same id. Until that is checked, the airlock does not retry a `StoppedPa
 **Not retrying doesn't close the crash window.** If the airlock crashes between B's send and
 its own outcome write, a restart can decide again and send again. That is the same exposure
 web replies have today (the airlock's SIGTERM drain, https://github.com/intersyntactic/airlock/pull/40,
-covers only a graceful stop), not a new one. The id from the grant narrows it only if
-deciding again produces the same grant entry. If it produces a new entry, the second send
-carries a new id, and recipients see the reply twice.
+covers only a graceful stop), not a new one.
+
+**Deciding again does make the same grant entry**, so the id from the grant covers this
+window too. airlock-60 showed this on the file-grant path
+(https://github.com/intersyntactic/airlock/pull/54), confirmed by mutation testing: the same
+trajectory, place, content and rules outcome encode to byte-identical decision and grant
+bytes, and the logbook answers the second write `AlreadyRecorded`. This holds only while
+nothing time-based or random goes into the decision. Whether it closes the window also
+depends on whether WhatsApp's server drops a repeated id, which is the unverified point
+above.
 
 ### 7. Failures that must reach a person
 
@@ -208,6 +215,10 @@ carries a new id, and recipients see the reply twice.
 
 1. Whether WhatsApp's server dedupes a repeated message id (section 6).
 2. How the grant names the driver: the airlock's call.
-3. Who supplies the reply's destination: the writer, with the airlock checking it, or the
-   grant, with the airlock passing it through unread (this doc). airlock-60 leans to the
-   check; see its review on the PR.
+
+Settled in review: the grant supplies the reply's destination, and the airlock passes it
+through unread (section 3). Mirroring the web path, where the writer draws the destination
+and the airlock checks it, was weighed and set aside. The web path checks because the
+airlock can't build an HTTP request without the module. Here it can build `SendToAddress`
+from the grant alone, so passing the address through trusts strictly less code (airlock-60,
+whatsapp-module-64, conversation-vocabulary-67).
