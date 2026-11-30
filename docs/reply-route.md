@@ -1,29 +1,38 @@
 # The reply route: from an agent's reply to a WhatsApp chat
 
 Status: design, settled in review by whatsapp_module, the conversation vocabulary and the
-airlock (29 Nov); one linked device rather than two, built as a Baileys-like library plus a host, and the driver's "sent" entries,
+airlock (29 Nov); one linked device rather than two, built as a Baileys-like library used by whatsapp_module, and the driver's "sent" entries,
 from Nick (30 Nov). Nothing here is built. This is a trust-boundary change,
 so each PR that builds it carries the trust-boundary lines and label, and gets a /cage-match.
 
 ## The premise
 
-**One linked device**, built from three packages (the two new ones' names are still to
-come):
+**One linked device**, built from two packages:
 
 - **whatsapp_linked_device** (this repo) stays a general WhatsApp Web client, usable the way
   Baileys is: pairing, the connection, Signal, receiving and `sendText`. It knows nothing
-  of the logbook or the airlock. The intersyntactic code here today moves out: `lib/src/relay/`,
-  `bin/whatsapp_linked_relay.dart`, the stanza-to-entry mapping, and the dependencies on
-  `is_docking_station_api` and `is_logbook_client`.
-- **A light package**, grown from is_whatsapp_linked_device_api: the entry types, the
-  addresses and their `whatsapp-linked:<jid>` form, and the translator moved from
-  whatsapp_module. The docking station imports it with nothing heavy coming along.
-- **A host package**, built on the two above, with two programs:
-  - **the relay** holds the session, records what arrives as `whatsapp-linked-event`, and
-    sends what the driver hands it over a local socket;
+  of the logbook or the airlock. The intersyntactic code here today moves out:
+  `bin/whatsapp_linked_relay.dart`, `lib/src/relay/linked_entry_recording.dart`, the
+  mapping in `lib/src/session/linked_entries.dart` and their tests, and with them the
+  dependencies on `is_docking_station_api`, `is_logbook_client` and
+  `is_whatsapp_linked_device_api`.
+- **whatsapp_module** takes it, beside what it already has: the translator and the WhatsApp
+  Cloud relay (`bin/whatsapp_relay.dart`, webhooks in, logbook entries out). It gains two
+  programs:
+  - **the linked relay** holds the session, records what arrives as `whatsapp-linked-event`,
+    and sends what the driver hands it over a local socket;
   - **the driver** is the airlock's driver. Its whole input is one granted effect from the
     airlock's socket, and its output is one outcome, plus a "sent" entry per piece
     (section 6). It holds no session.
+
+With this repo no longer using it, is_whatsapp_linked_device_api is used only by
+whatsapp_module and can fold into it.
+
+**The docking station keeps out the heavy code by file, not by package.** It depends on
+whatsapp_module for the translator, so whatsapp_linked_device and its crypto packages enter
+its dependencies. Dart compiles only what an import reaches, so the module's main library
+must not export the linked relay or the driver; they live behind their own files. Their
+version ranges still constrain the docking station's.
 
 WhatsApp gives a link no roles: any linked device can both receive and send. And one link
 allows one live connection, since a second login with the same credentials gets stream
@@ -373,12 +382,11 @@ replying.
 | conversation_vocabulary | `WebReplyEndpoint`, `RepliesThroughDriverToAddress`, its `PostedMessage` case and `ReplyEndpointCase` value; breaking release (0.3.0). conversation-vocabulary-67 builds it |
 | conversation_vocabulary, the same release | `SendToAddress`, in https://github.com/intersyntactic/conversation_vocabulary/pull/12 |
 | airlock_api | `WritesReplyContentForDriver`, beside the web writers' interfaces, which moved here from the retired is_reply_requests_api (https://github.com/intersyntactic/airlock_api/pull/56) because the airlock calls them |
-| is_whatsapp_linked_device_api, growing into the light package | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote`; later the translator, moved from whatsapp_module |
-| whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it |
+| is_whatsapp_linked_device_api, until it folds into whatsapp_module | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote` |
+| whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it; and the linked relay (moved from whatsapp_linked_device) with the mapping from a decoded message to `LinkedEntry`, its driver-only send socket and the self-send drop; and the driver, with the airlock-only socket and the sent entries. Neither is exported from the main library |
 | airlock | An arm for `RepliesThroughDriverToAddress`: check the endpoint's address against the trajectory's, draw, attach the granted address, call the driver for this endpoint case, record the outcome |
 | flight_rules | `signInForReply` gains a branch for a driver endpoint (it reads `origin`, which 0.3.0 moves onto `WebReplyEndpoint`), and a reply row keyed on the address's system; flight-rules-c8 builds it |
-| whatsapp_linked_device | Stays a general client: `sendText` takes a message id; the state-folder lock; group send (needed for group replies). The intersyntactic code moves out to the host package |
-| the host package (name to come) | The relay (moved from here) with the mapping from a decoded message to `LinkedEntry`, its driver-only send socket and the self-send drop; the driver, with the airlock-only socket and the sent entries |
+| whatsapp_linked_device | Stays a general client: `sendText` takes a message id; the state-folder lock; group send (needed for group replies). The intersyntactic code moves out to whatsapp_module |
 | infra | Two users and two units, the relay's and the driver's, on one link; the logbook writer's table lets the relay's user write `whatsapp-linked-event` and the driver's `whatsapp-linked-reply-sent`. No second link |
 | airlock | If open question 3 goes that way: read the sent entries for a key before sending again |
 
@@ -390,9 +398,9 @@ replying.
    Not needed while the WhatsApp linked device is the only one.
 3. Who reads the `whatsapp-linked-reply-sent` entries before a send is repeated: the driver
    (preferred, section 6) or the airlock.
-5. The two new packages' names.
 4. Whether WhatsApp ever delivers a linked device's own send back to it (section 5). The
    drop is built either way.
+5. Whether is_whatsapp_linked_device_api folds into whatsapp_module.
 
 Settled in review: the grant supplies the reply's destination, and the airlock passes it
 through unread (section 3). Mirroring the web path, where the writer draws the destination
