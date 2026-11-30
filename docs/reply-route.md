@@ -32,7 +32,7 @@ whatsapp_module and can fold into it.
 whatsapp_module for the translator, so whatsapp_linked_device and its crypto packages enter
 its dependencies. Dart compiles only what an import reaches, so the module's main library
 must not export the linked relay or the driver; they live behind their own files. Their
-version ranges still constrain the docking station's.
+version ranges still constrain the docking station's, and keeping is_whatsapp_linked_device_api apart would not change that: the cost comes from the module depending on this library.
 
 WhatsApp gives a link no roles: any linked device can both receive and send. And one link
 allows one live connection, since a second login with the same credentials gets stream
@@ -400,7 +400,7 @@ replying.
    (preferred, section 6) or the airlock.
 4. Whether WhatsApp ever delivers a linked device's own send back to it (section 5). The
    drop is built either way.
-5. Whether is_whatsapp_linked_device_api folds into whatsapp_module.
+5. Whether is_whatsapp_linked_device_api folds into whatsapp_module and is retired (recommended by its session, whatsapp-linked-device-api-a7; Nick to confirm).
 
 Settled in review: the grant supplies the reply's destination, and the airlock passes it
 through unread (section 3). Mirroring the web path, where the writer draws the destination
