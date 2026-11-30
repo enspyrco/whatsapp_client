@@ -378,7 +378,7 @@ replying.
 | airlock | An arm for `RepliesThroughDriverToAddress`: check the endpoint's address against the trajectory's, draw, attach the granted address, call the driver for this endpoint case, record the outcome |
 | flight_rules | `signInForReply` gains a branch for a driver endpoint (it reads `origin`, which 0.3.0 moves onto `WebReplyEndpoint`), and a reply row keyed on the address's system; flight-rules-c8 builds it |
 | whatsapp_linked_device | Stays a general client: `sendText` takes a message id; the state-folder lock; group send (needed for group replies). The intersyntactic code moves out to the host package |
-| the host package (name to come) | The relay (moved from here), its driver-only send socket and the self-send drop; the driver, with the airlock-only socket and the sent entries |
+| the host package (name to come) | The relay (moved from here) with the mapping from a decoded message to `LinkedEntry`, its driver-only send socket and the self-send drop; the driver, with the airlock-only socket and the sent entries |
 | infra | Two users and two units, the relay's and the driver's, on one link; the logbook writer's table lets the relay's user write `whatsapp-linked-event` and the driver's `whatsapp-linked-reply-sent`. No second link |
 | airlock | If open question 3 goes that way: read the sent entries for a key before sending again |
 
