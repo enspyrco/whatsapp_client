@@ -1,35 +1,39 @@
 # The reply route: from an agent's reply to a WhatsApp chat
 
 Status: design, settled in review by whatsapp_module, the conversation vocabulary and the
-airlock (29 Nov); one linked device rather than two, and the sender's own "sent" entries,
+airlock (29 Nov); one linked device rather than two, built as a Baileys-like library plus a host, and the driver's "sent" entries,
 from Nick (30 Nov). Nothing here is built. This is a trust-boundary change,
 so each PR that builds it carries the trust-boundary lines and label, and gets a /cage-match.
 
 ## The premise
 
-**One linked device**, in one process, with two parts:
+**One linked device**, built from three packages (the two new ones' names are still to
+come):
 
-- **The receiver** (`bin/whatsapp_linked_relay.dart`, built). It decrypts what arrives and
-  records each `LinkedEntry` as a `whatsapp-linked-event`.
-- **The sender** (this design). Its whole input is one granted effect from the airlock's
-  socket, and its output is one outcome, plus a "sent" entry per piece (section 6).
+- **whatsapp_linked_device** (this repo) stays a general WhatsApp Web client, usable the way
+  Baileys is: pairing, the connection, Signal, receiving and `sendText`. It knows nothing
+  of the logbook or the airlock. The intersyntactic code here today moves out: `lib/src/relay/`,
+  `bin/whatsapp_linked_relay.dart`, the stanza-to-entry mapping, and the dependencies on
+  `is_docking_station_api` and `is_logbook_client`.
+- **A light package**, grown from is_whatsapp_linked_device_api: the entry types, the
+  addresses and their `whatsapp-linked:<jid>` form, and the translator moved from
+  whatsapp_module. The docking station imports it with nothing heavy coming along.
+- **A host package**, built on the two above, with two programs:
+  - **the relay** holds the session, records what arrives as `whatsapp-linked-event`, and
+    sends what the driver hands it over a local socket;
+  - **the driver** is the airlock's driver. Its whole input is one granted effect from the
+    airlock's socket, and its output is one outcome, plus a "sent" entry per piece
+    (section 6). It holds no session.
 
 WhatsApp gives a link no roles: any linked device can both receive and send. And one link
 allows one live connection, since a second login with the same credentials gets stream
-error 440. So one process holds the connection, and the parts are kept apart by type, not by
-a second link:
+error 440. So exactly one process, the relay, holds the session, and the driver is its
+client. (A second process opening the same state would also fork the Signal sessions: the
+library's file store has no lock, so it needs one; see section 5.)
 
-- `LinkedSession.start` hands back a session with no `sendText` (today the method is on the
-  session the relay holds, `lib/src/session/linked_session.dart:450`).
-- A separate sending type is built from the session only where the airlock-only socket is
-  served, and only that type can send.
-- A test checks that the receiving path cannot reach it.
-
-`sendText`'s only callers are in `test/send_direct_text_test.dart`, so the split costs
-little now.
-
-**The cost:** one OS user now both records what arrives and sends. Section 5 says what keeps
-the sender part from writing a faked incoming message.
+**Two processes, two OS users.** The driver could live inside the relay's process, but
+apart it keeps the code that reads the airlock's orders in a process that can't write a
+faked incoming message (section 5).
 
 ## The finding the design turns on: ReplyEndpoint assumes the airlock sends
 
@@ -197,7 +201,7 @@ A group quote needs:
 address is `NothingRan('group send not built yet')`, never a silent failure.
 
 The outcome is `is_outcome_vocabulary`'s `Outcome<List<LinkedMessageId>>`, read the way
-Slack's `postedMessages` reads its pieces. The sender stops at the first piece that isn't acknowledged:
+Slack's `postedMessages` reads its pieces. The driver stops at the first piece that isn't acknowledged:
 
 - `Ran(ids)`: the server acknowledged every piece, with these ids, in order.
 - `NothingRan(why)`: nothing went out. For example the device was removed, the address
@@ -209,36 +213,49 @@ Slack's `postedMessages` reads its pieces. The sender stops at the first piece t
   not have gone out, for example
   when the connection drops between the send and the server's acknowledgement.
 
-### 5. The sender part (this repo)
+### 5. The relay and the driver
 
-The relay process gains, beside the receiver it already runs:
+**The driver**:
 
 - **A Unix socket only the airlock's user may call** (`SocketUserCheck.only`, as in
-  web_request_driver). One `SendToAddress` in, one `Outcome` line out, then close. Only the
-  code that serves this socket is given the sending type.
-- **Copies to the account's own other devices too**, wrapped as `deviceSentMessage`, which
-  the DM path already does, so the phone shows the reply as sent. Group send must do the
-  same, with a test.
+  web_request_driver). One `SendToAddress` in, one `Outcome` line out, then close.
+- It checks the pieces and parses the address (section 4), hands each piece to the relay in
+  order, and writes a "sent" entry for each one the relay reports acknowledged (section 6).
+- If the relay isn't running, it answers `NothingRan('relay not running')`.
 
-**What keeps the sender from faking an incoming message.** The logbook writer's sender table
-allows kinds per OS user, and there is now one user for both parts, so the table can't stop
-the sending code from writing a `whatsapp-linked-event`. A faked one would be admitted as
-something a person said. So the split is in the types:
+**The relay** serves a second Unix socket, which only the driver's
+user may call. One `LinkedSend` in, one answer out: the message id once the server
+acknowledges it, or why it wasn't sent. The library's own other-device copies come with it:
+each send also goes to the account's other devices as `deviceSentMessage`, which the DM path
+already does, so the phone shows the reply as sent. Group send must do the same, with a test.
 
-- the receiver is handed a writer that can write only `whatsapp-linked-event`;
-- the sender is handed a writer that can write only the "sent" kind (section 6);
-- neither gets the general `LogbookWriter`.
+**What keeps a faked incoming message out.** The logbook writer's sender table allows kinds
+per OS user:
 
-**The limit:** this stops a mistake in our own code, not a compromised process. Code that
-takes over the process can open the writer's socket itself, and the table would let it
-write either kind. Before, a compromised driver could not record a faked message. This is
-the trust-boundary change the PR states.
+- the relay's user may write only `whatsapp-linked-event`;
+- the driver's user may write only `whatsapp-linked-reply-sent`.
 
-**The receiver drops this device's own sends if WhatsApp hands them back.** The sender
+So the code that parses the airlock's orders runs in a process that can't record something
+no person said. Inside the relay, the receiving code is handed only the `deliver` callback
+and an event-only writer, and the code serving the driver's socket only a narrow sending
+function. That guards against mistakes in our own code; the users guard against a
+compromised process.
+
+**The limit:** the relay can still send anything to anyone, as any WhatsApp client can. A
+compromised relay could also write a faked event, as it always could. What is new on the
+trust boundary is that the relay now sends at all, but only what the driver's user asks.
+
+**The state takes a lock.** A second process opening the relay's state folder would fork its
+Signal sessions without either noticing: `OwnerOnlyFiles.replace` saves through a fixed
+`<file>.new` name with no file lock, and the only thing keeping writes in turn is the
+session's in-memory queue. The library takes an exclusive lock on the state folder when a
+session starts, and refuses to start if another process holds it.
+
+**The relay drops this device's own sends if WhatsApp hands them back.** The library's send
 addresses every device of the person and of this account except itself
 (`directMessageRecipients`), so its own send should never come back. That is unverified. If
 it did come back, recording it would admit the agent's reply as a message from a person. So
-the receiver drops a message whose sender is this device: the same user *and* this device's
+the relay drops a message whose sender is this device: the same user *and* this device's
 number. It must not drop on `fromThisAccount`, which is also true for what Nick types on
 the phone, and those are real messages. One test: a phone-sent message is recorded, a
 self-sent one is not.
@@ -251,20 +268,23 @@ one part's delivery, about 10 seconds at worst. Two rules keep this from becomin
 deadlock:
 
 - `deliver` never waits on a send;
-- the sender writes its "sent" entries after it lets go of the lock, never while it holds it.
+- "sent" entries are written by the driver, in its own process, so never while the
+  relay's queue is held.
 
-**A send during a reconnect fails fast.** With no live connection, the sender answers
+**A send during a reconnect fails fast.** With no live connection, the relay answers
 `NothingRan('not connected')` at once rather than waiting for the next login. The airlock
 records why, and nothing went out.
 
 ### 6. The message id, from the grant
 
-The sender picks a WhatsApp message id. It derives each piece's id as a hash of the send's
+The sender picks a WhatsApp message id. The driver derives each piece's id as a hash of the send's
 `key` and the piece's index, written in WhatsApp's own message-id format. The index is
 needed because recipients drop a repeated id, so pieces sharing one would lose all but the
-first.
+first. The driver hands the id to the relay with each piece, so the library's `sendText`
+takes the id as an argument (Baileys allows the same); today it always makes a random one
+(`newMessageId`).
 
-**The key comes from the grant's content.** The sender never sees the grant entry; what it gets is
+**The key comes from the grant's content.** The driver never sees the grant entry; what it gets is
 the `SendToAddress`, so the id's source has to travel in it. `GrantedReplyKey` is equal
 exactly when two sends carry the same granted reply, including when the airlock decides it
 again after a crash. The airlock sets it, as hex, from the id of the decision entry that
@@ -278,8 +298,8 @@ differs on the second write.
 **Every piece is recorded.** The airlock records `Outcome<List<PostedMessage>>`, one
 `PostedThroughDriverToAddress` per piece, so a split reply leaves no piece unrecorded.
 
-**The sender records each piece it sent.** Once WhatsApp's server acknowledges a piece, the
-sender writes one entry of kind `whatsapp-linked-reply-sent`, holding:
+**The driver records each piece it sent.** Once the relay reports that WhatsApp's server
+acknowledged a piece, the driver writes one entry of kind `whatsapp-linked-reply-sent`, holding:
 
 - the `GrantedReplyKey`;
 - the piece's index;
@@ -303,10 +323,10 @@ Three things follow:
   clients drop a repeated id, and the sent entries say which pieces already went.
 
 **Who reads the sent entries** is open (open question 3). Either the airlock reads them for
-the key before calling the sender again, or the sender checks for its own entry before each
+the key before calling the driver again, or the driver checks for its own entry before each
 piece and skips the ones already sent. The second keeps the airlock unchanged and needs no
-new reader there, because the sender already knows each piece's id from (key, index).
-That is the one to build, if the sender can find its entry: `LogbookReader.get` looks an
+new reader there, because the driver already knows each piece's id from (key, index).
+That is the one to build, if the driver can find its entry: `LogbookReader.get` looks an
 entry up by its id, and whether that id can be worked out before the entry is read back
 is not yet checked. Either way, the logbook writer's table must let the relay's user write
 the new kind.
@@ -318,7 +338,7 @@ dropped, retrying the whole reply becomes safe: the pieces already sent come aga
 their old ids and are dropped.
 
 **The sent entries narrow the crash window; they don't shut it.** A gap is left between the
-server's acknowledgement and the sender's write: a crash there sends a piece that no entry
+server's acknowledgement and the driver's write: a crash there sends a piece that no entry
 records, and a restart can decide again and send it again. Before, the gap ran all the way
 to the airlock's outcome write, the same exposure web replies have today (the airlock's
 SIGTERM drain, https://github.com/intersyntactic/airlock/pull/40, covers only a graceful
@@ -339,8 +359,8 @@ There is one failure domain now: whatever stops the linked device stops both rec
 replying.
 
 - **The device is unlinked by the phone.** The relay exits 4 and isn't restarted. A send in
-  flight answers `NothingRan('device removed')`. After the exit, the airlock's calls find no
-  socket, and it records that as nothing sent.
+  flight answers `NothingRan('device removed')`. After the exit, the driver finds no relay
+  and answers `NothingRan('relay not running')`, which the airlock records.
 - **The device is replaced by another login (440).** The relay exits 3 and isn't restarted,
   so replies stop too. Before, only receiving stopped. That makes alerting on these exits
   (task "440 and 428 reach a person" in this repo's backlog) more urgent: an exit is now
@@ -353,12 +373,13 @@ replying.
 | conversation_vocabulary | `WebReplyEndpoint`, `RepliesThroughDriverToAddress`, its `PostedMessage` case and `ReplyEndpointCase` value; breaking release (0.3.0). conversation-vocabulary-67 builds it |
 | conversation_vocabulary, the same release | `SendToAddress`, in https://github.com/intersyntactic/conversation_vocabulary/pull/12 |
 | airlock_api | `WritesReplyContentForDriver`, beside the web writers' interfaces, which moved here from the retired is_reply_requests_api (https://github.com/intersyntactic/airlock_api/pull/56) because the airlock calls them |
-| is_whatsapp_linked_device_api | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote` |
+| is_whatsapp_linked_device_api, growing into the light package | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote`; later the translator, moved from whatsapp_module |
 | whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it |
 | airlock | An arm for `RepliesThroughDriverToAddress`: check the endpoint's address against the trajectory's, draw, attach the granted address, call the driver for this endpoint case, record the outcome |
 | flight_rules | `signInForReply` gains a branch for a driver endpoint (it reads `origin`, which 0.3.0 moves onto `WebReplyEndpoint`), and a reply row keyed on the address's system; flight-rules-c8 builds it |
-| whatsapp_linked_device | The sender part in the relay process, split from the receiver by type; the self-send drop; group send (needed for group replies) |
-| infra | The airlock-only send socket, served by the one relay unit; the logbook writer's table lets the relay's user write `whatsapp-linked-reply-sent`. No second link, user or unit |
+| whatsapp_linked_device | Stays a general client: `sendText` takes a message id; the state-folder lock; group send (needed for group replies). The intersyntactic code moves out to the host package |
+| the host package (name to come) | The relay (moved from here), its driver-only send socket and the self-send drop; the driver, with the airlock-only socket and the sent entries |
+| infra | Two users and two units, the relay's and the driver's, on one link; the logbook writer's table lets the relay's user write `whatsapp-linked-event` and the driver's `whatsapp-linked-reply-sent`. No second link |
 | airlock | If open question 3 goes that way: read the sent entries for a key before sending again |
 
 ## Open questions
@@ -367,8 +388,9 @@ replying.
 2. A second driver-endpoint driver (a Signal linked device, say). The endpoint case alone
    then no longer picks the driver; the sign-in, or the address's system, would have to.
    Not needed while the WhatsApp linked device is the only one.
-3. Who reads the `whatsapp-linked-reply-sent` entries before a send is repeated: the sender
+3. Who reads the `whatsapp-linked-reply-sent` entries before a send is repeated: the driver
    (preferred, section 6) or the airlock.
+5. The two new packages' names.
 4. Whether WhatsApp ever delivers a linked device's own send back to it (section 5). The
    drop is built either way.
 
