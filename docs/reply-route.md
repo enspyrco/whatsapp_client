@@ -58,13 +58,25 @@ sealed class ReplyEndpoint
 - **The break is small.** conversation-vocabulary-67 grepped every clone's origin/main: nothing
   outside tests reads the three web members off a bare `ReplyEndpoint`.
 
-### 2. Which driver: the grant names it
+### 2. Which account sends: the grant's sign-in
 
-Routing on the `whatsapp-linked:` prefix would mean reading meaning out of a string, so the
-airlock doesn't do that. Hard-coding the one driver there is would make this case WhatsApp
-under a general name. Instead, **the grant names the driver** as a typed value. Which program
-may send is the airlock's decision, not something the module vouches for. (Naming the driver
-on the endpoint, or in flight rules, were the alternatives considered.)
+The grant stays as it is: `grantedReply = ({ReplyEndpoint to, SignIn asSignIn})`
+(is_airlock_api). **The WhatsApp account is the sign-in.** Device B holds its keys, as the web
+request driver holds a bot's token, and a `SignIn` is by design a name whose secret only its
+driver holds. Which account may reply is the airlock's decision, through flight rules, not
+something the module vouches for.
+
+**The airlock picks the driver from the endpoint case**, as it does for the web cases today
+(airlock `lib/src/trajectory.dart:369`): a `RepliesThroughDriverToAddress` goes to the
+driver. It never reads the `whatsapp-linked:` prefix, and there is no separate driver name
+in the grant. A typed driver name in a sealed granted-reply type was the alternative
+considered. It would change is_airlock_api, and a driver name couldn't say which account
+sends if one driver held two.
+
+**Flight rules grant the sign-in.** `signInForReply` (flight_rules
+`lib/src/rules_table.dart`) reads `replyEndpoint.origin`, which 0.3.0 moves onto
+`WebReplyEndpoint`, and its reply rows match web origins. It gains a branch for a driver
+endpoint and a reply row keyed on the address's system. flight-rules-c8 builds it.
 
 ### 3. Confinement: by construction after the endpoint, vouched for before it
 
@@ -266,14 +278,17 @@ above.
 | airlock_api | `WritesReplyContentForDriver`, beside the web writers' interfaces, which moved here from the retired is_reply_requests_api (https://github.com/intersyntactic/airlock_api/pull/56) because the airlock calls them |
 | is_whatsapp_linked_device_api | `LinkedChat.address` / `parseAddress` and the sender pair, with round-trip tests; `LinkedSend`, `LinkedQuote` |
 | whatsapp_module | The translator sets `RepliesThroughDriverToAddress(address)` and encodes with the API's functions; a writer for it |
-| airlock | An arm for `RepliesThroughDriverToAddress`: check the endpoint's address against the trajectory's, draw, attach the granted address, call the driver the grant names, record the outcome |
+| airlock | An arm for `RepliesThroughDriverToAddress`: check the endpoint's address against the trajectory's, draw, attach the granted address, call the driver for this endpoint case, record the outcome |
+| flight_rules | `signInForReply` gains a branch for a driver endpoint (it reads `origin`, which 0.3.0 moves onto `WebReplyEndpoint`), and a reply row keyed on the address's system; flight-rules-c8 builds it |
 | whatsapp_linked_device | Device B; group send (needed for group replies) |
 | infra | B's user, socket and unit, and a second link |
 
 ## Open questions
 
 1. Whether WhatsApp's server dedupes a repeated message id (section 6).
-2. How the grant names the driver: the airlock's call.
+2. A second driver-endpoint driver (a Signal linked device, say). The endpoint case alone
+   then no longer picks the driver; the sign-in, or the address's system, would have to.
+   Not needed while device B is the only one.
 
 Settled in review: the grant supplies the reply's destination, and the airlock passes it
 through unread (section 3). Mirroring the web path, where the writer draws the destination
