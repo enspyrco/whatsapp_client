@@ -40,8 +40,8 @@ sealed class LinkedEntry {
   factory LinkedEntry.fromJson(JsonObject json) {
     final kind = json.string('kind');
     return switch (LinkedEntryKind.parse(kind)) {
-      LinkedEntryKind.message => LinkedMessage._fromJson(json),
-      LinkedEntryKind.pollVote => LinkedPollVote._fromJson(json),
+      LinkedEntryKind.message => json.strictly(LinkedMessage._read),
+      LinkedEntryKind.pollVote => json.strictly(LinkedPollVote._read),
       null => UnknownLinkedEntry._(kind, json),
     };
   }
@@ -89,15 +89,6 @@ sealed class KnownLinkedEntry extends LinkedEntry {
   };
 }
 
-const _commonFields = {
-  'kind',
-  'chat',
-  'id',
-  'sender',
-  'sentAt',
-  'fromThisAccount',
-};
-
 /// A message with content a person sees. At most one per stanza: a stanza
 /// with two content parts is trouble the writer reports, never two entries,
 /// and a stanza with only protocol parts (sender keys, bare context info)
@@ -124,26 +115,17 @@ final class LinkedMessage extends KnownLinkedEntry {
   /// The message this one replies to, when it is a reply.
   final LinkedReply? replyTo;
 
-  factory LinkedMessage._fromJson(JsonObject json) {
-    _allowOnly(json, {
-      ..._commonFields,
-      'content',
-      'mentionsThisAccount',
-      'replyTo',
-    }, 'LinkedMessage');
-    final common = _readCommon(json);
+  factory LinkedMessage._read(RecordingJsonReader r) {
+    final common = _readCommon(r);
     return LinkedMessage(
       chat: common.chat,
       id: common.id,
       sender: common.sender,
       sentAt: common.sentAt,
       fromThisAccount: common.fromThisAccount,
-      content: LinkedMessageContent.fromJson(json.object('content')),
-      mentionsThisAccount: json.boolean('mentionsThisAccount'),
-      replyTo: switch (json.objectOrNull('replyTo')) {
-        final reply? => LinkedReply.fromJson(reply),
-        null => null,
-      },
+      content: r.decoded('content', LinkedMessageContent.fromJson),
+      mentionsThisAccount: r.boolean('mentionsThisAccount'),
+      replyTo: r.decodedOrNull('replyTo', LinkedReply.fromJson),
     );
   }
 
@@ -181,20 +163,14 @@ final class LinkedReply {
   final String? preview;
 
   /// [json] as a reply, read strictly.
-  factory LinkedReply.fromJson(JsonObject json) {
-    _allowOnly(json, const {
-      'id',
-      'author',
-      'fromThisAccount',
-      'preview',
-    }, 'LinkedReply');
-    return LinkedReply(
-      id: _messageId(json, 'id'),
-      author: LinkedSender.fromJson(json.object('author')),
-      fromThisAccount: json.boolean('fromThisAccount'),
-      preview: json.stringOrNull('preview'),
-    );
-  }
+  factory LinkedReply.fromJson(JsonObject json) => json.strictly(
+    (r) => LinkedReply(
+      id: _messageId(r, 'id'),
+      author: r.decoded('author', LinkedSender.fromJson),
+      fromThisAccount: r.boolean('fromThisAccount'),
+      preview: r.stringOrNull('preview'),
+    ),
+  );
 
   JsonObject toJson() => JsonObject.of({
     'id': id.value,
@@ -233,17 +209,16 @@ final class LinkedPollVote extends KnownLinkedEntry {
   /// option to WhatsApp too.
   final List<String> selected;
 
-  factory LinkedPollVote._fromJson(JsonObject json) {
-    _allowOnly(json, {..._commonFields, 'poll', 'selected'}, 'LinkedPollVote');
-    final common = _readCommon(json);
+  factory LinkedPollVote._read(RecordingJsonReader r) {
+    final common = _readCommon(r);
     return LinkedPollVote(
       chat: common.chat,
       id: common.id,
       sender: common.sender,
       sentAt: common.sentAt,
       fromThisAccount: common.fromThisAccount,
-      poll: _messageId(json, 'poll'),
-      selected: json.strings('selected'),
+      poll: _messageId(r, 'poll'),
+      selected: r.strings('selected'),
     );
   }
 
@@ -287,19 +262,14 @@ final class LinkedSender {
   }
 
   /// [json] as a sender, read strictly.
-  factory LinkedSender.fromJson(JsonObject json) {
-    _allowOnly(json, const {'lid', 'phoneNumber'}, 'LinkedSender');
-    WhatsAppJid? jid(String field) => switch (json.stringOrNull(field)) {
-      null => null,
-      final text =>
-        WhatsAppJid.parse(text) ??
-            (throw JsonFieldException(field, 'a WhatsApp address')),
-    };
+  factory LinkedSender.fromJson(JsonObject json) => json.strictly((r) {
+    WhatsAppJid? jid(String field) =>
+        r.parsedOrNull(field, WhatsAppJid.parse, 'a WhatsApp address');
     return of(lid: jid('lid'), phoneNumber: jid('phoneNumber')) ??
         (throw const FormatException(
           'a sender needs a LID or a phone number, each on its own server',
         ));
-  }
+  });
 
   final WhatsAppJid? lid;
   final WhatsAppJid? phoneNumber;
@@ -351,25 +321,21 @@ sealed class LinkedMessageContent {
   /// [json] as content; a known kind is read strictly.
   factory LinkedMessageContent.fromJson(JsonObject json) {
     final kind = json.string('kind');
-    switch (LinkedMessageContentKind.parse(kind)) {
-      case LinkedMessageContentKind.text:
-        _allowOnly(json, const {'kind', 'text'}, 'LinkedText');
-        return LinkedText(json.string('text'));
-      case LinkedMessageContentKind.poll:
-        _allowOnly(json, const {
-          'kind',
-          'question',
-          'options',
-          'selectableCount',
-        }, 'LinkedPoll');
+    return switch (LinkedMessageContentKind.parse(kind)) {
+      LinkedMessageContentKind.text => json.strictly((r) {
+        _acceptKind(r);
+        return LinkedText(r.string('text'));
+      }),
+      LinkedMessageContentKind.poll => json.strictly((r) {
+        _acceptKind(r);
         return LinkedPoll(
-          question: json.string('question'),
-          options: json.strings('options'),
-          selectableCount: json.integer('selectableCount'),
+          question: r.string('question'),
+          options: r.strings('options'),
+          selectableCount: r.integer('selectableCount'),
         );
-      case null:
-        return UnknownLinkedContent._(kind, json);
-    }
+      }),
+      null => UnknownLinkedContent._(kind, json),
+    };
   }
 
   JsonObject toJson();
@@ -430,27 +396,25 @@ typedef _Common = ({
   bool fromThisAccount,
 });
 
-_Common _readCommon(JsonObject json) => (
-  chat:
-      LinkedChat.parse(json.string('chat')) ??
-      (throw JsonFieldException('chat', 'a LID or a group')),
-  id: _messageId(json, 'id'),
-  sender: LinkedSender.fromJson(json.object('sender')),
-  sentAt: switch (DateTime.tryParse(json.string('sentAt'))) {
-    final at? when at.isUtc => at,
-    _ => throw JsonFieldException('sentAt', 'a UTC time'),
-  },
-  fromThisAccount: json.boolean('fromThisAccount'),
-);
-
-LinkedMessageId _messageId(JsonObject json, String field) =>
-    LinkedMessageId.parse(json.string(field)) ??
-    (throw JsonFieldException(field, 'a WhatsApp message id'));
-
-void _allowOnly(JsonObject json, Set<String> fields, String what) {
-  for (final key in json.keys) {
-    if (!fields.contains(key)) {
-      throw FormatException('`$key` is not a field of $what');
-    }
-  }
+_Common _readCommon(RecordingJsonReader r) {
+  _acceptKind(r);
+  return (
+    chat: r.parsed('chat', LinkedChat.parse, 'a LID or a group'),
+    id: _messageId(r, 'id'),
+    sender: r.decoded('sender', LinkedSender.fromJson),
+    sentAt: r.parsed('sentAt', _utcTime, 'a UTC time'),
+    fromThisAccount: r.boolean('fromThisAccount'),
+  );
 }
+
+/// Reads `kind` so that `strictly` accepts the field; the caller has
+/// already switched on its value.
+void _acceptKind(RecordingJsonReader r) => r.string('kind');
+
+DateTime? _utcTime(String s) => switch (DateTime.tryParse(s)) {
+  final at? when at.isUtc => at,
+  _ => null,
+};
+
+LinkedMessageId _messageId(RecordingJsonReader r, String field) =>
+    r.parsed(field, LinkedMessageId.parse, 'a WhatsApp message id');

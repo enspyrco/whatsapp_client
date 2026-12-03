@@ -214,6 +214,35 @@ void main() {
           'content': {'kind': 'text', 'text': 'x', 'bold': true},
         }),
       ),
+      (
+        'an extra poll field',
+        poll.toJson().withFields({
+          'content': {
+            'kind': 'poll',
+            'question': 'Lunch?',
+            'options': ['Pho'],
+            'selectableCount': 1,
+            'closed': true,
+          },
+        }),
+      ),
+      (
+        'an extra sender field',
+        good.withFields({
+          'sender': {'lid': '123456789012345@lid', 'name': 'Ana'},
+        }),
+      ),
+      (
+        'an extra reply field',
+        reply.toJson().withFields({
+          'replyTo': {
+            ...reply.toJson().object('replyTo'),
+            'quotedAt': '2026-11-28T03:40:00.000Z',
+          },
+        }),
+      ),
+      ('an extra vote field', vote.toJson().withFields({'extra': 1})),
+      ('a vote\'s field on a message', good.withFields({'poll': '3EB0POLL'})),
     ]) {
       test('refuses $name', () {
         expect(() => LinkedEntry.fromJson(json), throwsFormatException);
