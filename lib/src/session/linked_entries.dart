@@ -1,7 +1,8 @@
-// What a received message becomes for a reader: a LinkedEntry from
-// is_whatsapp_linked_device_api, or the reason it is none. Wrappers are
+// What a received message becomes for a reader: a LinkedEntry, or the
+// reason it is none. Wrappers are
 // taken off as whatsmeow 19d6135 events.go UnwrapRaw does.
-import 'package:is_whatsapp_linked_device_api/is_whatsapp_linked_device_api.dart';
+import '../entries/linked_entry.dart';
+import '../entries/whatsapp_jid.dart';
 
 import '../binary/jid.dart';
 import '../pairing/linked_account.dart';

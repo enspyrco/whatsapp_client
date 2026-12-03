@@ -7,7 +7,7 @@ import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.d
     as e2e;
 import 'package:is_whatsapp_linked_device/src/session/linked_entries.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
-import 'package:is_whatsapp_linked_device_api/is_whatsapp_linked_device_api.dart';
+import 'package:is_whatsapp_linked_device/src/entries/linked_entry.dart';
 import 'package:test/test.dart';
 
 const _ownLid = '100000000000004';
