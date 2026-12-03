@@ -917,13 +917,11 @@ final class LinkedSession {
       _emit(MessageAbandoned(message.id, tries - 1, error));
       return;
     }
-    OneTimePreKey? given;
     Node? keys;
     if (tries > 1 || withKeys) {
-      final (held, key) = await _credentials.oneTimePreKeys.giveDirectly();
+      final (held, given) = await _credentials.oneTimePreKeys.giveDirectly();
       await _keep(_credentials.withOneTimePreKeys(held));
-      given = key;
-      keys = await retryReceiptKeys(_credentials.keys, key, account);
+      keys = await retryReceiptKeys(_credentials.keys, given, account);
     }
     final sent = await _send(
       retryReceipt(
@@ -934,18 +932,10 @@ final class LinkedSession {
         keys: keys,
       ),
     );
-    if (!sent) {
-      // Nobody was given it, so nobody will spend it.
-      if (given != null) {
-        await _keep(
-          _credentials.withOneTimePreKeys(
-            _credentials.oneTimePreKeys.without(given.id),
-          ),
-        );
-      }
-      return;
-    }
-    if (!await _send(acknowledgementOf(message.node))) return;
+    // A failed send may still have reached the sender, so a key given for
+    // it is kept: deleting its private half could break a session the
+    // sender starts with it.
+    if (!sent || !await _send(acknowledgementOf(message.node))) return;
     _retries[key] = tries;
     _emit(RetryReceiptSent(message.id, tries, error, withKeys: keys != null));
   }
