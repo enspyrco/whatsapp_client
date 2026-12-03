@@ -17,11 +17,7 @@ final class OwnerOnlyFiles {
   /// owner-only before the text goes into it, and so is its folder when
   /// this creates it; a folder that already exists keeps its mode.
   Future<void> replace(File file, String text) async {
-    final folder = file.parent;
-    if (!await folder.exists()) {
-      await folder.create(recursive: true);
-      await _ownerOnly('700', folder.path);
-    }
+    await createFolder(file.parent);
     final staging = File('${file.path}.new');
     await staging.writeAsString('');
     try {
@@ -32,6 +28,14 @@ final class OwnerOnlyFiles {
     }
     await staging.writeAsString(text, flush: true);
     await staging.rename(file.path);
+  }
+
+  /// Creates [folder] owner-only when it doesn't exist; a folder that
+  /// already exists keeps its mode.
+  Future<void> createFolder(Directory folder) async {
+    if (await folder.exists()) return;
+    await folder.create(recursive: true);
+    await _ownerOnly('700', folder.path);
   }
 
   Future<void> _ownerOnly(String mode, String path) async {

@@ -20,10 +20,11 @@ import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/pre_key_bundle_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 
-import 'device_credentials_file.dart';
+import 'this_machines_device_folder.dart';
 
 Future<void> main() async {
-  final file = deviceCredentialsFile(Platform.environment);
+  final device = await openThisMachinesDeviceFolder(Platform.environment);
+  final file = device.credentials;
   final saved = await file.load();
   final account = saved?.account;
   if (saved == null || account == null) {

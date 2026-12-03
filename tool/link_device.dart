@@ -12,13 +12,14 @@ import 'dart:io';
 import 'package:is_whatsapp_linked_device/src/pairing/device_pairing.dart';
 import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
 
-import 'device_credentials_file.dart';
+import 'this_machines_device_folder.dart';
 import 'terminal_qr_code.dart';
 
 const String _clearScreen = '\x1b[2J\x1b[H';
 
 Future<void> main() async {
-  final file = deviceCredentialsFile(Platform.environment);
+  final device = await openThisMachinesDeviceFolder(Platform.environment);
+  final file = device.credentials;
   final saved = await file.load();
   if (saved?.account case final account?) {
     stdout.writeln(

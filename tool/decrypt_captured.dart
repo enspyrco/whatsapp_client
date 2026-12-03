@@ -20,16 +20,17 @@ import 'package:is_whatsapp_linked_device/src/signal/signal_session.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
 
 import 'describe_message.dart';
-import 'device_credentials_file.dart';
+import 'this_machines_device_folder.dart';
 
 Future<void> main() async {
-  final file = deviceCredentialsFile(Platform.environment);
+  final device = await openThisMachinesDeviceFolder(Platform.environment);
+  final file = device.credentials;
   final credentials = await file.load();
   if (credentials == null || credentials.account == null) {
     stdout.writeln('No linked device in ${file.file.path}.');
     exit(1);
   }
-  final folder = Directory('${file.file.parent.path}/captured');
+  final folder = Directory('${device.folder.path}/captured');
   if (!await folder.exists()) {
     stdout.writeln('Nothing captured: run log_in --save-messages first.');
     exit(1);
