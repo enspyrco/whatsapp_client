@@ -29,11 +29,9 @@ import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_entries.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
-import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 
 import 'describe_message.dart';
-import 'device_credentials_file.dart';
+import 'this_machines_device_folder.dart';
 
 String _attribute(Node node, String name) => switch (node.attributes[name]) {
   TextValue(:final text) => text,
@@ -60,8 +58,9 @@ Future<void> main(List<String> arguments) async {
     stderr.writeln('usage: log_in [minutes] [--save-messages | --receive]');
     exit(64);
   }
-  final file = deviceCredentialsFile(Platform.environment);
-  final captured = Directory('${file.file.parent.path}/captured');
+  final device = await openThisMachinesDeviceFolder(Platform.environment);
+  final file = device.credentials;
+  final captured = Directory('${device.folder.path}/captured');
   if (saveMessages) await _ownerOnlyFolder(captured);
   final saved = await file.load();
   final account = saved?.account;
@@ -81,12 +80,8 @@ Future<void> main(List<String> arguments) async {
     save: (credentials) => saveOwnerOnly(file, credentials),
     receiver: receive
         ? (
-            sessions: SignalSessionFiles(
-              Directory('${file.file.parent.path}/sessions'),
-            ),
-            senderKeys: SenderKeyFiles(
-              Directory('${file.file.parent.path}/sender_keys'),
-            ),
+            sessions: device.sessions,
+            senderKeys: device.senderKeys,
             deliver: (message) => _print(message, account),
           )
         : null,

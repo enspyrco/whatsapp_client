@@ -17,10 +17,8 @@ import 'dart:io';
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 
-import 'device_credentials_file.dart';
+import 'this_machines_device_folder.dart';
 
 Future<void> main(List<String> arguments) async {
   final (phone, text) = switch (arguments) {
@@ -34,19 +32,19 @@ Future<void> main(List<String> arguments) async {
     stderr.writeln('usage: send_text <phone number, digits only> <text>');
     exit(64);
   }
-  final file = deviceCredentialsFile(Platform.environment);
+  final device = await openThisMachinesDeviceFolder(Platform.environment);
+  final file = device.credentials;
   final saved = await file.load();
   if (saved?.account == null) {
     stdout.writeln('No linked device in ${file.file.path}.');
     exit(1);
   }
-  final folder = file.file.parent.path;
   final session = await LinkedSession.start(
     credentials: saved!,
     save: (credentials) => saveOwnerOnly(file, credentials),
     receiver: (
-      sessions: SignalSessionFiles(Directory('$folder/sessions')),
-      senderKeys: SenderKeyFiles(Directory('$folder/sender_keys')),
+      sessions: device.sessions,
+      senderKeys: device.senderKeys,
       deliver: (message) async => throw _LeftOnServer(message.id),
     ),
   );
