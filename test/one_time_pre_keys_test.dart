@@ -83,12 +83,59 @@ void main() {
       expect(ids(next), [3, 4, 5]);
     });
 
+    test('a key given directly is held but never uploaded', () async {
+      final (held, batch) = await OneTimePreKeys.none().nextUpload(2);
+      final (given, key) = await held.giveDirectly();
+      expect(key.id, PreKeyId.parse(3));
+      expect(given[key.id]?.publicKey, key.publicKey);
+      final (withMore, next) = await given.nextUpload(2);
+      expect(ids(next), [1, 2]);
+      final uploaded = withMore.uploadedThrough(batch.last.id);
+      final (afterUpload, fresh) = await uploaded.nextUpload(1);
+      expect(ids(fresh), [4], reason: 'skips 3, which went out directly');
+      expect(afterUpload.uploadedThrough(fresh.last.id).uploadedCount, 3);
+    });
+
+    test('a key given directly stays so through JSON, and goes when '
+        'spent', () async {
+      final (held, _) = await OneTimePreKeys.none().nextUpload(1);
+      final (given, key) = await held.giveDirectly();
+      final restored = await OneTimePreKeys.fromJson(
+        JsonObject.decode(jsonEncode(await given.toJson())),
+      );
+      expect(restored[key.id]?.publicKey, key.publicKey);
+      final (_, next) = await restored.nextUpload(2);
+      expect(ids(next), [1, 3]);
+      final spent = restored.without(key.id);
+      expect(spent[key.id], isNull);
+      expect(key.id, PreKeyId.parse(2));
+      final (_, afterSpent) = await spent.nextUpload(2);
+      expect(ids(afterSpent), [1, 3], reason: 'id 2 is never reused');
+    });
+
     JsonObject stored(List<int> keyIds, int next) => JsonObject.of({
       'next': next,
       'keys': [
         for (final id in keyIds)
           {'id': id, 'privateKey': base64.encode(List.filled(32, id))},
       ],
+    });
+
+    test('refuses a key both for upload and given directly', () async {
+      final (held, _) = await OneTimePreKeys.none().nextUpload(1);
+      final json = await held.toJson();
+      // Key 1 in both lists, each list in order and below next on its own.
+      final both = json.withFields({'givenDirectly': json.objects('keys')});
+      await expectLater(
+        OneTimePreKeys.fromJson(both),
+        throwsA(
+          isA<JsonFieldException>().having(
+            (e) => e.field,
+            'field',
+            'givenDirectly',
+          ),
+        ),
+      );
     });
 
     test('refuses ids out of order, at or past next, or out of range', () {

@@ -155,6 +155,11 @@ Future<void> main(List<String> arguments) async {
       case MessageNotRead(:final id, :final reason, :final detail):
         stdout.writeln('$now left on the server: $id, ${reason.name} $detail');
         exitCode = 1;
+      case RetryReceiptSent(:final id, :final tries, :final error):
+        stdout.writeln('$now asked again for $id (try $tries): $error');
+      case MessageAbandoned(:final id, :final retries, :final error):
+        stdout.writeln('$now gave up on $id after $retries retries: $error');
+        exitCode = 1;
       case MessageRefused(:final id, :final detail):
         stdout.writeln('$now refused $id: $detail');
         exitCode = 1;

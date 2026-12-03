@@ -82,14 +82,22 @@ final class OneTimePreKey {
 /// A key is generated and saved before it is uploaded, so a crash between
 /// the two never leaves the server holding a key this device has lost. Keys
 /// saved but not yet uploaded go out in the next upload, as in whatsmeow.
+/// A key [giveDirectly] made goes to one sender in a retry receipt. It is
+/// kept apart from the keys for upload, so no upload can include it and the
+/// server can never hand it to anyone else.
 final class OneTimePreKeys {
-  OneTimePreKeys._(this._keys, this._next, this._uploadedThrough);
+  OneTimePreKeys._(
+    this._keys,
+    this._next,
+    this._uploadedThrough,
+    this._givenDirectly,
+  );
 
   /// None yet: the first key will be [PreKeyId.first].
   factory OneTimePreKeys.none() =>
-      OneTimePreKeys._(const [], PreKeyId.first, null);
+      OneTimePreKeys._(const [], PreKeyId.first, null, const []);
 
-  /// Sorted by id, all below [_next].
+  /// The keys for upload, sorted by id, all below [_next].
   final List<OneTimePreKey> _keys;
 
   /// The id the next generated key gets. Ids are never reused, even after
@@ -98,6 +106,10 @@ final class OneTimePreKeys {
 
   /// The last id the server accepted, or null before the first upload.
   final PreKeyId? _uploadedThrough;
+
+  /// The keys given to one sender directly, sorted by id, all below
+  /// [_next] and none in [_keys].
+  final List<OneTimePreKey> _givenDirectly;
 
   /// How many of the held keys the server has been sent.
   int get uploadedCount => _keys.where(_isUploaded).length;
@@ -109,7 +121,7 @@ final class OneTimePreKeys {
 
   /// The key numbered [id], or null when this device does not hold it.
   OneTimePreKey? operator [](PreKeyId id) {
-    for (final key in _keys) {
+    for (final key in [..._keys, ..._givenDirectly]) {
       if (key.id == id) return key;
     }
     return null;
@@ -130,8 +142,27 @@ final class OneTimePreKeys {
       next = next.next;
     }
     return (
-      OneTimePreKeys._([..._keys, ...fresh], next, _uploadedThrough),
+      OneTimePreKeys._(
+        [..._keys, ...fresh],
+        next,
+        _uploadedThrough,
+        _givenDirectly,
+      ),
       [...batch, ...fresh],
+    );
+  }
+
+  /// A fresh key to give one sender directly, in a retry receipt:
+  /// whatsmeow's GenOnePreKey. The returned store holds it; save it
+  /// before the key goes out.
+  Future<(OneTimePreKeys, OneTimePreKey)> giveDirectly() async {
+    final key = await OneTimePreKey.generate(_next);
+    return (
+      OneTimePreKeys._(_keys, _next.next, _uploadedThrough, [
+        ..._givenDirectly,
+        key,
+      ]),
+      key,
     );
   }
 
@@ -140,7 +171,7 @@ final class OneTimePreKeys {
       OneTimePreKeys._(_keys, _next, switch (_uploadedThrough) {
         final before? when before.compareTo(last) > 0 => before,
         _ => last,
-      });
+      }, _givenDirectly);
 
   /// Without the key numbered [id]: a sender used it, and it must never
   /// work again.
@@ -151,50 +182,75 @@ final class OneTimePreKeys {
     ],
     _next,
     _uploadedThrough,
+    [
+      for (final key in _givenDirectly)
+        if (key.id != id) key,
+    ],
   );
 
   static Future<OneTimePreKeys> fromJson(JsonObject json) async {
     PreKeyId id(int value, String field) =>
         PreKeyId.parse(value) ??
         (throw JsonFieldException(field, 'a pre-key id'));
-    final keys = <OneTimePreKey>[];
-    for (final entry in json.objects('keys')) {
-      final private = _privateKey(entry);
-      keys.add(
-        await OneTimePreKey.fromPrivateKey(
-          id(entry.integer('id'), 'id'),
-          private,
-        ),
-      );
-    }
     final next = id(json.integer('next'), 'next');
-    final through = json.integerOrNull('uploadedThrough');
-    for (final (index, key) in keys.indexed) {
-      if (key.id.compareTo(next) >= 0 ||
-          (index > 0 && key.id.compareTo(keys[index - 1].id) <= 0)) {
-        throw JsonFieldException('keys', 'ids rising and below next');
+    Future<List<OneTimePreKey>> read(
+      String field,
+      List<JsonObject> entries,
+    ) async {
+      final keys = <OneTimePreKey>[];
+      for (final entry in entries) {
+        final private = _privateKey(entry);
+        keys.add(
+          await OneTimePreKey.fromPrivateKey(
+            id(entry.integer('id'), 'id'),
+            private,
+          ),
+        );
       }
+      for (final (index, key) in keys.indexed) {
+        if (key.id.compareTo(next) >= 0 ||
+            (index > 0 && key.id.compareTo(keys[index - 1].id) <= 0)) {
+          throw JsonFieldException(field, 'ids rising and below next');
+        }
+      }
+      return List.unmodifiable(keys);
     }
+
+    final keys = await read('keys', json.objects('keys'));
+    final givenDirectly = await read(
+      'givenDirectly',
+      json.objectsOrNull('givenDirectly') ?? const [],
+    );
+    final forUpload = {for (final key in keys) key.id};
+    if (givenDirectly.any((key) => forUpload.contains(key.id))) {
+      throw JsonFieldException('givenDirectly', 'ids not also in keys');
+    }
+    final through = json.integerOrNull('uploadedThrough');
     return OneTimePreKeys._(
-      List.unmodifiable(keys),
+      keys,
       next,
       through == null ? null : id(through, 'uploadedThrough'),
+      givenDirectly,
     );
   }
 
   Future<JsonObject> toJson() async => JsonObject.of({
     'next': _next.value,
     'uploadedThrough': ?_uploadedThrough?.value,
-    'keys': [
-      for (final key in _keys)
-        {
-          'id': key.id.value,
-          'privateKey': base64.encode(
-            await key.keyPair.extractPrivateKeyBytes(),
-          ),
-        },
-    ],
+    'keys': await _entries(_keys),
+    if (_givenDirectly.isNotEmpty)
+      'givenDirectly': await _entries(_givenDirectly),
   });
+
+  static Future<List<Map<String, Object?>>> _entries(
+    List<OneTimePreKey> keys,
+  ) async => [
+    for (final key in keys)
+      {
+        'id': key.id.value,
+        'privateKey': base64.encode(await key.keyPair.extractPrivateKeyBytes()),
+      },
+  ];
 }
 
 Uint8List _privateKey(JsonObject entry) {

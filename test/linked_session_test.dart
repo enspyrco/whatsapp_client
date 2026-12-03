@@ -634,21 +634,234 @@ void main() {
       await expectReceiptFor(server, 'm4');
     });
 
-    test('an undecryptable message is left on the server', () async {
-      final server = await startReceiving();
-      await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
-      expect(
-        await next(),
-        isA<MessageNotRead>().having(
-          (e) => e.reason,
-          'reason',
-          NotReadReason.undecryptable,
-        ),
+    group('a message that will not decrypt', () {
+      TypeMatcher<RetryReceiptSent> retried(String id, int tries) =>
+          isA<RetryReceiptSent>()
+              .having((e) => e.id, 'id', id)
+              .having((e) => e.tries, 'tries', tries);
+
+      /// The retry receipt and the ack after it, checked to be those.
+      Future<Node> retryAndAck(ServerSide server, String id) async {
+        final receipt = await nextSent(server);
+        expect(receipt.tag, 'receipt');
+        expect(_text(receipt, 'type'), 'retry');
+        expect(_text(receipt, 'id'), id);
+        final ack = await nextSent(server);
+        expect(ack.tag, 'ack');
+        expect(_text(ack, 'class'), 'message');
+        expect(_text(ack, 'id'), id);
+        expect(ack.attributes.containsKey('type'), isFalse);
+        return receipt;
+      }
+
+      test('gets a retry receipt, then an ack, keeping nothing', () async {
+        final server = await startReceiving();
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(
+          await next(),
+          retried('m5', 1)
+              .having((e) => e.withKeys, 'withKeys', isFalse)
+              .having((e) => e.error.failure, 'failure', DecryptFailure.badMac),
+        );
+        final receipt = await retryAndAck(server, 'm5');
+        expect(receipt.attributes['to'], JidValue(_ownPhone));
+        expect(receipt.attributes.containsKey('category'), isFalse);
+        final retry = receipt.child('retry')!;
+        expect(_text(retry, 'count'), '1');
+        expect(_text(retry, 'id'), 'm5');
+        expect(_text(retry, 't'), '1795442775');
+        expect(_text(retry, 'v'), '1');
+        final registration = ByteData(4)
+          ..setUint32(0, credentials.keys.registrationId);
+        expect(
+          receipt.child('registration')?.content,
+          BytesContent(registration.buffer.asUint8List()),
+        );
+        expect(receipt.child('keys'), isNull);
+        expect(log, isEmpty);
+        expect(saved, isEmpty);
+      });
+
+      test('the second try carries a pre-key given to the sender alone, '
+          'saved before it goes out', () async {
+        final server = await startReceiving();
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(
+          await next(),
+          retried('m5', 2).having((e) => e.withKeys, 'withKeys', isTrue),
+        );
+        final receipt = await retryAndAck(server, 'm5');
+        expect(_text(receipt.child('retry')!, 'count'), '2');
+        final keys = receipt.child('keys')!;
+        expect(keys.child('type')?.content, BytesContent([5]));
+        expect(
+          keys.child('identity')?.content,
+          BytesContent(credentials.keys.identity.publicKey),
+        );
+        final given = PreKeyId.parse(11)!;
+        expect(
+          keys.child('key')?.child('id')?.content,
+          BytesContent(given.wire),
+        );
+        final held = saved.single.oneTimePreKeys;
+        expect(
+          keys.child('key')?.child('value')?.content,
+          BytesContent(held[given]!.publicKey),
+        );
+        expect(keys.child('skey')?.child('signature'), isNotNull);
+        expect(
+          keys.child('device-identity')?.content,
+          BytesContent(_account().signedDeviceIdentity.writeToBuffer()),
+        );
+        final (_, nextBatch) = await held.nextUpload(1);
+        expect(nextBatch.single.id, PreKeyId.parse(12), reason: 'not 11');
+      });
+
+      test('a resend picks up the count it carries', () async {
+        final server = await startReceiving();
+        await server.send(
+          _message('m5', _ownPhone, [_Fake.badMac], retryCount: 2),
+        );
+        expect(
+          await next(),
+          retried('m5', 3).having((e) => e.withKeys, 'withKeys', isTrue),
+        );
+      });
+
+      test(
+        'a resend that also carries a device identity keeps its count',
+        () async {
+          final server = await startReceiving();
+          final resend = _message('m5', _ownPhone, [
+            _Fake.badMac,
+          ], retryCount: 2);
+          await server.send(
+            Node(
+              'message',
+              attributes: resend.attributes,
+              content: ChildrenContent([
+                ...resend.children,
+                Node('device-identity', content: BytesContent([1])),
+              ]),
+            ),
+          );
+          expect(await next(), retried('m5', 3));
+        },
       );
-      await server.send(_message('m6', _ownPhone, [_Fake.protocol]));
-      expect(await next(), isA<MessageReceipted>());
-      await expectReceiptFor(server, 'm6');
-      expect(log, ['deliver m6/0', 'session 100000000000004_1.0']);
+
+      test('two senders using the same id are counted apart', () async {
+        final server = await startReceiving();
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _friend, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+      });
+
+      test('the pre-key is saved before the receipt goes out', () async {
+        final saving = Completer<void>();
+        final release = Completer<void>();
+        final server = await start(
+          save: (c) async {
+            saved.add(c);
+            saving.complete();
+            await release.future;
+          },
+          receiver: receiver,
+          decrypt: (session, part) => _fakeDecrypt(session, part, distribution),
+        );
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        await saving.future;
+        var arrived = false;
+        final pending = nextSent(server)..then((_) => arrived = true);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(
+          arrived,
+          isFalse,
+          reason: 'nothing may go out while the pre-key is unsaved',
+        );
+        release.complete();
+        final receipt = await pending;
+        expect(_text(receipt, 'type'), 'retry');
+        expect(receipt.child('keys'), isNotNull);
+        expect(await next(), retried('m5', 2));
+      });
+
+      test('a pre-key given out while an upload waits on the server is '
+          'kept, and its id is not reused', () async {
+        final server = await startReceiving();
+        final count = await expectIq(server, 'encrypt', 'get');
+        await server.send(_result(count, [_count(0)]));
+        expect(await next(), isA<PreKeysCounted>());
+        final upload = await expectIq(server, 'encrypt', 'set');
+        expect(_uploadedIds(upload).last, 60);
+
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 2));
+        final receipt = await retryAndAck(server, 'm5');
+        final given = PreKeyId.parse(61)!;
+        expect(
+          receipt.child('keys')?.child('key')?.child('id')?.content,
+          BytesContent(given.wire),
+        );
+
+        await server.send(_result(upload, const []));
+        expect(await next(), isA<PreKeysUploaded>());
+        final held = session().credentials.oneTimePreKeys;
+        expect(held[given], isNotNull, reason: 'the upload must not erase it');
+        expect(saved.last.oneTimePreKeys[given], isNotNull);
+        expect(held.uploadedCount, 60);
+        final (_, nextBatch) = await held.nextUpload(1);
+        expect(nextBatch.single.id, PreKeyId.parse(62), reason: '61 is used');
+      });
+
+      test('after four tries it is only acked, and abandoned', () async {
+        final server = await startReceiving();
+        for (var tries = 1; tries <= 4; tries++) {
+          await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+          expect(await next(), retried('m5', tries));
+          await retryAndAck(server, 'm5');
+        }
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(
+          await next(),
+          isA<MessageAbandoned>()
+              .having((e) => e.id, 'id', 'm5')
+              .having((e) => e.retries, 'retries', 4),
+        );
+        final ack = await nextSent(server);
+        expect(ack.tag, 'ack');
+        expect(_text(ack, 'id'), 'm5');
+      });
+
+      test('the count starts again once the message decrypts', () async {
+        final server = await startReceiving();
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await server.send(_message('m5', _ownPhone, [_Fake.protocol]));
+        expect(await next(), isA<MessageReceipted>());
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+      });
+
+      test('a peer message from our own device is retried as peer', () async {
+        final server = await startReceiving();
+        await server.send(
+          _message('m6', _ownPhone, [_Fake.badMac], type: 'peer_msg'),
+        );
+        expect(await next(), retried('m6', 1));
+        final receipt = await retryAndAck(server, 'm6');
+        expect(_text(receipt, 'category'), 'peer');
+      });
     });
 
     test('bad padding leaves it on the server, keeping nothing', () async {
@@ -924,26 +1137,52 @@ void main() {
         expect(text(delivered.last), 'third');
       });
 
-      test(
-        'a group message with no sender key is left on the server',
-        () async {
-          final sender = await SenderKeySender.start();
-          final server = await startReceiving();
-          await server.send(
-            _groupMessage('g4', _friend, [await _groupPart(sender, 'lost')]),
-          );
-          expect(
-            await next(),
-            isA<MessageNotRead>()
-                .having((e) => e.reason, 'reason', NotReadReason.undecryptable)
-                .having((e) => e.detail, 'detail', contains('noSenderKey')),
-          );
-          expect(log, isEmpty);
-          await server.send(_message('m15', _friend, [_Fake.protocol]));
-          expect(await next(), receipted('m15'));
-          await expectReceiptFor(server, 'm15');
-        },
-      );
+      test('a group message with no sender key gets a retry receipt with '
+          'keys at once', () async {
+        final sender = await SenderKeySender.start();
+        final server = await startReceiving();
+        await server.send(
+          _groupMessage('g4', _friend, [await _groupPart(sender, 'lost')]),
+        );
+        expect(
+          await next(),
+          isA<RetryReceiptSent>()
+              .having((e) => e.tries, 'tries', 1)
+              .having((e) => e.withKeys, 'withKeys', isTrue)
+              .having(
+                (e) => e.error.failure,
+                'failure',
+                DecryptFailure.noSenderKey,
+              ),
+        );
+        final receipt = await nextSent(server);
+        expect(_text(receipt, 'type'), 'retry');
+        expect(receipt.attributes['to'], JidValue(_group));
+        expect(receipt.attributes['participant'], JidValue(_friend));
+        expect(receipt.child('keys'), isNotNull);
+        final ack = await nextSent(server);
+        expect(ack.tag, 'ack');
+        expect(ack.attributes['participant'], JidValue(_friend));
+        expect(log, ['credentials'], reason: 'only the given pre-key');
+      });
+
+      test('a group part after a direct part that gave no key is retried '
+          'without keys', () async {
+        final sender = await SenderKeySender.start();
+        final server = await startReceiving();
+        await server.send(
+          _groupMessage('g5', _friend, [
+            _enc('msg', [_Fake.protocol.index]),
+            await _groupPart(sender, 'lost'),
+          ]),
+        );
+        expect(
+          await next(),
+          isA<RetryReceiptSent>()
+              .having((e) => e.tries, 'tries', 1)
+              .having((e) => e.withKeys, 'withKeys', isFalse),
+        );
+      });
 
       test('a group message sent before the key was given is receipted '
           'unread', () async {
@@ -1155,13 +1394,15 @@ Node _message(
   Jid from,
   List<_Fake> parts, {
   bool peer = false,
+  String type = 'text',
   String? state,
+  int? retryCount,
   bool unknownKind = false,
 }) => Node(
   'message',
   attributes: {
     'from': JidValue(from),
-    'type': const TextValue('text'),
+    'type': TextValue(type),
     'id': TextValue(id),
     if (peer) 'category': const TextValue('peer'),
     't': const TextValue('1795442775'),
@@ -1174,6 +1415,7 @@ Node _message(
           'v': const TextValue('2'),
           'type': TextValue(part == _Fake.preKey ? 'pkmsg' : 'msg'),
           if (state != null) 'state': TextValue(state),
+          if (retryCount != null) 'count': TextValue('$retryCount'),
         },
         content: BytesContent([part.index]),
       ),
