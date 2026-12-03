@@ -121,6 +121,23 @@ void main() {
       ],
     });
 
+    test('refuses a key both for upload and given directly', () async {
+      final (held, _) = await OneTimePreKeys.none().nextUpload(1);
+      final json = await held.toJson();
+      // Key 1 in both lists, each list in order and below next on its own.
+      final both = json.withFields({'givenDirectly': json.objects('keys')});
+      await expectLater(
+        OneTimePreKeys.fromJson(both),
+        throwsA(
+          isA<JsonFieldException>().having(
+            (e) => e.field,
+            'field',
+            'givenDirectly',
+          ),
+        ),
+      );
+    });
+
     test('refuses ids out of order, at or past next, or out of range', () {
       for (final (keyIds, next) in [
         ([2, 1], 3),

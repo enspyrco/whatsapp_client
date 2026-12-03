@@ -132,10 +132,12 @@ final class OneTimePreKeyUsed extends SessionEvent {
   final PreKeyId preKey;
 }
 
-/// A part of the message [id] would not decrypt, so its sender was asked
-/// to encrypt it again: try [tries] of [retryReceiptLimit], [withKeys]
-/// when the receipt carried a pre-key for a new Signal session. The copy
-/// that failed was acked, so the server drops it. [detail] says why.
+/// A part of the message [id] would not decrypt, so a retry receipt went
+/// to its sender, asking it to encrypt the message again. [tries] runs
+/// from 1 to one below [retryReceiptLimit]; the try that reaches the limit
+/// is [MessageAbandoned] instead. [withKeys] when the receipt carried a
+/// pre-key for a new Signal session. The copy that failed was acked, so
+/// the server drops it. [detail] says why it failed.
 final class RetryReceiptSent extends SessionEvent {
   const RetryReceiptSent(
     this.id,
@@ -354,7 +356,7 @@ final class LinkedSession {
 
   /// How many retry receipts each message that wouldn't decrypt has had,
   /// by id, until it decrypts or is abandoned.
-  final Map<String, int> _retries = {};
+  final Map<({Jid chat, Jid sender, String id}), int> _retries = {};
 
   /// Sent messages waiting for their ack, by id.
   final Map<String, Completer<MessageSendAck>> _awaitingAcks = {};
@@ -883,7 +885,7 @@ final class LinkedSession {
       await _send(peerProtocolReceipt(message, account));
     }
     await _send(deliveryReceipt(message, account));
-    _retries.remove(message.id);
+    _retries.remove(_retryKey(message));
     _emit(
       MessageReceipted(
         message.id,
@@ -895,39 +897,37 @@ final class LinkedSession {
     );
   }
 
-  /// whatsmeow's processProtocolParts: a sender-key distribution in
-  /// [carried], or in the message it wraps when sent from this account's
-  /// own device, joins [group]'s record. One that will not parse is
-  /// reported and skipped, as whatsmeow logs and skips it.
   /// whatsmeow's sendRetryReceipt, then its ack: asks [message]'s sender
   /// to encrypt it again, and lets the server drop the copy that won't
   /// decrypt. From the second try on, or at once [withKeys], the receipt
   /// carries a fresh one-time pre-key, saved here before it goes out, so
-  /// the sender can start a new Signal session. Past [retryReceiptLimit]
-  /// tries the message is only acked, and is gone.
+  /// the sender can start a new Signal session. When the receipt can't be
+  /// sent, nothing is acked, so the server sends the copy again. At
+  /// [retryReceiptLimit] the message is only acked, and is gone.
   Future<void> _askForRetry(
     IncomingMessage message,
     String detail, {
     required bool withKeys,
   }) async {
-    var tries = (_retries[message.id] ?? 0) + 1;
+    final key = _retryKey(message);
+    var tries = (_retries[key] ?? 0) + 1;
     // After a restart the count here starts again; the resent message
     // says how far it had got.
     if (tries == 1 && message.retryCount > 0) tries = message.retryCount + 1;
-    _retries[message.id] = tries;
+    _retries[key] = tries;
     if (tries >= retryReceiptLimit) {
-      _retries.remove(message.id);
+      _retries.remove(key);
       await _send(acknowledgementOf(message.node));
       _emit(MessageAbandoned(message.id, tries - 1, detail));
       return;
     }
     Node? keys;
     if (tries > 1 || withKeys) {
-      final (held, key) = await _credentials.oneTimePreKeys.giveDirectly();
+      final (held, given) = await _credentials.oneTimePreKeys.giveDirectly();
       await _keep(_credentials.withOneTimePreKeys(held));
-      keys = await retryReceiptKeys(_credentials.keys, key, account);
+      keys = await retryReceiptKeys(_credentials.keys, given, account);
     }
-    await _send(
+    final sent = await _send(
       retryReceipt(
         message,
         account,
@@ -936,9 +936,21 @@ final class LinkedSession {
         keys: keys,
       ),
     );
+    if (!sent) return;
     await _send(acknowledgementOf(message.node));
     _emit(RetryReceiptSent(message.id, tries, detail, withKeys: keys != null));
   }
+
+  /// Which message a retry count belongs to. The id alone is the sender's
+  /// choice, so two senders could pick the same one.
+  static ({Jid chat, Jid sender, String id}) _retryKey(
+    IncomingMessage message,
+  ) => (chat: message.chat, sender: message.sender, id: message.id);
+
+  /// whatsmeow's processProtocolParts: a sender-key distribution in
+  /// [carried], or in the message it wraps when sent from this account's
+  /// own device, joins [group]'s record. One that will not parse is
+  /// reported and skipped, as whatsmeow logs and skips it.
 
   Future<void> _keepSenderKey(
     MessageReceiver receiver,
@@ -1046,11 +1058,15 @@ final class LinkedSession {
     if (!_events.isClosed) _events.add(event);
   }
 
-  Future<void> _send(Node node) async {
+  /// Sends [node], and says whether it went; a failure is reported as
+  /// [SessionTrouble].
+  Future<bool> _send(Node node) async {
     try {
       await _connection.send(node);
+      return true;
     } on Exception catch (error) {
       _emit(SessionTrouble('sending ${node.tag}', error));
+      return false;
     }
   }
 

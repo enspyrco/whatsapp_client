@@ -731,6 +731,68 @@ void main() {
         );
       });
 
+      test(
+        'a resend that also carries a device identity keeps its count',
+        () async {
+          final server = await startReceiving();
+          final resend = _message('m5', _ownPhone, [
+            _Fake.badMac,
+          ], retryCount: 2);
+          await server.send(
+            Node(
+              'message',
+              attributes: resend.attributes,
+              content: ChildrenContent([
+                ...resend.children,
+                Node('device-identity', content: BytesContent([1])),
+              ]),
+            ),
+          );
+          expect(await next(), retried('m5', 3));
+        },
+      );
+
+      test('two senders using the same id are counted apart', () async {
+        final server = await startReceiving();
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _friend, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+      });
+
+      test('the pre-key is saved before the receipt goes out', () async {
+        final saving = Completer<void>();
+        final release = Completer<void>();
+        final server = await start(
+          save: (c) async {
+            saved.add(c);
+            saving.complete();
+            await release.future;
+          },
+          receiver: receiver,
+          decrypt: (session, part) => _fakeDecrypt(session, part, distribution),
+        );
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        await saving.future;
+        var arrived = false;
+        final pending = nextSent(server)..then((_) => arrived = true);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(
+          arrived,
+          isFalse,
+          reason: 'nothing may go out while the pre-key is unsaved',
+        );
+        release.complete();
+        final receipt = await pending;
+        expect(_text(receipt, 'type'), 'retry');
+        expect(receipt.child('keys'), isNotNull);
+        expect(await next(), retried('m5', 2));
+      });
+
       test('after four tries it is only acked, and abandoned', () async {
         final server = await startReceiving();
         for (var tries = 1; tries <= 4; tries++) {
