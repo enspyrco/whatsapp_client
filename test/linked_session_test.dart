@@ -793,6 +793,37 @@ void main() {
         expect(await next(), retried('m5', 2));
       });
 
+      test('a pre-key given out while an upload waits on the server is '
+          'kept, and its id is not reused', () async {
+        final server = await startReceiving();
+        final count = await expectIq(server, 'encrypt', 'get');
+        await server.send(_result(count, [_count(0)]));
+        expect(await next(), isA<PreKeysCounted>());
+        final upload = await expectIq(server, 'encrypt', 'set');
+        expect(_uploadedIds(upload).last, 60);
+
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 2));
+        final receipt = await retryAndAck(server, 'm5');
+        final given = PreKeyId.parse(61)!;
+        expect(
+          receipt.child('keys')?.child('key')?.child('id')?.content,
+          BytesContent(given.wire),
+        );
+
+        await server.send(_result(upload, const []));
+        expect(await next(), isA<PreKeysUploaded>());
+        final held = session().credentials.oneTimePreKeys;
+        expect(held[given], isNotNull, reason: 'the upload must not erase it');
+        expect(saved.last.oneTimePreKeys[given], isNotNull);
+        expect(held.uploadedCount, 60);
+        final (_, nextBatch) = await held.nextUpload(1);
+        expect(nextBatch.single.id, PreKeyId.parse(62), reason: '61 is used');
+      });
+
       test('after four tries it is only acked, and abandoned', () async {
         final server = await startReceiving();
         for (var tries = 1; tries <= 4; tries++) {

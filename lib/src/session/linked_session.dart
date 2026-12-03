@@ -897,10 +897,10 @@ final class LinkedSession {
   /// to encrypt it again, and lets the server drop the copy that won't
   /// decrypt. From the second try on, or at once [withKeys], the receipt
   /// carries a fresh one-time pre-key, saved here before it goes out, so
-  /// the sender can start a new Signal session. When the receipt can't be
-  /// sent, nothing is acked and the try is not counted, so the server sends
-  /// the copy again and it gets the same try. At [retryReceiptLimit] the
-  /// message is only acked, and is gone.
+  /// the sender can start a new Signal session. A try counts only once
+  /// both the receipt and the ack went out: otherwise the server sends the
+  /// same copy again, and it gets the same try. At [retryReceiptLimit] the
+  /// message is only acked, and once that ack goes out it is gone.
   Future<void> _askForRetry(
     IncomingMessage message,
     SignalDecryptException error, {
@@ -912,16 +912,18 @@ final class LinkedSession {
     // says how far it had got.
     if (tries == 1 && message.retryCount > 0) tries = message.retryCount + 1;
     if (tries >= retryReceiptLimit) {
+      if (!await _send(acknowledgementOf(message.node))) return;
       _retries.remove(key);
-      await _send(acknowledgementOf(message.node));
       _emit(MessageAbandoned(message.id, tries - 1, error));
       return;
     }
+    OneTimePreKey? given;
     Node? keys;
     if (tries > 1 || withKeys) {
-      final (held, given) = await _credentials.oneTimePreKeys.giveDirectly();
+      final (held, key) = await _credentials.oneTimePreKeys.giveDirectly();
       await _keep(_credentials.withOneTimePreKeys(held));
-      keys = await retryReceiptKeys(_credentials.keys, given, account);
+      given = key;
+      keys = await retryReceiptKeys(_credentials.keys, key, account);
     }
     final sent = await _send(
       retryReceipt(
@@ -932,9 +934,19 @@ final class LinkedSession {
         keys: keys,
       ),
     );
-    if (!sent) return;
+    if (!sent) {
+      // Nobody was given it, so nobody will spend it.
+      if (given != null) {
+        await _keep(
+          _credentials.withOneTimePreKeys(
+            _credentials.oneTimePreKeys.without(given.id),
+          ),
+        );
+      }
+      return;
+    }
+    if (!await _send(acknowledgementOf(message.node))) return;
     _retries[key] = tries;
-    await _send(acknowledgementOf(message.node));
     _emit(RetryReceiptSent(message.id, tries, error, withKeys: keys != null));
   }
 
@@ -1017,18 +1029,28 @@ final class LinkedSession {
     return _uploading = upload;
   }
 
+  /// Each change to the pre-keys runs on the Signal session strand and
+  /// starts from the credentials as they are then, so a key given out or
+  /// spent while the upload waits on the server is never written over.
   Future<void> _uploadBatch(bool first) async {
-    final (held, batch) = await _credentials.oneTimePreKeys.nextUpload(
-      first ? firstPreKeyBatchSize : preKeyBatchSize,
-    );
-    await _keep(_credentials.withOneTimePreKeys(held));
+    final batch = await _withSessions(() async {
+      final (held, batch) = await _credentials.oneTimePreKeys.nextUpload(
+        first ? firstPreKeyBatchSize : preKeyBatchSize,
+      );
+      await _keep(_credentials.withOneTimePreKeys(held));
+      return batch;
+    });
     await _queries.request(
       InfoQueryNamespace.encrypt,
       InfoQueryType.set,
       children: await preKeyUpload(_credentials.keys, batch),
     );
-    await _keep(
-      _credentials.withOneTimePreKeys(held.uploadedThrough(batch.last.id)),
+    await _withSessions(
+      () => _keep(
+        _credentials.withOneTimePreKeys(
+          _credentials.oneTimePreKeys.uploadedThrough(batch.last.id),
+        ),
+      ),
     );
     _emit(PreKeysUploaded(batch.length, batch.first.id, batch.last.id));
   }
