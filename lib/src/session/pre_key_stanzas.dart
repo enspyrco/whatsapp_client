@@ -5,6 +5,7 @@
 import 'dart:typed_data';
 
 import '../binary/node.dart';
+import '../pairing/linked_account.dart';
 import '../pairing/pairing_stanzas.dart';
 import '../registration/registration.dart';
 import '../signal/one_time_pre_keys.dart';
@@ -40,11 +41,7 @@ Future<List<Node>> preKeyUpload(
   List<OneTimePreKey> batch,
 ) async {
   final registrationId = ByteData(4)..setUint32(0, keys.registrationId);
-  final signedId =
-      PreKeyId.parse(keys.signedPreKeyId) ??
-      (throw StateError(
-        'signed pre-key id ${keys.signedPreKeyId} is out of range',
-      ));
+  final signedId = _signedPreKeyId(keys);
   return [
     Node(
       'registration',
@@ -66,6 +63,39 @@ Future<List<Node>> preKeyUpload(
     ),
   ];
 }
+
+/// The `<keys>` a retry receipt carries, so the sender can start a new
+/// Signal session: [key], given to that sender alone, the signed pre-key
+/// from [keys], and the account's signed device identity. whatsmeow
+/// 19d6135 retry.go, sendRetryReceipt.
+Future<Node> retryReceiptKeys(
+  DeviceKeys keys,
+  OneTimePreKey key,
+  LinkedAccount account,
+) async => Node(
+  'keys',
+  content: ChildrenContent([
+    Node('type', content: BytesContent([_djbType])),
+    Node('identity', content: BytesContent(keys.identity.publicKey)),
+    _preKey('key', key.id, key.publicKey),
+    _preKey(
+      'skey',
+      _signedPreKeyId(keys),
+      (await keys.signedPreKey.extractPublicKey()).bytes,
+      signature: keys.signedPreKeySignature,
+    ),
+    Node(
+      'device-identity',
+      content: BytesContent(account.signedDeviceIdentity.writeToBuffer()),
+    ),
+  ]),
+);
+
+PreKeyId _signedPreKeyId(DeviceKeys keys) =>
+    PreKeyId.parse(keys.signedPreKeyId) ??
+    (throw StateError(
+      'signed pre-key id ${keys.signedPreKeyId} is out of range',
+    ));
 
 Node _preKey(
   String tag,

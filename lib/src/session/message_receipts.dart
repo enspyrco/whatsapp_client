@@ -2,7 +2,9 @@
 // nodes here and nowhere else. Receiving one is what lets the server
 // delete the message. Ported from whatsmeow 19d6135 receipt.go
 // (buildBaseReceipt, sendMessageReceipt, sendAck) and message.go
-// (SendProtocolMessageReceipt).
+// (SendProtocolMessageReceipt), and retry.go (sendRetryReceipt).
+import 'dart:typed_data';
+
 import '../binary/jid.dart';
 import '../binary/node.dart';
 import '../pairing/linked_account.dart';
@@ -62,6 +64,49 @@ Node peerProtocolReceipt(IncomingMessage message, LinkedAccount account) =>
         ),
       },
     );
+
+/// whatsmeow sends no retry receipt once a message has had this many
+/// tries; the message is acked unread and the server drops it.
+const int retryReceiptLimit = 5;
+
+/// The receipt that asks [message]'s sender to encrypt it again: try
+/// [count], from this device's [registrationId], with [keys] for a new
+/// Signal session when there are any. whatsmeow 19d6135 retry.go,
+/// sendRetryReceipt.
+Node retryReceipt(
+  IncomingMessage message,
+  LinkedAccount account, {
+  required int count,
+  required int registrationId,
+  Node? keys,
+}) {
+  final registration = ByteData(4)..setUint32(0, registrationId);
+  return Node(
+    'receipt',
+    attributes: {
+      ..._base(message),
+      'type': const TextValue('retry'),
+      if (message.peerMessageType && fromThisAccount(message, account))
+        'category': const TextValue('peer'),
+    },
+    content: ChildrenContent([
+      Node(
+        'retry',
+        attributes: {
+          'count': TextValue('$count'),
+          'id': TextValue(message.id),
+          't': ?message.node.attributes['t'],
+          'v': const TextValue('1'),
+        },
+      ),
+      Node(
+        'registration',
+        content: BytesContent(registration.buffer.asUint8List()),
+      ),
+      ?keys,
+    ]),
+  );
+}
 
 /// A negative ack: the server keeps no copy for a retry.
 Node negativeAck(IncomingMessage message, NackReason reason) => Node(

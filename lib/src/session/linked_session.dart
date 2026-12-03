@@ -132,13 +132,39 @@ final class OneTimePreKeyUsed extends SessionEvent {
   final PreKeyId preKey;
 }
 
+/// A part of the message [id] would not decrypt, so its sender was asked
+/// to encrypt it again: try [tries] of [retryReceiptLimit], [withKeys]
+/// when the receipt carried a pre-key for a new Signal session. The copy
+/// that failed was acked, so the server drops it. [detail] says why.
+final class RetryReceiptSent extends SessionEvent {
+  const RetryReceiptSent(
+    this.id,
+    this.tries,
+    this.detail, {
+    required this.withKeys,
+  });
+
+  final String id;
+  final int tries;
+  final String detail;
+  final bool withKeys;
+}
+
+/// The message [id] still would not decrypt after [retries] retry
+/// receipts, so it was acked unread and is gone. [detail] says why the
+/// last copy failed.
+final class MessageAbandoned extends SessionEvent {
+  const MessageAbandoned(this.id, this.retries, this.detail);
+
+  final String id;
+  final int retries;
+  final String detail;
+}
+
 /// Why a message was left on the server unreceipted.
 enum NotReadReason {
   /// The sender is not a device this session keeps Signal sessions with.
   noSignalAddress,
-
-  /// A part would not decrypt.
-  undecryptable,
 
   /// It has no part, or a part of a kind this device does not read.
   unknownPart,
@@ -325,6 +351,10 @@ final class LinkedSession {
   /// The last piece of work that loads and saves Signal sessions; the next
   /// one starts after it.
   Future<void> _sessionWork = Future.value();
+
+  /// How many retry receipts each message that wouldn't decrypt has had,
+  /// by id, until it decrypts or is abandoned.
+  final Map<String, int> _retries = {};
 
   /// Sent messages waiting for their ack, by id.
   final Map<String, Completer<MessageSendAck>> _awaitingAcks = {};
@@ -666,8 +696,11 @@ final class LinkedSession {
 
   /// whatsmeow's decryptMessages, in SynchronousAck's order: each part is
   /// decrypted, handed over, and only then kept, so the receipts that end
-  /// it go out after everything they promise is on disk. Anything that
-  /// stops part way sends no receipt, and the server sends it all again.
+  /// it go out after everything they promise is on disk. A part that won't
+  /// decrypt gets a retry receipt and an ack instead, so the sender
+  /// encrypts the message again, and parts handed over before it are
+  /// handed over again with the new copy. Anything else that stops part
+  /// way sends no receipt, and the server sends it all again.
   Future<void> _receive(
     MessageReceiver receiver,
     IncomingMessage message,
@@ -763,16 +796,19 @@ final class LinkedSession {
                 DecryptFailure.tooFarAhead ||
                 DecryptFailure.badMac ||
                 DecryptFailure.badCiphertext ||
-                // Left on the server until a retry receipt can ask for
-                // the key again.
                 DecryptFailure.noSenderKey ||
                 DecryptFailure.badSignature:
-              _emit(
-                MessageNotRead(
-                  message.id,
-                  NotReadReason.undecryptable,
-                  '$error',
-                ),
+              // A group part whose sender key never came in a direct part
+              // gets keys at once: whatsmeow's isUnavailable.
+              final noKeyInThisStanza =
+                  error.failure == DecryptFailure.noSenderKey &&
+                  message.parts
+                      .take(index)
+                      .every((p) => p.kind == EncryptionKind.senderKeyMessage);
+              await _askForRetry(
+                message,
+                '$error',
+                withKeys: noKeyInThisStanza,
               );
               return;
           }
@@ -847,6 +883,7 @@ final class LinkedSession {
       await _send(peerProtocolReceipt(message, account));
     }
     await _send(deliveryReceipt(message, account));
+    _retries.remove(message.id);
     _emit(
       MessageReceipted(
         message.id,
@@ -862,6 +899,47 @@ final class LinkedSession {
   /// [carried], or in the message it wraps when sent from this account's
   /// own device, joins [group]'s record. One that will not parse is
   /// reported and skipped, as whatsmeow logs and skips it.
+  /// whatsmeow's sendRetryReceipt, then its ack: asks [message]'s sender
+  /// to encrypt it again, and lets the server drop the copy that won't
+  /// decrypt. From the second try on, or at once [withKeys], the receipt
+  /// carries a fresh one-time pre-key, saved here before it goes out, so
+  /// the sender can start a new Signal session. Past [retryReceiptLimit]
+  /// tries the message is only acked, and is gone.
+  Future<void> _askForRetry(
+    IncomingMessage message,
+    String detail, {
+    required bool withKeys,
+  }) async {
+    var tries = (_retries[message.id] ?? 0) + 1;
+    // After a restart the count here starts again; the resent message
+    // says how far it had got.
+    if (tries == 1 && message.retryCount > 0) tries = message.retryCount + 1;
+    _retries[message.id] = tries;
+    if (tries >= retryReceiptLimit) {
+      _retries.remove(message.id);
+      await _send(acknowledgementOf(message.node));
+      _emit(MessageAbandoned(message.id, tries - 1, detail));
+      return;
+    }
+    Node? keys;
+    if (tries > 1 || withKeys) {
+      final (held, key) = await _credentials.oneTimePreKeys.giveDirectly();
+      await _keep(_credentials.withOneTimePreKeys(held));
+      keys = await retryReceiptKeys(_credentials.keys, key, account);
+    }
+    await _send(
+      retryReceipt(
+        message,
+        account,
+        count: tries,
+        registrationId: _credentials.keys.registrationId,
+        keys: keys,
+      ),
+    );
+    await _send(acknowledgementOf(message.node));
+    _emit(RetryReceiptSent(message.id, tries, detail, withKeys: keys != null));
+  }
+
   Future<void> _keepSenderKey(
     MessageReceiver receiver,
     String id,

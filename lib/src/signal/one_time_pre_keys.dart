@@ -82,12 +82,19 @@ final class OneTimePreKey {
 /// A key is generated and saved before it is uploaded, so a crash between
 /// the two never leaves the server holding a key this device has lost. Keys
 /// saved but not yet uploaded go out in the next upload, as in whatsmeow.
+/// A key [giveDirectly] made goes to one sender in a retry receipt and is
+/// never uploaded, so the server can't hand it to anyone else.
 final class OneTimePreKeys {
-  OneTimePreKeys._(this._keys, this._next, this._uploadedThrough);
+  OneTimePreKeys._(
+    this._keys,
+    this._next,
+    this._uploadedThrough,
+    this._givenDirectly,
+  );
 
   /// None yet: the first key will be [PreKeyId.first].
   factory OneTimePreKeys.none() =>
-      OneTimePreKeys._(const [], PreKeyId.first, null);
+      OneTimePreKeys._(const [], PreKeyId.first, null, const {});
 
   /// Sorted by id, all below [_next].
   final List<OneTimePreKey> _keys;
@@ -99,13 +106,21 @@ final class OneTimePreKeys {
   /// The last id the server accepted, or null before the first upload.
   final PreKeyId? _uploadedThrough;
 
+  /// The keys given to one sender directly, which no upload includes.
+  final Set<PreKeyId> _givenDirectly;
+
   /// How many of the held keys the server has been sent.
   int get uploadedCount => _keys.where(_isUploaded).length;
 
   bool _isUploaded(OneTimePreKey key) {
     final through = _uploadedThrough;
-    return through != null && key.id.compareTo(through) <= 0;
+    return through != null &&
+        key.id.compareTo(through) <= 0 &&
+        !_givenDirectly.contains(key.id);
   }
+
+  bool _awaitsUpload(OneTimePreKey key) =>
+      !_isUploaded(key) && !_givenDirectly.contains(key.id);
 
   /// The key numbered [id], or null when this device does not hold it.
   OneTimePreKey? operator [](PreKeyId id) {
@@ -119,10 +134,7 @@ final class OneTimePreKeys {
   /// freshly generated ones. The returned store holds them all; save it
   /// before uploading.
   Future<(OneTimePreKeys, List<OneTimePreKey>)> nextUpload(int count) async {
-    final batch = [
-      for (final key in _keys)
-        if (!_isUploaded(key)) key,
-    ].take(count).toList();
+    final batch = _keys.where(_awaitsUpload).take(count).toList();
     var next = _next;
     final fresh = <OneTimePreKey>[];
     while (batch.length + fresh.length < count) {
@@ -130,8 +142,29 @@ final class OneTimePreKeys {
       next = next.next;
     }
     return (
-      OneTimePreKeys._([..._keys, ...fresh], next, _uploadedThrough),
+      OneTimePreKeys._(
+        [..._keys, ...fresh],
+        next,
+        _uploadedThrough,
+        _givenDirectly,
+      ),
       [...batch, ...fresh],
+    );
+  }
+
+  /// A fresh key to give one sender directly, in a retry receipt:
+  /// whatsmeow's GenOnePreKey. The returned store holds it; save it
+  /// before the key goes out.
+  Future<(OneTimePreKeys, OneTimePreKey)> giveDirectly() async {
+    final key = await OneTimePreKey.generate(_next);
+    return (
+      OneTimePreKeys._(
+        [..._keys, key],
+        _next.next,
+        _uploadedThrough,
+        {..._givenDirectly, key.id},
+      ),
+      key,
     );
   }
 
@@ -140,7 +173,7 @@ final class OneTimePreKeys {
       OneTimePreKeys._(_keys, _next, switch (_uploadedThrough) {
         final before? when before.compareTo(last) > 0 => before,
         _ => last,
-      });
+      }, _givenDirectly);
 
   /// Without the key numbered [id]: a sender used it, and it must never
   /// work again.
@@ -151,6 +184,10 @@ final class OneTimePreKeys {
     ],
     _next,
     _uploadedThrough,
+    {
+      for (final given in _givenDirectly)
+        if (given != id) given,
+    },
   );
 
   static Future<OneTimePreKeys> fromJson(JsonObject json) async {
@@ -158,14 +195,17 @@ final class OneTimePreKeys {
         PreKeyId.parse(value) ??
         (throw JsonFieldException(field, 'a pre-key id'));
     final keys = <OneTimePreKey>[];
+    final givenDirectly = <PreKeyId>{};
     for (final entry in json.objects('keys')) {
       final private = _privateKey(entry);
-      keys.add(
-        await OneTimePreKey.fromPrivateKey(
-          id(entry.integer('id'), 'id'),
-          private,
-        ),
+      final key = await OneTimePreKey.fromPrivateKey(
+        id(entry.integer('id'), 'id'),
+        private,
       );
+      keys.add(key);
+      if (entry.booleanOrNull('givenDirectly') ?? false) {
+        givenDirectly.add(key.id);
+      }
     }
     final next = id(json.integer('next'), 'next');
     final through = json.integerOrNull('uploadedThrough');
@@ -179,6 +219,7 @@ final class OneTimePreKeys {
       List.unmodifiable(keys),
       next,
       through == null ? null : id(through, 'uploadedThrough'),
+      Set.unmodifiable(givenDirectly),
     );
   }
 
@@ -192,6 +233,7 @@ final class OneTimePreKeys {
           'privateKey': base64.encode(
             await key.keyPair.extractPrivateKeyBytes(),
           ),
+          if (_givenDirectly.contains(key.id)) 'givenDirectly': true,
         },
     ],
   });

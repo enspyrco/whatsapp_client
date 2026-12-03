@@ -67,7 +67,12 @@ final class IncomingMessage {
     required this.sentAt,
     required this.senderInOtherForm,
     required this.recipientInOtherForm,
+    required this.retryCount,
   });
+
+  /// Which try this is, when a sender answering a retry receipt wrote it
+  /// as its one `<enc>`'s `count`; 0 otherwise.
+  final int retryCount;
 
   /// The chat, when [from] is this account's own device sending to it.
   final Jid? recipient;
@@ -152,6 +157,12 @@ final class IncomingMessage {
     final senderIsLid = sender.server == JidServer.lid;
     final recipient = _jid(node.attributes['recipient']);
     final seconds = int.tryParse(_text(node.attributes['t']) ?? '');
+    final retryCount = switch (node.children) {
+      // wire-ok: the child tag, read where the node arrives
+      [final only] when only.tag == 'enc' =>
+        int.tryParse(_text(only.attributes['count']) ?? '') ?? 0,
+      _ => 0,
+    };
     // wire-ok: attribute names, read where the node arrives
     final senderOtherName = switch ((participant != null, senderIsLid)) {
       (true, true) => 'participant_pn',
@@ -183,6 +194,7 @@ final class IncomingMessage {
       fromPeer: _text(node.attributes['category']) == 'peer',
       // wire-ok: attribute values, read where the node arrives
       peerMessageType: _text(node.attributes['type']) == 'peer_msg',
+      retryCount: retryCount,
     );
   }
 
