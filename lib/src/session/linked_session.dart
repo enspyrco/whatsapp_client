@@ -137,30 +137,30 @@ final class OneTimePreKeyUsed extends SessionEvent {
 /// from 1 to one below [retryReceiptLimit]; the try that reaches the limit
 /// is [MessageAbandoned] instead. [withKeys] when the receipt carried a
 /// pre-key for a new Signal session. The copy that failed was acked, so
-/// the server drops it. [detail] says why it failed.
+/// the server drops it. [error] says why it failed.
 final class RetryReceiptSent extends SessionEvent {
   const RetryReceiptSent(
     this.id,
     this.tries,
-    this.detail, {
+    this.error, {
     required this.withKeys,
   });
 
   final String id;
   final int tries;
-  final String detail;
+  final SignalDecryptException error;
   final bool withKeys;
 }
 
 /// The message [id] still would not decrypt after [retries] retry
-/// receipts, so it was acked unread and is gone. [detail] says why the
+/// receipts, so it was acked unread and is gone. [error] says why the
 /// last copy failed.
 final class MessageAbandoned extends SessionEvent {
-  const MessageAbandoned(this.id, this.retries, this.detail);
+  const MessageAbandoned(this.id, this.retries, this.error);
 
   final String id;
   final int retries;
-  final String detail;
+  final SignalDecryptException error;
 }
 
 /// Why a message was left on the server unreceipted.
@@ -807,11 +807,7 @@ final class LinkedSession {
                   message.parts
                       .take(index)
                       .every((p) => p.kind == EncryptionKind.senderKeyMessage);
-              await _askForRetry(
-                message,
-                '$error',
-                withKeys: noKeyInThisStanza,
-              );
+              await _askForRetry(message, error, withKeys: noKeyInThisStanza);
               return;
           }
         }
@@ -902,11 +898,12 @@ final class LinkedSession {
   /// decrypt. From the second try on, or at once [withKeys], the receipt
   /// carries a fresh one-time pre-key, saved here before it goes out, so
   /// the sender can start a new Signal session. When the receipt can't be
-  /// sent, nothing is acked, so the server sends the copy again. At
-  /// [retryReceiptLimit] the message is only acked, and is gone.
+  /// sent, nothing is acked and the try is not counted, so the server sends
+  /// the copy again and it gets the same try. At [retryReceiptLimit] the
+  /// message is only acked, and is gone.
   Future<void> _askForRetry(
     IncomingMessage message,
-    String detail, {
+    SignalDecryptException error, {
     required bool withKeys,
   }) async {
     final key = _retryKey(message);
@@ -914,11 +911,10 @@ final class LinkedSession {
     // After a restart the count here starts again; the resent message
     // says how far it had got.
     if (tries == 1 && message.retryCount > 0) tries = message.retryCount + 1;
-    _retries[key] = tries;
     if (tries >= retryReceiptLimit) {
       _retries.remove(key);
       await _send(acknowledgementOf(message.node));
-      _emit(MessageAbandoned(message.id, tries - 1, detail));
+      _emit(MessageAbandoned(message.id, tries - 1, error));
       return;
     }
     Node? keys;
@@ -937,8 +933,9 @@ final class LinkedSession {
       ),
     );
     if (!sent) return;
+    _retries[key] = tries;
     await _send(acknowledgementOf(message.node));
-    _emit(RetryReceiptSent(message.id, tries, detail, withKeys: keys != null));
+    _emit(RetryReceiptSent(message.id, tries, error, withKeys: keys != null));
   }
 
   /// Which message a retry count belongs to. The id alone is the sender's

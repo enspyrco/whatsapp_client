@@ -661,7 +661,7 @@ void main() {
           await next(),
           retried('m5', 1)
               .having((e) => e.withKeys, 'withKeys', isFalse)
-              .having((e) => e.detail, 'detail', contains('badMac')),
+              .having((e) => e.error.failure, 'failure', DecryptFailure.badMac),
         );
         final receipt = await retryAndAck(server, 'm5');
         expect(receipt.attributes['to'], JidValue(_ownPhone));
@@ -1118,7 +1118,11 @@ void main() {
           isA<RetryReceiptSent>()
               .having((e) => e.tries, 'tries', 1)
               .having((e) => e.withKeys, 'withKeys', isTrue)
-              .having((e) => e.detail, 'detail', contains('noSenderKey')),
+              .having(
+                (e) => e.error.failure,
+                'failure',
+                DecryptFailure.noSenderKey,
+              ),
         );
         final receipt = await nextSent(server);
         expect(_text(receipt, 'type'), 'retry');
