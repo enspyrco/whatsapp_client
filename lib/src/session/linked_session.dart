@@ -505,7 +505,9 @@ final class LinkedSession {
   /// device with no session, so it has no earlier key to differ from.
   ///
   /// Needs a receiver, whose sessions it shares. Throws [MessageNotSent],
-  /// or [InfoQueryError] when the device lookup is refused.
+  /// [InfoQueryError] when the device lookup is refused, or
+  /// [ConnectionClosed] when the session ended before the message went
+  /// out, in which case no session was stepped for it.
   Future<SentMessage> sendText(UserAtServerJid chat, String text) async {
     if (chat.server != JidServer.lid) {
       throw ArgumentError.value(chat, 'chat', 'is not a LID');
@@ -659,11 +661,11 @@ final class LinkedSession {
         waiting.completeError(MessageNotSent(id, SendFailure.connectionEnded));
       }
       _awaitingAcks.clear();
-      // Work already queued on the strand finishes first, so once the
-      // record is free and SessionEnded is out, nothing of this session
-      // still writes the stores: a caller that logs in again after it
-      // never has two strands on one Signal session store.
-      await _strand.run((_) async {});
+      // The strand takes no more work and finishes what it has, so once
+      // the record is free and SessionEnded is out, nothing of this
+      // session writes the stores again: a caller that logs in again after
+      // it never has two strands on one Signal session store.
+      await _strand.close();
       _lease.end();
       _emit(SessionEnded(await _connection.ended));
       await _events.close();
