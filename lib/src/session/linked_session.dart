@@ -39,6 +39,8 @@ import 'part_decryption.dart';
 import 'pre_key_bundle_stanzas.dart';
 import 'pre_key_stanzas.dart';
 import 'received_message.dart';
+import 'retry_receipt_records.dart';
+import 'session_strand.dart';
 import 'stanza_acknowledgements.dart';
 import 'user_sync_stanzas.dart';
 
@@ -152,15 +154,22 @@ final class RetryReceiptSent extends SessionEvent {
   final bool withKeys;
 }
 
-/// The message [id] still would not decrypt after [retries] retry
-/// receipts, so it was acked unread and is gone. [error] says why the
-/// last copy failed.
+/// The message [id] would not decrypt and was acked unread, so it is gone:
+/// its retries were spent, or the retry record was full when it first
+/// failed. Emitted once, when the ack goes out.
 final class MessageAbandoned extends SessionEvent {
-  const MessageAbandoned(this.id, this.retries, this.error);
+  const MessageAbandoned(this.id, this.reason);
 
   final String id;
-  final int retries;
-  final SignalDecryptException error;
+  final AbandonReason reason;
+}
+
+/// The server has sent everything it held while this device was offline:
+/// [count] stanzas. whatsmeow's OfflineSyncCompleted.
+final class OfflineQueueSent extends SessionEvent {
+  const OfflineQueueSent(this.count);
+
+  final int count;
 }
 
 /// Why a message was left on the server unreceipted.
@@ -333,6 +342,8 @@ final class LinkedSession {
     this._random,
     this._clock,
     this._encrypter,
+    this._strand,
+    this._lease,
   );
 
   DeviceCredentials _credentials;
@@ -350,13 +361,12 @@ final class LinkedSession {
   Future<void>? _uploading;
   bool _closed = false;
 
-  /// The last piece of work that loads and saves Signal sessions; the next
-  /// one starts after it.
-  Future<void> _sessionWork = Future.value();
+  /// Work that loads and saves Signal sessions and pre-keys, one piece at
+  /// a time; the only way to the retry record.
+  final SessionStrand _strand;
 
-  /// How many retry receipts each message that wouldn't decrypt has had,
-  /// by id, until it decrypts or is abandoned.
-  final Map<({Jid chat, Jid sender, String id}), int> _retries = {};
+  /// This connection's hold on the retry record, ended with the session.
+  final RetryRecordsLease _lease;
 
   /// Sent messages waiting for their ack, by id.
   final Map<String, Completer<MessageSendAck>> _awaitingAcks = {};
@@ -379,8 +389,15 @@ final class LinkedSession {
   /// [open] connects to WhatsApp (the real server by default); [decrypt]
   /// decrypts a part (this device's Signal receiver by default); [sleep]
   /// waits between keep-alive pings (a timer by default); [clock] dates
-  /// new message ids; [newKeyPair] makes the keys a new outgoing Signal
-  /// session starts from (random by default).
+  /// new message ids, keys given in retry receipts, and when the server
+  /// was known to have a retry answer; [newKeyPair] makes the keys a new
+  /// outgoing Signal session starts from (random by default).
+  ///
+  /// [retryRecords] remembers what each message that would not decrypt
+  /// was answered with. Pass the same one to each login in a process, so
+  /// a copy the server sends again at the next login gets the same answer;
+  /// a fresh one by default. Throws [StateError], before connecting, while
+  /// another session holds it.
   static Future<LinkedSession> start({
     required DeviceCredentials credentials,
     required Future<void> Function(DeviceCredentials credentials) save,
@@ -391,39 +408,49 @@ final class LinkedSession {
     Random? random,
     DateTime Function() clock = DateTime.now,
     Future<X25519KeyPair> Function()? newKeyPair,
+    RetryReceiptRecords? retryRecords,
   }) async {
     final account = credentials.account;
     if (account == null) {
       throw ArgumentError.value(credentials, 'credentials', 'not linked yet');
     }
-    final opener =
-        open ??
-        (payload) => WhatsAppConnection.open(
-          noiseKey: credentials.keys.noiseKey,
-          payload: payload,
-        );
-    final source = random ?? Random.secure();
-    final session = LinkedSession._(
-      credentials,
-      save,
-      receiver,
-      sleep,
-      source,
-      clock,
-      SignalEncrypter(
-        identity: credentials.keys.identity,
-        registrationId: credentials.keys.registrationId,
-        newKeyPair: newKeyPair,
-      ),
-    );
-    session._decrypt =
-        decrypt ?? await signalPartDecrypter(() => session._credentials);
-    final connection = await opener(loginPayload(account));
-    session
-      .._connection = connection
-      .._queries = InfoQueries(connection.send, random: source);
-    unawaited(session._read());
-    return session;
+    final records = retryRecords ?? RetryReceiptRecords();
+    final lease = records.connected();
+    try {
+      final opener =
+          open ??
+          (payload) => WhatsAppConnection.open(
+            noiseKey: credentials.keys.noiseKey,
+            payload: payload,
+          );
+      final source = random ?? Random.secure();
+      final session = LinkedSession._(
+        credentials,
+        save,
+        receiver,
+        sleep,
+        source,
+        clock,
+        SignalEncrypter(
+          identity: credentials.keys.identity,
+          registrationId: credentials.keys.registrationId,
+          newKeyPair: newKeyPair,
+        ),
+        SessionStrand(records),
+        lease,
+      );
+      session._decrypt =
+          decrypt ?? await signalPartDecrypter(() => session._credentials);
+      final connection = await opener(loginPayload(account));
+      session
+        .._connection = connection
+        .._queries = InfoQueries(connection.send, random: source);
+      unawaited(session._read());
+      return session;
+    } on Object {
+      lease.end();
+      rethrow;
+    }
   }
 
   /// The account this session is logged in as.
@@ -515,7 +542,7 @@ final class LinkedSession {
     final plaintexts = directTextPlaintexts(text, chat);
     final acked = Completer<MessageSendAck>();
     final reached = <DeviceJid>[];
-    await _withSessions(() async {
+    await _strand.run((_) async {
       final parts = <DirectMessagePart>[];
       final stepped = <(SignalAddress, SessionRecord)>[];
       for (final (recipient, address) in recipients) {
@@ -606,13 +633,6 @@ final class LinkedSession {
     }
   }
 
-  /// Runs [work] once the Signal session work before it is done.
-  Future<T> _withSessions<T>(Future<T> Function() work) {
-    final done = _sessionWork.then((_) => work());
-    _sessionWork = done.then<void>((_) {}, onError: (Object _) {});
-    return done;
-  }
-
   /// Hands [node] to the send waiting for it, and says whether it was one.
   bool _takeAck(Node node) {
     final ack = messageSendAckOf(node);
@@ -639,6 +659,7 @@ final class LinkedSession {
         waiting.completeError(MessageNotSent(id, SendFailure.connectionEnded));
       }
       _awaitingAcks.clear();
+      _lease.end();
       _emit(SessionEnded(await _connection.ended));
       await _events.close();
     }
@@ -669,7 +690,13 @@ final class LinkedSession {
         final receiver?,
         final message?,
       )) {
-        await _withSessions(() => _receive(receiver, message));
+        await _strand.run((records) => _receive(receiver, records, message));
+        continue;
+      }
+      if (_offlineQueueEnd(node) case final count?) {
+        final now = _clock();
+        await _strand.run((records) async => records.offlineQueueEnded(now));
+        _emit(OfflineQueueSent(count));
         continue;
       }
       if (ServerNotification.parse(node) case final notification?) {
@@ -705,6 +732,7 @@ final class LinkedSession {
   /// way sends no receipt, and the server sends it all again.
   Future<void> _receive(
     MessageReceiver receiver,
+    RetryReceiptRecords records,
     IncomingMessage message,
   ) async {
     final address = SignalAddress.of(message.sender);
@@ -807,7 +835,12 @@ final class LinkedSession {
                   message.parts
                       .take(index)
                       .every((p) => p.kind == EncryptionKind.senderKeyMessage);
-              await _askForRetry(message, error, withKeys: noKeyInThisStanza);
+              await _answerUndecryptable(
+                records,
+                message,
+                error,
+                withKeys: noKeyInThisStanza,
+              );
               return;
           }
         }
@@ -873,15 +906,33 @@ final class LinkedSession {
       return;
     }
     if (refused case final detail?) {
-      await _send(negativeAck(message, NackReason.invalidProtobuf));
+      await _end(
+        records,
+        message,
+        const Refused(),
+        negativeAck(message, NackReason.invalidProtobuf),
+      );
       _emit(MessageRefused(message.id, detail));
       return;
+    }
+    // A copy whose every part was read before is the server resending
+    // one whose ending may not have gone out: it gets that ending, so a
+    // refused message is never receipted as delivered.
+    if (delivered == 0) {
+      if (records.finished(retryKeyOf(message)) case final finished?) {
+        await _handOff(records, finished.stanza, finished.stanza.node);
+        return;
+      }
     }
     if (protocolFromPeer && message.fromPeer) {
       await _send(peerProtocolReceipt(message, account));
     }
-    await _send(deliveryReceipt(message, account));
-    _retries.remove(_retryKey(message));
+    await _end(
+      records,
+      message,
+      const Delivered(),
+      deliveryReceipt(message, account),
+    );
     _emit(
       MessageReceipted(
         message.id,
@@ -893,58 +944,114 @@ final class LinkedSession {
     );
   }
 
-  /// whatsmeow's sendRetryReceipt, then its ack: asks [message]'s sender
-  /// to encrypt it again, and lets the server drop the copy that won't
-  /// decrypt. From the second try on, or at once [withKeys], the receipt
-  /// carries a fresh one-time pre-key, saved here before it goes out, so
-  /// the sender can start a new Signal session. A try counts only once
-  /// both the receipt and the ack went out: otherwise the server sends the
-  /// same copy again, and it gets the same try. At [retryReceiptLimit] the
-  /// message is only acked, and once that ack goes out it is gone.
-  Future<void> _askForRetry(
+  /// Answers a copy of [message] that won't decrypt, as the retry record
+  /// says (docs/retry-try-design.md). A try is decided once, when its
+  /// copy first arrives, and its receipt is built and recorded before
+  /// anything is sent; every later send of it is the same bytes. A new
+  /// try from the second on, or at once [withKeys], carries a fresh
+  /// one-time pre-key, saved before it goes out. A key given is kept even
+  /// when its receipt fails to send, since the bytes may still have
+  /// reached the sender. A failed send leaves the record as it was: the
+  /// connection is gone, and the copy comes back at the next login.
+  Future<void> _answerUndecryptable(
+    RetryReceiptRecords records,
     IncomingMessage message,
     SignalDecryptException error, {
     required bool withKeys,
   }) async {
-    final key = _retryKey(message);
-    var tries = (_retries[key] ?? 0) + 1;
-    // After a restart the count here starts again; the resent message
-    // says how far it had got.
-    if (tries == 1 && message.retryCount > 0) tries = message.retryCount + 1;
-    if (tries >= retryReceiptLimit) {
-      if (!await _send(acknowledgementOf(message.node))) return;
-      _retries.remove(key);
-      _emit(MessageAbandoned(message.id, tries - 1, error));
-      return;
+    final key = retryKeyOf(message);
+    final copy = CopyHash.of(message);
+    final ack = acknowledgementOf(message.node);
+    switch (records.answer(key, copy, message.retryCount)) {
+      case AckOnly():
+        await _send(ack);
+      case SendIssuanceAgain(:final issuance):
+        if (await _handOff(records, issuance.receipt, issuance.receipt.node)) {
+          await _handOff(records, issuance.receipt, ack);
+        }
+      case SendEndingAgain(:final finished):
+        final first = finished.stanza.handedOff == null;
+        final sent = await _handOff(
+          records,
+          finished.stanza,
+          finished.stanza.node,
+        );
+        if (sent && first) {
+          if (finished.ending case Abandoned(:final reason)) {
+            _emit(MessageAbandoned(message.id, reason));
+          }
+        }
+      case NewAttempt(:final attempt):
+        Node? keys;
+        if (attempt > 1 || withKeys) {
+          final (held, given) = await _credentials.oneTimePreKeys.giveDirectly(
+            _clock(),
+          );
+          await _keep(_credentials.withOneTimePreKeys(held));
+          keys = await retryReceiptKeys(_credentials.keys, given, account);
+        }
+        final issuance = records.ask(
+          key,
+          attempt,
+          copy,
+          retryReceipt(
+            message,
+            account,
+            count: attempt,
+            registrationId: _credentials.keys.registrationId,
+            keys: keys,
+          ),
+        );
+        if (!await _handOff(records, issuance.receipt, issuance.receipt.node)) {
+          return;
+        }
+        _emit(
+          RetryReceiptSent(message.id, attempt, error, withKeys: keys != null),
+        );
+        await _handOff(records, issuance.receipt, ack);
+      case GiveUp(:final retries):
+        final reason = RetriesSpent(retries, error);
+        final finished = records.finish(key, Abandoned(reason), ack);
+        if (await _handOff(records, finished.stanza, ack)) {
+          _emit(MessageAbandoned(message.id, reason));
+        }
+      case Untracked():
+        if (await _send(ack) != null) {
+          _emit(MessageAbandoned(message.id, const RecordFull()));
+        }
     }
-    Node? keys;
-    if (tries > 1 || withKeys) {
-      final (held, given) = await _credentials.oneTimePreKeys.giveDirectly();
-      await _keep(_credentials.withOneTimePreKeys(held));
-      keys = await retryReceiptKeys(_credentials.keys, given, account);
-    }
-    final sent = await _send(
-      retryReceipt(
-        message,
-        account,
-        count: tries,
-        registrationId: _credentials.keys.registrationId,
-        keys: keys,
-      ),
-    );
-    // A failed send may still have reached the sender, so a key given for
-    // it is kept: deleting its private half could break a session the
-    // sender starts with it.
-    if (!sent || !await _send(acknowledgementOf(message.node))) return;
-    _retries[key] = tries;
-    _emit(RetryReceiptSent(message.id, tries, error, withKeys: keys != null));
   }
 
-  /// Which message a retry count belongs to. The id alone is the sender's
-  /// choice, so two senders could pick the same one.
-  static ({Jid chat, Jid sender, String id}) _retryKey(
+  /// Ends [message] as [ending] with [node]. A message the record holds
+  /// keeps [node], recorded before it is sent, so a copy that comes back
+  /// gets the same answer; a message that never failed gets no entry.
+  Future<void> _end(
+    RetryReceiptRecords records,
     IncomingMessage message,
-  ) => (chat: message.chat, sender: message.sender, id: message.id);
+    Ending ending,
+    Node node,
+  ) async {
+    final key = retryKeyOf(message);
+    if (!records.tracks(key)) {
+      await _send(node);
+      return;
+    }
+    final finished = records.finish(key, ending, node);
+    await _handOff(records, finished.stanza, node);
+  }
+
+  /// Sends [node] for [kept] (its own stanza, or the ack after it), and
+  /// notes the frame it went as. Says whether it went.
+  Future<bool> _handOff(
+    RetryReceiptRecords records,
+    KeptStanza kept,
+    Node node,
+  ) async {
+    final frame = await _send(node);
+    if (frame == null) return false;
+    records.handedOff(kept, frame);
+    return true;
+  }
 
   /// whatsmeow's processProtocolParts: a sender-key distribution in
   /// [carried], or in the message it wraps when sent from this account's
@@ -1023,7 +1130,7 @@ final class LinkedSession {
   /// starts from the credentials as they are then, so a key given out or
   /// spent while the upload waits on the server is never written over.
   Future<void> _uploadBatch(bool first) async {
-    final batch = await _withSessions(() async {
+    final batch = await _strand.run((_) async {
       final (held, batch) = await _credentials.oneTimePreKeys.nextUpload(
         first ? firstPreKeyBatchSize : preKeyBatchSize,
       );
@@ -1035,8 +1142,8 @@ final class LinkedSession {
       InfoQueryType.set,
       children: await preKeyUpload(_credentials.keys, batch),
     );
-    await _withSessions(
-      () => _keep(
+    await _strand.run(
+      (_) => _keep(
         _credentials.withOneTimePreKeys(
           _credentials.oneTimePreKeys.uploadedThrough(batch.last.id),
         ),
@@ -1051,12 +1158,19 @@ final class LinkedSession {
   }
 
   /// whatsmeow's keepAliveLoop: an empty `w:p` iq every 20 to 30 seconds.
+  /// Its answer means the server has read every frame written before it,
+  /// which confirms the retry answers in them.
   Future<void> _keepAlive() async {
     while (true) {
       await _sleep(Duration(milliseconds: 20000 + _random.nextInt(10000)));
       if (_closed) return;
       await _trying('pinging the server', () async {
-        await _queries.request(InfoQueryNamespace.keepAlive, InfoQueryType.get);
+        final (:frame, reply: _) = await _queries.requestNumbered(
+          InfoQueryNamespace.keepAlive,
+          InfoQueryType.get,
+        );
+        final now = _clock();
+        await _strand.run((records) async => records.pingAnswered(frame, now));
       });
     }
   }
@@ -1067,15 +1181,14 @@ final class LinkedSession {
     if (!_events.isClosed) _events.add(event);
   }
 
-  /// Sends [node], and says whether it went; a failure is reported as
-  /// [SessionTrouble].
-  Future<bool> _send(Node node) async {
+  /// Sends [node] and gives back its frame number, or null when the
+  /// connection is gone; a failure is reported as [SessionTrouble].
+  Future<int?> _send(Node node) async {
     try {
-      await _connection.send(node);
-      return true;
+      return await _connection.send(node);
     } on Exception catch (error) {
       _emit(SessionTrouble('sending ${node.tag}', error));
-      return false;
+      return null;
     }
   }
 
@@ -1091,6 +1204,21 @@ final class LinkedSession {
 }
 
 Future<void> _delay(Duration duration) => Future<void>.delayed(duration);
+
+/// The count in `<ib><offline count=N/></ib>`, the server's mark that its
+/// offline queue is done (whatsmeow connectionevents.go handleIB), or null
+/// when [node] is not that.
+int? _offlineQueueEnd(Node node) {
+  // wire-ok: the stanza tag, read where the node arrives
+  if (node.tag != 'ib') return null;
+  // wire-ok: the child tag, read where the node arrives
+  final offline = node.child('offline');
+  if (offline == null) return null;
+  return switch (offline.attributes['count']) {
+    TextValue(:final text) => int.tryParse(text) ?? 0,
+    JidValue() || null => 0,
+  };
+}
 
 /// Whether [after] trusts another identity key than [before] did. The key a
 /// session holds is the only record of a device's identity kept here, as

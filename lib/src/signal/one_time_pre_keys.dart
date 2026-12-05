@@ -108,8 +108,8 @@ final class OneTimePreKeys {
   final PreKeyId? _uploadedThrough;
 
   /// The keys given to one sender directly, sorted by id, all below
-  /// [_next] and none in [_keys].
-  final List<OneTimePreKey> _givenDirectly;
+  /// [_next] and none in [_keys], each with when it was given.
+  final List<GivenKey> _givenDirectly;
 
   /// How many of the held keys the server has been sent.
   int get uploadedCount => _keys.where(_isUploaded).length;
@@ -121,8 +121,17 @@ final class OneTimePreKeys {
 
   /// The key numbered [id], or null when this device does not hold it.
   OneTimePreKey? operator [](PreKeyId id) {
-    for (final key in [..._keys, ..._givenDirectly]) {
+    for (final key in [..._keys, for (final g in _givenDirectly) g.key]) {
       if (key.id == id) return key;
+    }
+    return null;
+  }
+
+  /// When the key numbered [id] was given directly, or null when it was
+  /// not given directly or is not held.
+  DateTime? givenAt(PreKeyId id) {
+    for (final given in _givenDirectly) {
+      if (given.key.id == id) return given.givenAt;
     }
     return null;
   }
@@ -152,15 +161,15 @@ final class OneTimePreKeys {
     );
   }
 
-  /// A fresh key to give one sender directly, in a retry receipt:
-  /// whatsmeow's GenOnePreKey. The returned store holds it; save it
-  /// before the key goes out.
-  Future<(OneTimePreKeys, OneTimePreKey)> giveDirectly() async {
+  /// A fresh key to give one sender directly, in a retry receipt, at
+  /// [now]: whatsmeow's GenOnePreKey. The returned store holds it; save
+  /// it before the key goes out.
+  Future<(OneTimePreKeys, OneTimePreKey)> giveDirectly(DateTime now) async {
     final key = await OneTimePreKey.generate(_next);
     return (
       OneTimePreKeys._(_keys, _next.next, _uploadedThrough, [
         ..._givenDirectly,
-        key,
+        (key: key, givenAt: now),
       ]),
       key,
     );
@@ -183,12 +192,17 @@ final class OneTimePreKeys {
     _next,
     _uploadedThrough,
     [
-      for (final key in _givenDirectly)
-        if (key.id != id) key,
+      for (final given in _givenDirectly)
+        if (given.key.id != id) given,
     ],
   );
 
-  static Future<OneTimePreKeys> fromJson(JsonObject json) async {
+  /// Reads what [toJson] wrote. A directly given key saved before give
+  /// times were kept reads as given at [now], the latest it can have been.
+  static Future<OneTimePreKeys> fromJson(
+    JsonObject json, {
+    DateTime Function() now = DateTime.now,
+  }) async {
     PreKeyId id(int value, String field) =>
         PreKeyId.parse(value) ??
         (throw JsonFieldException(field, 'a pre-key id'));
@@ -217,14 +231,23 @@ final class OneTimePreKeys {
     }
 
     final keys = await read('keys', json.objects('keys'));
-    final givenDirectly = await read(
-      'givenDirectly',
-      json.objectsOrNull('givenDirectly') ?? const [],
-    );
+    final givenEntries = json.objectsOrNull('givenDirectly') ?? const [];
+    final givenKeys = await read('givenDirectly', givenEntries);
     final forUpload = {for (final key in keys) key.id};
-    if (givenDirectly.any((key) => forUpload.contains(key.id))) {
+    if (givenKeys.any((key) => forUpload.contains(key.id))) {
       throw JsonFieldException('givenDirectly', 'ids not also in keys');
     }
+    late final loadedAt = now();
+    final givenDirectly = List<GivenKey>.unmodifiable([
+      for (final (index, key) in givenKeys.indexed)
+        (
+          key: key,
+          givenAt: switch (givenEntries[index].integerOrNull('givenAt')) {
+            final ms? => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+            null => loadedAt,
+          },
+        ),
+    ]);
     final through = json.integerOrNull('uploadedThrough');
     return OneTimePreKeys._(
       keys,
@@ -239,7 +262,15 @@ final class OneTimePreKeys {
     'uploadedThrough': ?_uploadedThrough?.value,
     'keys': await _entries(_keys),
     if (_givenDirectly.isNotEmpty)
-      'givenDirectly': await _entries(_givenDirectly),
+      'givenDirectly': [
+        for (final (index, entry) in (await _entries([
+          for (final given in _givenDirectly) given.key,
+        ])).indexed)
+          {
+            ...entry,
+            'givenAt': _givenDirectly[index].givenAt.millisecondsSinceEpoch,
+          },
+      ],
   });
 
   static Future<List<Map<String, Object?>>> _entries(
@@ -252,6 +283,10 @@ final class OneTimePreKeys {
       },
   ];
 }
+
+/// A key given to one sender directly, and when: the moment its public
+/// half was offered, not an expiry.
+typedef GivenKey = ({OneTimePreKey key, DateTime givenAt});
 
 Uint8List _privateKey(JsonObject entry) {
   final Uint8List bytes;

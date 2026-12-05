@@ -84,6 +84,7 @@ Future<void> main(List<String> arguments) async {
           MessageNotRead() ||
           RetryReceiptSent() ||
           MessageAbandoned() ||
+          OfflineQueueSent() ||
           MessageRefused():
         break;
     }

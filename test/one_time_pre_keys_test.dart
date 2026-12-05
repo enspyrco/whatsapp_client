@@ -9,6 +9,8 @@ import 'support/pair_success_fixture.dart';
 
 List<int> ids(List<OneTimePreKey> keys) => [for (final k in keys) k.id.value];
 
+final _givenAt = DateTime.utc(2026, 12, 5, 4, 30);
+
 void main() {
   group('PreKeyId', () {
     test('runs from 1 to 0xffffff', () {
@@ -85,7 +87,7 @@ void main() {
 
     test('a key given directly is held but never uploaded', () async {
       final (held, batch) = await OneTimePreKeys.none().nextUpload(2);
-      final (given, key) = await held.giveDirectly();
+      final (given, key) = await held.giveDirectly(_givenAt);
       expect(key.id, PreKeyId.parse(3));
       expect(given[key.id]?.publicKey, key.publicKey);
       final (withMore, next) = await given.nextUpload(2);
@@ -99,11 +101,13 @@ void main() {
     test('a key given directly stays so through JSON, and goes when '
         'spent', () async {
       final (held, _) = await OneTimePreKeys.none().nextUpload(1);
-      final (given, key) = await held.giveDirectly();
+      final (given, key) = await held.giveDirectly(_givenAt);
       final restored = await OneTimePreKeys.fromJson(
         JsonObject.decode(jsonEncode(await given.toJson())),
+        now: () => throw StateError('every entry has its time'),
       );
       expect(restored[key.id]?.publicKey, key.publicKey);
+      expect(restored.givenAt(key.id), _givenAt);
       final (_, next) = await restored.nextUpload(2);
       expect(ids(next), [1, 3]);
       final spent = restored.without(key.id);
@@ -111,6 +115,29 @@ void main() {
       expect(key.id, PreKeyId.parse(2));
       final (_, afterSpent) = await spent.nextUpload(2);
       expect(ids(afterSpent), [1, 3], reason: 'id 2 is never reused');
+    });
+
+    test('a key given directly before give times were kept reads as given '
+        'at load', () async {
+      final (held, _) = await OneTimePreKeys.none().nextUpload(1);
+      final (given, key) = await held.giveDirectly(_givenAt);
+      final json = await given.toJson();
+      final withoutTime = json.withFields({
+        'givenDirectly': [
+          for (final entry in json.objects('givenDirectly'))
+            {
+              'id': entry.integer('id'),
+              'privateKey': entry.string('privateKey'),
+            },
+        ],
+      });
+      final loadedAt = DateTime.utc(2026, 12, 6);
+      final restored = await OneTimePreKeys.fromJson(
+        withoutTime,
+        now: () => loadedAt,
+      );
+      expect(restored[key.id]?.publicKey, key.publicKey);
+      expect(restored.givenAt(key.id), loadedAt);
     });
 
     JsonObject stored(List<int> keyIds, int next) => JsonObject.of({
