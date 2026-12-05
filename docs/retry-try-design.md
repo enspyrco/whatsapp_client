@@ -83,7 +83,7 @@ Issuance
   handedOff:    HandedOff?   // where the latest send of it went
 
 Terminal
-  how:          delivered | abandoned(AbandonReason)
+  how:          delivered | refused | abandoned(AbandonReason)
   node:         Node         // the delivery receipt, ack or negative ack
   handedOff:    HandedOff?
 
@@ -98,8 +98,8 @@ The inputs include the signed pre-key and the one-time key, and either can
 change after the issuance (a rotation, or `without(id)` spending the key),
 so rebuilding could give different bytes. `Finished` holds its terminal
 node for the same reason: a copy that comes back gets that same node
-again, so a failed negative ack is resent as a negative ack, never turned
-into a plain ack.
+again, so a refused message's failed negative ack is resent as a negative
+ack, never turned into a plain ack.
 
 `handedOff.connection` answers "has this gone out on the connection we are
 on now?" A successful send means the bytes were queued on that socket, not
@@ -116,11 +116,11 @@ one hash and one receipt per issuance.
 **Confirmation.** `WhatsAppConnection` numbers the frames it writes, one
 counter per connection, incremented where the frame goes to the socket.
 `send` returns that number. Sends run one after another (a chain inside
-`WhatsAppConnection`): today the Noise nonce is taken before an awaited
-encrypt (noise.dart:40), so two overlapping sends, such as a ping off the
-strand and a receipt on it, could reach the socket out of nonce order.
-With the chain, frame order, nonce order and number order are one order.
-The keep-alive ping (every 20 to 30 seconds,
+`WhatsAppConnection`, https://github.com/intersyntactic/whatsapp_linked_device/pull/42),
+so frame order, Noise nonce order and number order are one order. The
+nonce is taken before an awaited encrypt (noise.dart:40). Today's Dart
+AES finishes in call order anyway, so the chain makes that order ours,
+not the library's. The keep-alive ping (every 20 to 30 seconds,
 linked_session.dart:1054) records its own frame number `p`. When its
 answer arrives, the server has read every frame before `p`, since one
 WebSocket is one ordered stream. The record then stamps `confirmedAt =
@@ -195,41 +195,34 @@ A new attempt `n`:
    `RetryReceiptSent`, then send the ack.
 
 When a message that has an entry decrypts, its delivery receipt is built
-and stored as `Finished(delivered, receipt)` before it is sent (a message
+and stored as `Finished(delivered, receipt)` before it is sent; one that
+decrypts but is refused (an invalid protobuf) stores its negative ack as
+`Finished(refused, nack)` (a message
 that never failed gets no entry). Keys given for it stay held: the sender
 may have started a session with one.
 
-`MessageAbandoned` carries a sealed reason: `RetriesSpent(error)`,
-`NodeUnsendable(error)` or `RecordFull()`.
+`MessageAbandoned` carries a sealed reason: `RetriesSpent(error)` or
+`RecordFull()`.
 
 ## When a send fails
 
-Every send on this path (receipt, ack, terminal node) returns a sealed
-outcome, not a bool:
+A send fails one way only: the connection is gone. Every send on this path
+(receipt, ack, terminal node) returns its frame number, or null when the
+connection is gone.
 
-```
-sealed SendOutcome
-  Sent(int frame)
-  ConnectionGone()          // the connection is closed or closing
-  NodeUnsendable(Object error)
-```
+Round 3 had a second kind, a node that can't be encoded, answered with a
+negative ack. It cannot happen: `encodeBinaryNode` throws no `Exception`,
+because `Node`'s constructor already refuses what the encoding can't
+carry. Its only throw is an `ArgumentError` for a length over 32 bits, a
+programming bug, and bugs are not caught here.
 
-`Connection.send` encodes the node before it touches the Noise transport.
-That order decides the kind:
-
-- **Encoding threw: `NodeUnsendable`.** The same node would fail the same
-  way at every login, so closing the connection would loop. Action: a
-  negative ack (a new `NackReason.unhandledError`, 500, as whatsmeow's
-  `NackUnhandledError`) is stored as `Finished(abandoned(NodeUnsendable),
-  nack)` and sent like any terminal node. If that send fails, the
-  connection is closed; the copy comes back and gets the same negative ack.
-- **Anything after encoding: `ConnectionGone`.** Encryption advances the
-  Noise counter, so a failure there leaves the connection unusable, and a
-  closed socket's sink throws `StateError`, which is not an `Exception`.
-  Today that `StateError` escapes `_send` and ends the read loop as
-  `SessionFailed` (linked_session.dart:632, task 112). Action: close the
-  connection and change nothing in the record. The copy comes back at the
-  next login.
+`WhatsAppConnection.send` throws `ConnectionClosed` when the connection
+has ended, and when encrypting or writing fails, which ends it (the Noise
+counter may have moved). A closed socket throws `SocketClosed`, not the
+`StateError` that used to end the session as `SessionFailed` (task 112,
+https://github.com/intersyntactic/whatsapp_linked_device/pull/42).
+Action: change nothing in the record. The copy comes back at the next
+login.
 
 ## On disk
 
@@ -271,7 +264,7 @@ a key given before task 107 lands would otherwise have no birth time.
 - C0 issued, its ack fails, the sender's C1 makes attempt 2, then C0
   arrives again: ack only, no new key.
 - Same records object across two logins: the receipt send fails with
-  `ConnectionGone`, the connection closes; at the next login C0 gets the
+  `ConnectionClosed`, the connection closes; at the next login C0 gets the
   same receipt bytes and the same key id.
 - The twin: a new records object (a new process), the same C0: attempt
   `c + 1`, a new key id.
@@ -282,8 +275,8 @@ a key given before task 107 lands would otherwise have no birth time.
 - At the limit with a failed ack: no `MessageAbandoned`, connection
   closed. At the next login, after the ack goes out: exactly one. The same
   copy again: ack only.
-- A negative ack that fails to send: at the next login the same copy gets
-  the negative ack again, never a plain ack.
+- A refused message whose negative ack fails to send: at the next login
+  the same copy gets the negative ack again, never a plain ack.
 - After the message decrypts, a late failing copy: ack only.
 - Confirmation: a ping sent after the ack confirms the entry; a ping sent
   before it does not, even if its answer arrives after the ack went out.
@@ -293,11 +286,8 @@ a key given before task 107 lands would otherwise have no birth time.
   offline marker, and not before.
 - A full map: a new id gets an ack and `MessageAbandoned(RecordFull)`;
   existing entries stay.
-- An encoding failure on the receipt: a negative ack, `MessageAbandoned
-  (NodeUnsendable)`, the connection stays open. An encryption failure:
-  the connection closes and the record is unchanged.
-- `StateError` from a closed sink comes back as `ConnectionGone`, not
-  `SessionFailed`.
+- A send that fails (the fake socket's `failNextSend`): the connection
+  closes and the record is unchanged.
 - A second `start` with a record whose lease is open fails before
   connecting.
 - The receipt resent after `without(id)` spent its key and after a signed
