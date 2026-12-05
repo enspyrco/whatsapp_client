@@ -35,12 +35,20 @@ final class FakeSocket implements MessageSocket {
   final StreamController<Uint8List> fromClient = StreamController();
   bool closed = false;
 
+  /// When set, the next [send] throws it instead of writing, once.
+  Exception? failNextSend;
+
   @override
   Stream<List<int>> get messages => toClient.stream;
 
   @override
   void send(Uint8List message) {
-    if (!closed) fromClient.add(message);
+    if (closed) throw const SocketClosed();
+    if (failNextSend case final failure?) {
+      failNextSend = null;
+      throw failure;
+    }
+    fromClient.add(message);
   }
 
   @override
