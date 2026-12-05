@@ -45,7 +45,7 @@ void main() {
   });
 
   /// What the record says for [message], read as a session would.
-  CopyAnswer answer(IncomingMessage message) => records.answer(
+  CopyAnswer answer(IncomingMessage message) => lease.answer(
     retryKeyOf(message),
     CopyHash.of(message),
     message.retryCount,
@@ -54,13 +54,13 @@ void main() {
   /// Asks for [attempt] for [message] and hands the receipt off as
   /// [frame], then the ack as [frame] + 1.
   Issuance askAndSend(IncomingMessage message, int attempt, int frame) {
-    final issuance = records.ask(
+    final issuance = lease.ask(
       retryKeyOf(message),
       attempt,
       CopyHash.of(message),
       _stanza('receipt-$attempt'),
     );
-    records
+    lease
       ..handedOff(issuance.receipt, frame)
       ..handedOff(issuance.receipt, frame + 1);
     return issuance;
@@ -146,7 +146,7 @@ void main() {
     test('an issuance whose receipt never went out is sent again, even on '
         'the same connection', () {
       final c0 = _copy('m', 0);
-      final issuance = records.ask(
+      final issuance = lease.ask(
         retryKeyOf(c0),
         1,
         CopyHash.of(c0),
@@ -165,13 +165,13 @@ void main() {
     test('C0 issued, its ack failed, C1 made attempt 2, then C0 again: '
         'ack only', () {
       final c0 = _copy('m', 0);
-      final first = records.ask(
+      final first = lease.ask(
         retryKeyOf(c0),
         1,
         CopyHash.of(c0),
         _stanza('r1'),
       );
-      records.handedOff(first.receipt, 1); // the ack after it failed
+      lease.handedOff(first.receipt, 1); // the ack after it failed
       final c1 = _copy('m', 1, count: 1);
       expect(
         answer(c1),
@@ -227,7 +227,7 @@ void main() {
         'its own stanza again on a new connection', () {
       final c0 = _copy('m', 0);
       askAndSend(c0, 1, 1);
-      final finished = records.finish(
+      final finished = lease.finish(
         retryKeyOf(c0),
         const Refused(),
         _stanza('nack'),
@@ -241,7 +241,7 @@ void main() {
         ),
         reason: 'the nack has not gone out yet',
       );
-      records.handedOff(finished.stanza, 9);
+      lease.handedOff(finished.stanza, 9);
       expect(answer(_copy('m', 5)), isA<AckOnly>());
       lease.end();
       lease = records.connected();
@@ -272,11 +272,11 @@ void main() {
         'before it does not, even when answered after', () {
       final c0 = _copy('m', 0);
       final issuance = askAndSend(c0, 1, 5); // receipt 5, ack 6
-      records.pingAnswered(6, _start);
+      lease.pingAnswered(6, _start);
       expect(issuance.receipt.confirmedAt, isNull, reason: 'ping 6 is the ack');
-      records.pingAnswered(4, _start);
+      lease.pingAnswered(4, _start);
       expect(issuance.receipt.confirmedAt, isNull);
-      records.pingAnswered(7, _start);
+      lease.pingAnswered(7, _start);
       expect(issuance.receipt.confirmedAt, _start);
     });
 
@@ -284,40 +284,40 @@ void main() {
         'after its longer grace', () {
       final done = _copy('done', 0);
       askAndSend(done, 1, 1);
-      final finished = records.finish(
+      final finished = lease.finish(
         retryKeyOf(done),
         const Delivered(),
         _stanza('receipt'),
       );
-      records.handedOff(finished.stanza, 3);
+      lease.handedOff(finished.stanza, 3);
       askAndSend(_copy('asking', 0), 1, 4);
-      records.pingAnswered(10, _start);
+      lease.pingAnswered(10, _start);
       expect(records.length, 2);
 
-      records.pingAnswered(11, _start.add(const Duration(minutes: 10)));
+      lease.pingAnswered(11, _start.add(const Duration(minutes: 10)));
       expect(records.length, 2, reason: 'not yet past ten minutes');
-      records.pingAnswered(12, _start.add(const Duration(minutes: 11)));
-      expect(records.tracks(retryKeyOf(done)), isFalse);
+      lease.pingAnswered(12, _start.add(const Duration(minutes: 11)));
+      expect(lease.tracks(retryKeyOf(done)), isFalse);
       expect(records.length, 1);
 
-      records.pingAnswered(13, _start.add(const Duration(minutes: 59)));
+      lease.pingAnswered(13, _start.add(const Duration(minutes: 59)));
       expect(records.length, 1);
-      records.pingAnswered(14, _start.add(const Duration(minutes: 61)));
+      lease.pingAnswered(14, _start.add(const Duration(minutes: 61)));
       expect(records.length, 0);
     });
 
     test('a resend restarts the grace', () {
       final c0 = _copy('m', 0);
       final issuance = askAndSend(c0, 1, 1);
-      records.pingAnswered(5, _start);
+      lease.pingAnswered(5, _start);
       lease.end();
       lease = records.connected();
-      records
+      lease
         ..handedOff(issuance.receipt, 1)
         ..handedOff(issuance.receipt, 2);
       expect(issuance.receipt.confirmedAt, isNull);
-      records.pingAnswered(3, _start.add(const Duration(minutes: 50)));
-      records.pingAnswered(4, _start.add(const Duration(minutes: 70)));
+      lease.pingAnswered(3, _start.add(const Duration(minutes: 50)));
+      lease.pingAnswered(4, _start.add(const Duration(minutes: 70)));
       expect(records.length, 1, reason: 'confirmed again at minute 50');
     });
 
@@ -332,7 +332,7 @@ void main() {
         expect(answer(copy), isA<NewAttempt>(), reason: 'message $message');
         askAndSend(copy, 1, frame += 2);
         now = now.add(const Duration(seconds: 10));
-        if (message % 3 == 2) records.pingAnswered(++frame, now);
+        if (message % 3 == 2) lease.pingAnswered(++frame, now);
         if (records.length > most) most = records.length;
       }
       expect(most, lessThan(512));
@@ -353,7 +353,7 @@ void main() {
         if (last is Untracked) break;
         askAndSend(copy, 1, frame += 2);
         now = now.add(const Duration(seconds: 5));
-        records.pingAnswered(++frame, now);
+        lease.pingAnswered(++frame, now);
       }
       expect(last, isA<Untracked>());
       expect(records.length, 512);
@@ -365,8 +365,8 @@ void main() {
       final issuance = askAndSend(c0, 1, 1);
       lease.end();
       lease = records.connected();
-      records.pingAnswered(100, _start);
-      records.pingAnswered(101, _start.add(const Duration(hours: 5)));
+      lease.pingAnswered(100, _start);
+      lease.pingAnswered(101, _start.add(const Duration(hours: 5)));
       expect(
         issuance.receipt.confirmedAt,
         isNull,
@@ -375,9 +375,9 @@ void main() {
       expect(records.length, 1);
 
       final marker = _start.add(const Duration(hours: 6));
-      records.offlineQueueEnded(marker);
+      lease.offlineQueueEnded(marker);
       expect(issuance.receipt.confirmedAt, marker);
-      records.pingAnswered(102, marker.add(const Duration(minutes: 61)));
+      lease.pingAnswered(102, marker.add(const Duration(minutes: 61)));
       expect(records.length, 0);
     });
 
@@ -386,14 +386,14 @@ void main() {
       lease.end();
       lease = records.connected();
       final issuance = askAndSend(_copy('m', 0), 1, 1);
-      records.offlineQueueEnded(_start);
+      lease.offlineQueueEnded(_start);
       expect(issuance.receipt.confirmedAt, isNull);
     });
 
     test('an entry whose stanza never went out counts as confirmed at the '
         'next offline marker', () {
       final c0 = _copy('m', 0);
-      final issuance = records.ask(
+      final issuance = lease.ask(
         retryKeyOf(c0),
         1,
         CopyHash.of(c0),
@@ -401,12 +401,25 @@ void main() {
       );
       lease.end();
       lease = records.connected();
-      records.offlineQueueEnded(_start);
+      lease.offlineQueueEnded(_start);
       expect(issuance.receipt.confirmedAt, _start);
     });
   });
 
   group('the lease', () {
+    test("a ping or offline marker from the last connection's lease, run "
+        'late, confirms nothing sent on this one', () {
+      final old = lease..end();
+      lease = records.connected();
+      final issuance = askAndSend(_copy('m', 0), 1, 1);
+      old
+        ..pingAnswered(50, _start)
+        ..offlineQueueEnded(_start);
+      expect(issuance.receipt.confirmedAt, isNull);
+      lease.pingAnswered(3, _start);
+      expect(issuance.receipt.confirmedAt, _start);
+    });
+
     test('a second lease while one is held is refused', () {
       expect(records.connected, throwsStateError);
       lease.end();

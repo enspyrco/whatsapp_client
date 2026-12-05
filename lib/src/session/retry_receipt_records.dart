@@ -204,17 +204,128 @@ final class Untracked extends CopyAnswer {
   const Untracked();
 }
 
-/// The record is held by one connection at a time; [end] frees it.
+/// One connection's hold on the record, and the only way to read or change
+/// it. Every fact about a send (where it went, what a ping confirmed) is
+/// judged against this lease's own [connection], so work a session left
+/// queued when its connection ended can never be read against the next
+/// connection's frames. [end] lets the next connection take the record.
 final class RetryRecordsLease {
-  RetryRecordsLease._(this._records);
+  RetryRecordsLease._(this._records, this.connection);
 
   final RetryReceiptRecords _records;
+
+  /// The number of the connection this lease is for, from 1.
+  final int connection;
   bool _ended = false;
+
+  Map<RetryKey, RetryState> get _entries => _records._entries;
 
   void end() {
     if (_ended) return;
     _ended = true;
     _records._leased = false;
+  }
+
+  /// Whether [key] has an entry: a message that has failed before.
+  bool tracks(RetryKey key) => _entries.containsKey(key);
+
+  /// What to do with [copy] of [key], which won't decrypt and carries
+  /// [count] (0 when it has none).
+  CopyAnswer answer(RetryKey key, CopyHash copy, int count) {
+    switch (_entries[key]) {
+      case final Finished finished:
+        return _here(finished.stanza)
+            ? const AckOnly()
+            : SendEndingAgain(finished);
+      case Asking(:final issued):
+        for (final issuance in issued) {
+          if (issuance.startedBy == copy) {
+            return _here(issuance.receipt)
+                ? const AckOnly()
+                : SendIssuanceAgain(issuance);
+          }
+        }
+        final latest = issued.last.attempt;
+        if (count > 0 && count < latest) return const AckOnly();
+        return _attempt(count + 1 > latest + 1 ? count + 1 : latest + 1);
+      case null:
+        if (_entries.length >= _records.capacity) return const Untracked();
+        return _attempt(count + 1);
+    }
+  }
+
+  CopyAnswer _attempt(int attempt) =>
+      attempt >= retryReceiptLimit ? GiveUp(attempt - 1) : NewAttempt(attempt);
+
+  bool _here(KeptStanza stanza) => stanza.handedOff?.connection == connection;
+
+  /// Notes try [attempt], started by [copy], with its built [receipt],
+  /// before anything is sent.
+  Issuance ask(RetryKey key, int attempt, CopyHash copy, Node receipt) {
+    final issuance = Issuance._(attempt, copy, receipt);
+    switch (_entries[key]) {
+      case Asking(:final issued):
+        issued.add(issuance);
+      case Finished() || null:
+        _entries[key] = Asking._(issuance);
+    }
+    return issuance;
+  }
+
+  /// Notes that [key] ended as [ending], with [node] to answer any copy
+  /// that comes back, before it is sent.
+  Finished finish(RetryKey key, Ending ending, Node node) =>
+      _entries[key] = Finished._(ending, node);
+
+  /// [stanza] (or the ack after it) was written as [frame] on this
+  /// lease's connection.
+  void handedOff(KeptStanza stanza, int frame) {
+    stanza
+      .._handedOff = (connection: connection, frame: frame)
+      .._confirmedAt = null;
+  }
+
+  /// The keep-alive ping written as [pingFrame] on this lease's connection
+  /// was answered at [now]. One websocket is one ordered stream, so the
+  /// server has read every frame of this connection before it. Entries
+  /// past their grace go.
+  void pingAnswered(int pingFrame, DateTime now) {
+    for (final state in _entries.values) {
+      final stanza = state.latest;
+      if (stanza
+          case KeptStanza(
+            handedOff: (connection: final sentOn, :final frame),
+            confirmedAt: null,
+          )
+          when sentOn == connection && frame < pingFrame) {
+        stanza._confirmedAt = now;
+      }
+    }
+    _entries.removeWhere((_, state) {
+      final confirmed = state.latest.confirmedAt;
+      if (confirmed == null) return false;
+      final grace = switch (state) {
+        Finished() => _records.finishedGrace,
+        Asking() => _records.askingGrace,
+      };
+      return now.difference(confirmed) > grace;
+    });
+  }
+
+  /// The server sent `<ib><offline/>` on this lease's connection:
+  /// everything it held for this device has come. An unconfirmed entry
+  /// whose latest stanza never went out, or went out only on an earlier
+  /// connection, counts as confirmed at [now], since its copy did not come
+  /// back. Stanzas sent on this connection or a later one are left alone.
+  void offlineQueueEnded(DateTime now) {
+    for (final state in _entries.values) {
+      final stanza = state.latest;
+      final sentOn = stanza.handedOff?.connection;
+      if (stanza.confirmedAt == null &&
+          (sentOn == null || sentOn < connection)) {
+        stanza._confirmedAt = now;
+      }
+    }
   }
 }
 
@@ -244,124 +355,20 @@ final class RetryReceiptRecords {
   final Duration askingGrace;
 
   final Map<RetryKey, RetryState> _entries = {};
-  int _connection = 0;
+  int _connections = 0;
   bool _leased = false;
 
   /// How many messages are held.
   int get length => _entries.length;
 
-  /// Starts the next connection. Throws [StateError] while another
-  /// session holds the record.
+  /// Starts the next connection, and gives it the record: its lease is the
+  /// only way to read or change an entry. Throws [StateError] while
+  /// another session holds the record.
   RetryRecordsLease connected() {
     if (_leased) {
       throw StateError('another session holds these retry records');
     }
     _leased = true;
-    _connection++;
-    return RetryRecordsLease._(this);
-  }
-
-  /// Whether [key] has an entry: a message that has failed before.
-  bool tracks(RetryKey key) => _entries.containsKey(key);
-
-  /// [key]'s ending, when it has one.
-  Finished? finished(RetryKey key) => switch (_entries[key]) {
-    final Finished finished => finished,
-    Asking() || null => null,
-  };
-
-  /// What to do with [copy] of [key], which won't decrypt and carries
-  /// [count] (0 when it has none).
-  CopyAnswer answer(RetryKey key, CopyHash copy, int count) {
-    switch (_entries[key]) {
-      case final Finished finished:
-        return _here(finished.stanza)
-            ? const AckOnly()
-            : SendEndingAgain(finished);
-      case Asking(:final issued):
-        for (final issuance in issued) {
-          if (issuance.startedBy == copy) {
-            return _here(issuance.receipt)
-                ? const AckOnly()
-                : SendIssuanceAgain(issuance);
-          }
-        }
-        final latest = issued.last.attempt;
-        if (count > 0 && count < latest) return const AckOnly();
-        return _attempt(count + 1 > latest + 1 ? count + 1 : latest + 1);
-      case null:
-        if (_entries.length >= capacity) return const Untracked();
-        return _attempt(count + 1);
-    }
-  }
-
-  CopyAnswer _attempt(int attempt) =>
-      attempt >= retryReceiptLimit ? GiveUp(attempt - 1) : NewAttempt(attempt);
-
-  bool _here(KeptStanza stanza) => stanza.handedOff?.connection == _connection;
-
-  /// Notes try [attempt], started by [copy], with its built [receipt],
-  /// before anything is sent.
-  Issuance ask(RetryKey key, int attempt, CopyHash copy, Node receipt) {
-    final issuance = Issuance._(attempt, copy, receipt);
-    switch (_entries[key]) {
-      case Asking(:final issued):
-        issued.add(issuance);
-      case Finished() || null:
-        _entries[key] = Asking._(issuance);
-    }
-    return issuance;
-  }
-
-  /// Notes that [key] ended as [ending], with [node] to answer any copy
-  /// that comes back, before it is sent.
-  Finished finish(RetryKey key, Ending ending, Node node) =>
-      _entries[key] = Finished._(ending, node);
-
-  /// [stanza] (or the ack after it) was written as [frame] on this
-  /// connection.
-  void handedOff(KeptStanza stanza, int frame) {
-    stanza
-      .._handedOff = (connection: _connection, frame: frame)
-      .._confirmedAt = null;
-  }
-
-  /// The keep-alive ping written as [pingFrame] on this connection was
-  /// answered at [now]. One websocket is one ordered stream, so the server
-  /// has read every frame before it. Entries past their grace go.
-  void pingAnswered(int pingFrame, DateTime now) {
-    for (final state in _entries.values) {
-      final stanza = state.latest;
-      if (stanza
-          case KeptStanza(
-            handedOff: (:final connection, :final frame),
-            confirmedAt: null,
-          )
-          when connection == _connection && frame < pingFrame) {
-        stanza._confirmedAt = now;
-      }
-    }
-    _entries.removeWhere((_, state) {
-      final confirmed = state.latest.confirmedAt;
-      if (confirmed == null) return false;
-      final grace = switch (state) {
-        Finished() => finishedGrace,
-        Asking() => askingGrace,
-      };
-      return now.difference(confirmed) > grace;
-    });
-  }
-
-  /// The server sent `<ib><offline/>`: everything it held for this device
-  /// has come. An entry whose latest stanza never went out on this
-  /// connection and was never confirmed counts as confirmed at [now],
-  /// since its copy did not come back.
-  void offlineQueueEnded(DateTime now) {
-    for (final state in _entries.values) {
-      final stanza = state.latest;
-      if (stanza.confirmedAt == null && !_here(stanza)) {
-        stanza._confirmedAt = now;
-      }
-    }
+    return RetryRecordsLease._(this, ++_connections);
   }
 }

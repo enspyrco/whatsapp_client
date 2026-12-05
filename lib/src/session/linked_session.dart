@@ -436,7 +436,7 @@ final class LinkedSession {
           registrationId: credentials.keys.registrationId,
           newKeyPair: newKeyPair,
         ),
-        SessionStrand(records),
+        SessionStrand(lease),
         lease,
       );
       session._decrypt =
@@ -732,7 +732,7 @@ final class LinkedSession {
   /// way sends no receipt, and the server sends it all again.
   Future<void> _receive(
     MessageReceiver receiver,
-    RetryReceiptRecords records,
+    RetryRecordsLease records,
     IncomingMessage message,
   ) async {
     final address = SignalAddress.of(message.sender);
@@ -863,7 +863,12 @@ final class LinkedSession {
             ? ArmadilloContent(plaintext)
             : _e2eContent(plaintext);
         if (content == null) {
+          // Nothing of a refused part is kept, so its copy decrypts and is
+          // refused the same way whenever the server sends it again: if
+          // the negative ack is lost, the next copy is never mistaken for
+          // one already read and receipted as delivered.
           refused = 'part $index is not a waE2E.Message';
+          break;
         } else {
           if (content case E2EContent(:final message)) {
             protocolFromPeer |= message.hasProtocolMessage();
@@ -899,7 +904,6 @@ final class LinkedSession {
         )) {
           await _keepSenderKey(receiver, message.id, group, carried);
         }
-        if (refused != null) break;
       }
     } on Exception catch (error) {
       _emit(SessionTrouble('receiving message ${message.id}', error));
@@ -914,15 +918,6 @@ final class LinkedSession {
       );
       _emit(MessageRefused(message.id, detail));
       return;
-    }
-    // A copy whose every part was read before is the server resending
-    // one whose ending may not have gone out: it gets that ending, so a
-    // refused message is never receipted as delivered.
-    if (delivered == 0) {
-      if (records.finished(retryKeyOf(message)) case final finished?) {
-        await _handOff(records, finished.stanza, finished.stanza.node);
-        return;
-      }
     }
     if (protocolFromPeer && message.fromPeer) {
       await _send(peerProtocolReceipt(message, account));
@@ -954,7 +949,7 @@ final class LinkedSession {
   /// reached the sender. A failed send leaves the record as it was: the
   /// connection is gone, and the copy comes back at the next login.
   Future<void> _answerUndecryptable(
-    RetryReceiptRecords records,
+    RetryRecordsLease records,
     IncomingMessage message,
     SignalDecryptException error, {
     required bool withKeys,
@@ -1026,7 +1021,7 @@ final class LinkedSession {
   /// keeps [node], recorded before it is sent, so a copy that comes back
   /// gets the same answer; a message that never failed gets no entry.
   Future<void> _end(
-    RetryReceiptRecords records,
+    RetryRecordsLease records,
     IncomingMessage message,
     Ending ending,
     Node node,
@@ -1043,7 +1038,7 @@ final class LinkedSession {
   /// Sends [node] for [kept] (its own stanza, or the ack after it), and
   /// notes the frame it went as. Says whether it went.
   Future<bool> _handOff(
-    RetryReceiptRecords records,
+    RetryRecordsLease records,
     KeptStanza kept,
     Node node,
   ) async {

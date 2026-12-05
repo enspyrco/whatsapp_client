@@ -1126,26 +1126,30 @@ void main() {
           await napping.cancel();
         });
 
-        test('a refused message whose negative ack failed gets the negative '
-            'ack again at the next login, never a receipt', () async {
+        test('a message refused on its first copy, whose negative ack '
+            'failed, keeps nothing, so the next login refuses it again '
+            'rather than receipting it', () async {
+          final refused = _message('m5', _ownPhone, [
+            _Fake.notProtobuf,
+          ], type: 'text');
           var server = await quietLogin();
-          await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
-          expect(await next(), retried('m5', 1));
-          await retryAndAck(server, 'm5');
           server.socket.failNextSend = const SocketClosed();
-          await server.send(
-            _message('m5', _ownPhone, [_Fake.notProtobuf], copy: 1),
-          );
+          await server.send(refused);
           await untilEnded();
+          expect(
+            log,
+            isEmpty,
+            reason:
+                'a session kept here would make the next copy a '
+                'duplicate, which is receipted as delivered',
+          );
 
           server = await loginAgain();
-          // Its Signal counter was used, so the resent copy is a duplicate.
-          await server.send(
-            _message('m5', _ownPhone, [_Fake.duplicate], copy: 1),
-          );
+          await server.send(refused);
+          expect(await next(), isA<MessageRefused>());
           final answer = await server.receive();
           expect(answer.tag, 'ack');
-          expect(_text(answer, 'error'), isNotNull);
+          expect(_text(answer, 'error'), '491');
         });
 
         test('a second start with a held record fails before it '
@@ -1374,11 +1378,11 @@ void main() {
     );
 
     test('a plaintext that is not a waE2E.Message is refused with a '
-        'negative ack, its session kept', () async {
+        'negative ack, keeping nothing', () async {
       final server = await startReceiving();
       await server.send(_message('m11', _ownPhone, [_Fake.notProtobuf]));
       expect(await next(), isA<MessageRefused>());
-      expect(log, ['session 100000000000004_1.0']);
+      expect(log, isEmpty);
       final ack = await nextSent(server);
       expect(ack.tag, 'ack');
       expect(_text(ack, 'class'), 'message');
