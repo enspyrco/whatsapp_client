@@ -29,6 +29,7 @@ import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_entries.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
+import 'package:is_whatsapp_linked_device/src/session/retry_receipt_records.dart';
 
 import 'describe_message.dart';
 import 'this_machines_device_folder.dart';
@@ -157,9 +158,14 @@ Future<void> main(List<String> arguments) async {
         exitCode = 1;
       case RetryReceiptSent(:final id, :final tries, :final error):
         stdout.writeln('$now asked again for $id (try $tries): $error');
-      case MessageAbandoned(:final id, :final retries, :final error):
+      case MessageAbandoned(
+        :final id,
+        reason: RetriesSpent(:final retries, :final error),
+      ):
         stdout.writeln('$now gave up on $id after $retries retries: $error');
         exitCode = 1;
+      case OfflineQueueSent(:final count):
+        stdout.writeln('$now offline queue sent: $count stanzas');
       case MessageRefused(:final id, :final detail):
         stdout.writeln('$now refused $id: $detail');
         exitCode = 1;

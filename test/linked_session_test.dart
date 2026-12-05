@@ -6,6 +6,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
+import 'package:is_whatsapp_linked_device/src/connection/connection.dart'
+    show SocketClosed;
 import 'package:is_whatsapp_linked_device/src/connection/info_queries.dart';
 import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
@@ -20,6 +22,7 @@ import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
 import 'package:is_whatsapp_linked_device/src/session/pre_key_bundle_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
+import 'package:is_whatsapp_linked_device/src/session/retry_receipt_records.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
@@ -123,6 +126,9 @@ void main() {
     Future<void> Function(DeviceCredentials)? save,
     MessageReceiver? receiver,
     PartDecrypter? decrypt,
+    RetryReceiptRecords? records,
+    Future<void> Function(Duration)? sleep,
+    DateTime Function()? clock,
   }) async {
     final keys = credentials.keys;
     final starting = LinkedSession.start(
@@ -131,7 +137,9 @@ void main() {
       receiver: receiver,
       decrypt: decrypt,
       open: (payload) => whatsApp.open(keys.noiseKey, payload),
-      sleep: _never,
+      sleep: sleep ?? _never,
+      clock: clock ?? DateTime.now,
+      retryRecords: records,
     );
     final server = await whatsApp.nextServer();
     started = await starting;
@@ -427,6 +435,39 @@ void main() {
     expect(_uploadedIds(upload), hasLength(50));
   });
 
+  test('the session ends only once work already on its strand is done, and '
+      'holds its retry record until then', () async {
+    final saving = Completer<void>();
+    final release = Completer<void>();
+    final records = RetryReceiptRecords();
+    final server = await start(
+      save: (c) async {
+        saved.add(c);
+        if (!saving.isCompleted) saving.complete();
+        await release.future;
+      },
+      records: records,
+    );
+    final count = await expectIq(server, 'encrypt', 'get');
+    await server.send(_result(count, [_count(0)]));
+    expect(await next(), isA<PreKeysCounted>());
+    await saving.future;
+    await server.socket.close();
+
+    var ended = false;
+    final ending = () async {
+      while (await next() is! SessionEnded) {}
+      ended = true;
+    }();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(ended, isFalse, reason: 'the upload is still saving its keys');
+    expect(records.connected, throwsStateError, reason: 'still held');
+
+    release.complete();
+    await ending;
+    records.connected().end();
+  });
+
   test('a refused login ends the session', () async {
     final keys = credentials.keys;
     final starting = LinkedSession.start(
@@ -496,13 +537,21 @@ void main() {
       );
     });
 
-    Future<ServerSide> startReceiving({MessageReceiver? using}) => start(
+    Future<ServerSide> startReceiving({
+      MessageReceiver? using,
+      RetryReceiptRecords? records,
+      Future<void> Function(Duration)? sleep,
+      DateTime Function()? clock,
+    }) => start(
       save: (c) async {
         log.add('credentials');
         saved.add(c);
       },
       receiver: using ?? receiver,
       decrypt: (session, part) => _fakeDecrypt(session, part, distribution),
+      records: records,
+      sleep: sleep,
+      clock: clock,
     );
 
     /// The next stanza the client sends that is not an iq: the post-login
@@ -688,7 +737,7 @@ void main() {
         await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
         expect(await next(), retried('m5', 1));
         await retryAndAck(server, 'm5');
-        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac], copy: 1));
         expect(
           await next(),
           retried('m5', 2).having((e) => e.withKeys, 'withKeys', isTrue),
@@ -776,7 +825,7 @@ void main() {
         await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
         expect(await next(), retried('m5', 1));
         await retryAndAck(server, 'm5');
-        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac], copy: 1));
         await saving.future;
         var arrived = false;
         final pending = nextSent(server)..then((_) => arrived = true);
@@ -805,7 +854,7 @@ void main() {
         await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
         expect(await next(), retried('m5', 1));
         await retryAndAck(server, 'm5');
-        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac], copy: 1));
         expect(await next(), retried('m5', 2));
         final receipt = await retryAndAck(server, 'm5');
         final given = PreKeyId.parse(61)!;
@@ -827,30 +876,75 @@ void main() {
       test('after four tries it is only acked, and abandoned', () async {
         final server = await startReceiving();
         for (var tries = 1; tries <= 4; tries++) {
-          await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.badMac], copy: tries),
+          );
           expect(await next(), retried('m5', tries));
           await retryAndAck(server, 'm5');
         }
-        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac], copy: 5));
         expect(
           await next(),
           isA<MessageAbandoned>()
               .having((e) => e.id, 'id', 'm5')
-              .having((e) => e.retries, 'retries', 4),
+              .having(
+                (e) => e.reason,
+                'reason',
+                isA<RetriesSpent>().having((r) => r.retries, 'retries', 4),
+              ),
         );
         final ack = await nextSent(server);
         expect(ack.tag, 'ack');
         expect(_text(ack, 'id'), 'm5');
       });
 
-      test('the count starts again once the message decrypts', () async {
+      test('a late failing copy after the message decrypted is only '
+          'acked', () async {
         final server = await startReceiving();
         await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
         expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
         await server.send(_message('m5', _ownPhone, [_Fake.protocol]));
         expect(await next(), isA<MessageReceipted>());
+        await expectReceiptFor(server, 'm5');
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac], copy: 1));
+        final ack = await nextSent(server);
+        expect(ack.tag, 'ack');
+        expect(_text(ack, 'id'), 'm5');
+        await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+        expect(
+          await next(),
+          isA<MessageReceipted>().having((e) => e.id, 'id', 'm7'),
+          reason: 'no retry receipt event for the late copy',
+        );
+      });
+
+      test("a sender's second re-encryption of a message already delivered "
+          'is kept, not handed over again, and answered with the first '
+          'receipt', () async {
+        final server = await startReceiving();
+        await expectIq(server, 'encrypt', 'get');
         await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
         expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _ownPhone, [_Fake.protocol], copy: 1));
+        expect(
+          await next(),
+          isA<MessageReceipted>().having((e) => e.parts, 'parts', 1),
+        );
+        final first = await server.receiveBytes();
+        log.clear();
+
+        await server.send(_message('m5', _ownPhone, [_Fake.protocol], copy: 2));
+        expect(
+          await next(),
+          isA<MessageReceipted>()
+              .having((e) => e.parts, 'parts', 0)
+              .having((e) => e.again, 'again', 1),
+        );
+        expect(await server.receiveBytes(), first);
+        expect(delivered, hasLength(1), reason: 'handed over once');
+        expect(log, ['session 100000000000004_1.0'], reason: 'ratchet kept');
       });
 
       test('a peer message from our own device is retried as peer', () async {
@@ -861,6 +955,371 @@ void main() {
         expect(await next(), retried('m6', 1));
         final receipt = await retryAndAck(server, 'm6');
         expect(_text(receipt, 'category'), 'peer');
+      });
+
+      group('across logins', () {
+        late RetryReceiptRecords records;
+
+        setUp(() => records = RetryReceiptRecords());
+
+        /// A login whose post-login iq is already read, so the next send
+        /// from the client is the one the test makes it send.
+        Future<ServerSide> quietLogin({RetryReceiptRecords? using}) async {
+          final server = await startReceiving(records: using ?? records);
+          await expectIq(server, 'encrypt', 'get');
+          return server;
+        }
+
+        /// [quietLogin] with the credentials the last session saved, as a
+        /// restart loads them.
+        Future<ServerSide> loginAgain({RetryReceiptRecords? using}) {
+          credentials = session().credentials;
+          return quietLogin(using: using);
+        }
+
+        /// The events up to the session's end.
+        Future<List<SessionEvent>> untilEnded() async {
+          final seen = <SessionEvent>[];
+          while (seen.lastOrNull is! SessionEnded) {
+            seen.add(await next());
+          }
+          return seen;
+        }
+
+        int keyIdOf(Node receipt) =>
+            _idOf(receipt.child('keys')!.child('key')!);
+
+        /// m5 on its second try, so its receipt carries a key.
+        Node c0() => _message('m5', _ownPhone, [_Fake.badMac], retryCount: 1);
+
+        test('a receipt whose ack failed goes out again at the next login: '
+            'the same bytes and key, though the key was spent since', () async {
+          var server = await quietLogin();
+          server.socket
+            ..failNextSend = const SocketClosed()
+            ..sendsBeforeFailing = 1;
+          await server.send(c0());
+          expect(await next(), retried('m5', 2));
+          final first = await server.receiveBytes();
+          final given = PreKeyId.parse(keyIdOf(decodeBinaryNode(first)))!;
+          final ended = await untilEnded();
+          expect(ended.whereType<SessionTrouble>(), hasLength(1));
+          final held = session().credentials.oneTimePreKeys;
+          expect(held[given], isNotNull);
+          expect(held.givenAt(given), isNotNull);
+
+          credentials = session().credentials;
+          credentials = credentials.withOneTimePreKeys(
+            credentials.oneTimePreKeys.without(given),
+          );
+          server = await quietLogin();
+          final savesBefore = saved.length;
+          await server.send(c0());
+          expect(await server.receiveBytes(), first);
+          final ack = await server.receive();
+          expect(ack.tag, 'ack');
+          expect(saved, hasLength(savesBefore), reason: 'no new key');
+          await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+          expect(
+            await next(),
+            isA<MessageReceipted>().having((e) => e.id, 'id', 'm7'),
+            reason: 'a resend is not a new try',
+          );
+        });
+
+        test('a receipt that failed to send goes out at the next login with '
+            'the key it was built with', () async {
+          var server = await quietLogin();
+          server.socket.failNextSend = const SocketClosed();
+          await server.send(c0());
+          await untilEnded();
+          final held = session().credentials.oneTimePreKeys;
+          final (_, probe) = await held.nextUpload(1);
+          final given = PreKeyId.parse(probe.single.id.value - 1)!;
+          expect(held.givenAt(given), isNotNull);
+
+          server = await loginAgain();
+          await server.send(c0());
+          final receipt = await server.receive();
+          expect(receipt.tag, 'receipt');
+          expect(keyIdOf(receipt), given.value);
+          expect((await server.receive()).tag, 'ack');
+        });
+
+        test('the twin: a new record (a new process) makes a new try with a '
+            'new key', () async {
+          var server = await quietLogin();
+          server.socket
+            ..failNextSend = const SocketClosed()
+            ..sendsBeforeFailing = 1;
+          await server.send(c0());
+          expect(await next(), retried('m5', 2));
+          final first = keyIdOf(await server.receive());
+          await untilEnded();
+
+          server = await loginAgain(using: RetryReceiptRecords());
+          await server.send(c0());
+          expect(await next(), retried('m5', 2));
+          expect(keyIdOf(await server.receive()), isNot(first));
+        });
+
+        test('at the limit with a failed ack: no abandon; at the next login, '
+            'exactly one once the ack goes out; the same copy again is only '
+            'acked', () async {
+          final atLimit = _message('m5', _ownPhone, [
+            _Fake.badMac,
+          ], retryCount: 4);
+          var server = await quietLogin();
+          server.socket.failNextSend = const SocketClosed();
+          await server.send(atLimit);
+          final ended = await untilEnded();
+          expect(ended.whereType<MessageAbandoned>(), isEmpty);
+
+          server = await loginAgain();
+          await server.send(atLimit);
+          expect(
+            await next(),
+            isA<MessageAbandoned>().having(
+              (e) => e.reason,
+              'reason',
+              isA<RetriesSpent>().having((r) => r.retries, 'retries', 4),
+            ),
+          );
+          expect((await server.receive()).tag, 'ack');
+          await server.send(atLimit);
+          expect((await server.receive()).tag, 'ack');
+          await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+          expect(
+            await next(),
+            isA<MessageReceipted>().having((e) => e.id, 'id', 'm7'),
+            reason: 'abandoned once only',
+          );
+        });
+
+        test('an abandon that went out is not reported again when its copy '
+            'comes back at the next login', () async {
+          final atLimit = _message('m5', _ownPhone, [
+            _Fake.badMac,
+          ], retryCount: 4);
+          var server = await quietLogin();
+          await server.send(atLimit);
+          expect(await next(), isA<MessageAbandoned>());
+          expect((await server.receive()).tag, 'ack');
+          await session().close();
+          await untilEnded();
+
+          server = await loginAgain();
+          await server.send(atLimit);
+          expect((await server.receive()).tag, 'ack', reason: 'sent again');
+          await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+          expect(
+            await next(),
+            isA<MessageReceipted>().having((e) => e.id, 'id', 'm7'),
+            reason: 'abandoned once only',
+          );
+        });
+
+        test('a connection that fails to open frees the record', () async {
+          await expectLater(
+            LinkedSession.start(
+              credentials: credentials,
+              save: (_) async {},
+              open: (_) async => throw const SocketException('refused'),
+              sleep: _never,
+              retryRecords: records,
+            ),
+            throwsA(isA<SocketException>()),
+          );
+          await quietLogin();
+        });
+
+        test("an unconfirmed entry from the last connection retires after "
+            "this connection's offline marker and the grace", () async {
+          final naps = StreamController<Completer<void>>();
+          final napping = StreamIterator(naps.stream);
+          var now = DateTime.utc(2026, 12, 5, 4);
+          Future<ServerSide> login() async {
+            final server = await startReceiving(
+              records: records,
+              sleep: (_) {
+                final nap = Completer<void>();
+                naps.add(nap);
+                return nap.future;
+              },
+              clock: () => now,
+            );
+            await expectIq(server, 'encrypt', 'get');
+            return server;
+          }
+
+          var server = await login();
+          expect(await napping.moveNext(), isTrue);
+          await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+          expect(await next(), retried('m5', 1));
+          await retryAndAck(server, 'm5');
+          await session().close();
+          await untilEnded();
+
+          credentials = session().credentials;
+          server = await login();
+          expect(await napping.moveNext(), isTrue);
+          final nap = napping.current;
+          await server.send(
+            Node(
+              'ib',
+              content: ChildrenContent([
+                Node('offline', attributes: {'count': const TextValue('0')}),
+              ]),
+            ),
+          );
+          expect(await next(), isA<OfflineQueueSent>());
+          now = now.add(const Duration(minutes: 61));
+          nap.complete();
+          final ping = await expectIq(server, 'w:p', 'get');
+          await server.send(_result(ping));
+          expect(await napping.moveNext(), isTrue);
+          await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+          expect(
+            await next(),
+            retried('m5', 1),
+            reason: 'retired, so the old copy starts again',
+          );
+          await napping.cancel();
+        });
+
+        test('a message refused on its first copy, whose negative ack '
+            'failed, keeps nothing, so the next login refuses it again '
+            'rather than receipting it', () async {
+          final refused = _message('m5', _ownPhone, [
+            _Fake.notProtobuf,
+          ], type: 'text');
+          var server = await quietLogin();
+          server.socket.failNextSend = const SocketClosed();
+          await server.send(refused);
+          await untilEnded();
+          expect(
+            log,
+            isEmpty,
+            reason:
+                'a session kept here would make the next copy a '
+                'duplicate, which is receipted as delivered',
+          );
+
+          server = await loginAgain();
+          await server.send(refused);
+          expect(await next(), isA<MessageRefused>());
+          final answer = await server.receive();
+          expect(answer.tag, 'ack');
+          expect(_text(answer, 'error'), '491');
+        });
+
+        test('a second start with a held record fails before it '
+            'connects', () async {
+          await quietLogin();
+          var opened = 0;
+          await expectLater(
+            LinkedSession.start(
+              credentials: credentials,
+              save: (_) async {},
+              open: (payload) {
+                opened++;
+                return whatsApp.open(credentials.keys.noiseKey, payload);
+              },
+              sleep: _never,
+              retryRecords: records,
+            ),
+            throwsStateError,
+          );
+          expect(opened, 0);
+        });
+
+        test('a full record leaves a new message on the server, sending '
+            'nothing for it', () async {
+          final server = await quietLogin(
+            using: RetryReceiptRecords(capacity: 1),
+          );
+          await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+          expect(await next(), retried('m5', 1));
+          await retryAndAck(server, 'm5');
+          await server.send(_message('m6', _ownPhone, [_Fake.badMac]));
+          expect(
+            await next(),
+            isA<MessageNotRead>()
+                .having((e) => e.id, 'id', 'm6')
+                .having(
+                  (e) => e.reason,
+                  'reason',
+                  NotReadReason.retryRecordFull,
+                ),
+          );
+          await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+          expect(await next(), isA<MessageReceipted>());
+          await expectReceiptFor(server, 'm7');
+        });
+      });
+
+      test('an answered ping confirms an entry, which retires an hour '
+          'later', () async {
+        final naps = StreamController<Completer<void>>();
+        final napping = StreamIterator(naps.stream);
+        Future<Completer<void>> nextNap() async {
+          expect(await napping.moveNext(), isTrue);
+          return napping.current;
+        }
+
+        var now = DateTime.utc(2026, 12, 5, 4);
+        final server = await startReceiving(
+          sleep: (_) {
+            final nap = Completer<void>();
+            naps.add(nap);
+            return nap.future;
+          },
+          clock: () => now,
+        );
+        await expectIq(server, 'encrypt', 'get');
+        final firstNap = await nextNap();
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+
+        Future<void> ping(Completer<void> nap) async {
+          nap.complete();
+          final request = await expectIq(server, 'w:p', 'get');
+          await server.send(_result(request));
+        }
+
+        await ping(firstNap);
+        final secondNap = await nextNap();
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect((await server.receive()).tag, 'ack', reason: 'still held');
+
+        now = now.add(const Duration(minutes: 61));
+        await ping(secondNap);
+        await nextNap();
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(
+          await next(),
+          retried('m5', 1),
+          reason: 'retired, so the copy starts again as after a restart',
+        );
+        await napping.cancel();
+      });
+
+      test("the server's offline marker is reported", () async {
+        final server = await startReceiving();
+        await server.send(
+          Node(
+            'ib',
+            attributes: {'from': const JidValue(serverJid)},
+            content: ChildrenContent([
+              Node('offline', attributes: {'count': const TextValue('3')}),
+            ]),
+          ),
+        );
+        expect(
+          await next(),
+          isA<OfflineQueueSent>().having((e) => e.count, 'count', 3),
+        );
       });
     });
 
@@ -985,11 +1444,11 @@ void main() {
     );
 
     test('a plaintext that is not a waE2E.Message is refused with a '
-        'negative ack, its session kept', () async {
+        'negative ack, keeping nothing', () async {
       final server = await startReceiving();
       await server.send(_message('m11', _ownPhone, [_Fake.notProtobuf]));
       expect(await next(), isA<MessageRefused>());
-      expect(log, ['session 100000000000004_1.0']);
+      expect(log, isEmpty);
       final ack = await nextSent(server);
       expect(ack.tag, 'ack');
       expect(_text(ack, 'class'), 'message');
@@ -1398,6 +1857,7 @@ Node _message(
   String? state,
   int? retryCount,
   bool unknownKind = false,
+  int copy = 0,
 }) => Node(
   'message',
   attributes: {
@@ -1417,7 +1877,9 @@ Node _message(
           if (state != null) 'state': TextValue(state),
           if (retryCount != null) 'count': TextValue('$retryCount'),
         },
-        content: BytesContent([part.index]),
+        // The second byte tells a sender's re-encryptions apart: each has
+        // new ciphertext.
+        content: BytesContent([part.index, copy]),
       ),
     if (unknownKind)
       Node(
@@ -1462,7 +1924,7 @@ Future<Decrypted> _fakeDecrypt(
     session: session,
     usedPreKey: used,
   );
-  return switch (_Fake.values[part.ciphertext.single]) {
+  return switch (_Fake.values[part.ciphertext.first]) {
     _Fake.preKey => ok(
       _padded(e2e.Message()..conversation = 'hi'),
       PreKeyId.parse(7),
