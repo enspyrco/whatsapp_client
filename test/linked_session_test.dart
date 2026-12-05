@@ -1035,6 +1035,97 @@ void main() {
           );
         });
 
+        test('an abandon that went out is not reported again when its copy '
+            'comes back at the next login', () async {
+          final atLimit = _message('m5', _ownPhone, [
+            _Fake.badMac,
+          ], retryCount: 4);
+          var server = await quietLogin();
+          await server.send(atLimit);
+          expect(await next(), isA<MessageAbandoned>());
+          expect((await server.receive()).tag, 'ack');
+          await session().close();
+          await untilEnded();
+
+          server = await loginAgain();
+          await server.send(atLimit);
+          expect((await server.receive()).tag, 'ack', reason: 'sent again');
+          await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+          expect(
+            await next(),
+            isA<MessageReceipted>().having((e) => e.id, 'id', 'm7'),
+            reason: 'abandoned once only',
+          );
+        });
+
+        test('a connection that fails to open frees the record', () async {
+          await expectLater(
+            LinkedSession.start(
+              credentials: credentials,
+              save: (_) async {},
+              open: (_) async => throw const SocketException('refused'),
+              sleep: _never,
+              retryRecords: records,
+            ),
+            throwsA(isA<SocketException>()),
+          );
+          await quietLogin();
+        });
+
+        test("an unconfirmed entry from the last connection retires after "
+            "this connection's offline marker and the grace", () async {
+          final naps = StreamController<Completer<void>>();
+          final napping = StreamIterator(naps.stream);
+          var now = DateTime.utc(2026, 12, 5, 4);
+          Future<ServerSide> login() async {
+            final server = await startReceiving(
+              records: records,
+              sleep: (_) {
+                final nap = Completer<void>();
+                naps.add(nap);
+                return nap.future;
+              },
+              clock: () => now,
+            );
+            await expectIq(server, 'encrypt', 'get');
+            return server;
+          }
+
+          var server = await login();
+          expect(await napping.moveNext(), isTrue);
+          await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+          expect(await next(), retried('m5', 1));
+          await retryAndAck(server, 'm5');
+          await session().close();
+          await untilEnded();
+
+          credentials = session().credentials;
+          server = await login();
+          expect(await napping.moveNext(), isTrue);
+          final nap = napping.current;
+          await server.send(
+            Node(
+              'ib',
+              content: ChildrenContent([
+                Node('offline', attributes: {'count': const TextValue('0')}),
+              ]),
+            ),
+          );
+          expect(await next(), isA<OfflineQueueSent>());
+          now = now.add(const Duration(minutes: 61));
+          nap.complete();
+          final ping = await expectIq(server, 'w:p', 'get');
+          await server.send(_result(ping));
+          expect(await napping.moveNext(), isTrue);
+          await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+          expect(
+            await next(),
+            retried('m5', 1),
+            reason: 'retired, so the old copy starts again',
+          );
+          await napping.cancel();
+        });
+
         test('a refused message whose negative ack failed gets the negative '
             'ack again at the next login, never a receipt', () async {
           var server = await quietLogin();
