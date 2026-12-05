@@ -1233,7 +1233,8 @@ void main() {
           expect(opened, 0);
         });
 
-        test('a full record acks a new message and abandons it', () async {
+        test('a full record leaves a new message on the server, sending '
+            'nothing for it', () async {
           final server = await quietLogin(
             using: RetryReceiptRecords(capacity: 1),
           );
@@ -1243,13 +1244,17 @@ void main() {
           await server.send(_message('m6', _ownPhone, [_Fake.badMac]));
           expect(
             await next(),
-            isA<MessageAbandoned>()
+            isA<MessageNotRead>()
                 .having((e) => e.id, 'id', 'm6')
-                .having((e) => e.reason, 'reason', isA<RecordFull>()),
+                .having(
+                  (e) => e.reason,
+                  'reason',
+                  NotReadReason.retryRecordFull,
+                ),
           );
-          final ack = await server.receive();
-          expect(ack.tag, 'ack');
-          expect(_text(ack, 'id'), 'm6');
+          await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+          expect(await next(), isA<MessageReceipted>());
+          await expectReceiptFor(server, 'm7');
         });
       });
 

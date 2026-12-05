@@ -54,23 +54,13 @@ int _compareBytes(List<int> a, List<int> b) {
   return a.length.compareTo(b.length);
 }
 
-/// Why a message was given up on.
-sealed class AbandonReason {
-  const AbandonReason();
-}
-
-/// It still would not decrypt after [retries] retry receipts. [error] says
-/// why the last copy failed.
-final class RetriesSpent extends AbandonReason {
+/// Why a message was given up on: it still would not decrypt after
+/// [retries] retry receipts. [error] says why the last copy failed.
+final class RetriesSpent {
   const RetriesSpent(this.retries, this.error);
 
   final int retries;
   final SignalDecryptException error;
-}
-
-/// The record was full, so its first failing copy was acked untracked.
-final class RecordFull extends AbandonReason {
-  const RecordFull();
 }
 
 /// Where a stanza's latest send went: the connection it was written on and
@@ -199,9 +189,10 @@ final class GiveUp extends CopyAnswer {
   final int retries;
 }
 
-/// A new message and a full record: ack it, untracked.
-final class Untracked extends CopyAnswer {
-  const Untracked();
+/// A new message and a full record: send nothing, so the server keeps it
+/// and offers it again at the next login.
+final class LeaveOnServer extends CopyAnswer {
+  const LeaveOnServer();
 }
 
 /// One connection's hold on the record, and the only way to read or change
@@ -249,7 +240,7 @@ final class RetryRecordsLease {
         if (count > 0 && count < latest) return const AckOnly();
         return _attempt(count + 1 > latest + 1 ? count + 1 : latest + 1);
       case null:
-        if (_entries.length >= _records.capacity) return const Untracked();
+        if (_entries.length >= _records.capacity) return const LeaveOnServer();
         return _attempt(count + 1);
     }
   }
@@ -357,7 +348,7 @@ final class RetryReceiptRecords {
     this.askingGrace = const Duration(hours: 1),
   });
 
-  /// The most messages held at once; a new one beyond it is [Untracked].
+  /// The most messages held at once; a new one beyond it is [LeaveOnServer].
   final int capacity;
 
   /// How long a [Finished] entry stays once its stanza is confirmed: a

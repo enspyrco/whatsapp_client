@@ -164,9 +164,6 @@ Future<void> main(List<String> arguments) async {
       ):
         stdout.writeln('$now gave up on $id after $retries retries: $error');
         exitCode = 1;
-      case MessageAbandoned(:final id, reason: RecordFull()):
-        stdout.writeln('$now gave up on $id: the retry record was full');
-        exitCode = 1;
       case OfflineQueueSent(:final count):
         stdout.writeln('$now offline queue sent: $count stanzas');
       case MessageRefused(:final id, :final detail):

@@ -280,7 +280,7 @@ void main() {
       lease = records.connected();
       askAndSend(_copy('a', 0), 1, 1);
       askAndSend(_copy('b', 0), 1, 3);
-      expect(answer(_copy('c', 0)), isA<Untracked>());
+      expect(answer(_copy('c', 0)), isA<LeaveOnServer>());
       expect(records.length, 2);
       expect(answer(_copy('a', 1)), isA<NewAttempt>());
     });
@@ -369,12 +369,12 @@ void main() {
       for (var message = 0; message < 600; message++) {
         final copy = _copy('m$message', message);
         last = answer(copy);
-        if (last is Untracked) break;
+        if (last is LeaveOnServer) break;
         askAndSend(copy, 1, frame += 2);
         now = now.add(const Duration(seconds: 5));
         lease.pingAnswered(++frame, now);
       }
-      expect(last, isA<Untracked>());
+      expect(last, isA<LeaveOnServer>());
       expect(records.length, 512);
     });
 

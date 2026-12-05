@@ -154,14 +154,13 @@ final class RetryReceiptSent extends SessionEvent {
   final bool withKeys;
 }
 
-/// The message [id] would not decrypt and was acked unread, so it is gone:
-/// its retries were spent, or the retry record was full when it first
-/// failed. Emitted once, when the ack goes out.
+/// The message [id] would not decrypt and was acked unread once its
+/// retries were spent, so it is gone. Emitted once, when the ack goes out.
 final class MessageAbandoned extends SessionEvent {
   const MessageAbandoned(this.id, this.reason);
 
   final String id;
-  final AbandonReason reason;
+  final RetriesSpent reason;
 }
 
 /// The server has sent everything it held while this device was offline:
@@ -185,6 +184,10 @@ enum NotReadReason {
 
   /// It decrypted to a plaintext version this device does not know.
   unknownVersion,
+
+  /// It would not decrypt, and the retry record had no room to ask the
+  /// sender for another copy.
+  retryRecordFull,
 }
 
 /// The message [id] was not read, so it stays on the server and comes
@@ -1023,10 +1026,14 @@ final class LinkedSession {
         if (await _handOff(records, finished.stanza, ack)) {
           _emit(MessageAbandoned(message.id, reason));
         }
-      case Untracked():
-        if (await _send(ack) != null) {
-          _emit(MessageAbandoned(message.id, const RecordFull()));
-        }
+      case LeaveOnServer():
+        _emit(
+          MessageNotRead(
+            message.id,
+            NotReadReason.retryRecordFull,
+            '${error.failure.name} with the retry record full',
+          ),
+        );
     }
   }
 
