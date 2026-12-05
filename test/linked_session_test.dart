@@ -1305,6 +1305,79 @@ void main() {
         await napping.cancel();
       });
 
+      test('a directly given key retires once held for its life, never '
+          'before the offline marker', () async {
+        final naps = StreamController<Completer<void>>();
+        final napping = StreamIterator(naps.stream);
+        Future<Completer<void>> nextNap() async {
+          expect(await napping.moveNext(), isTrue);
+          return napping.current;
+        }
+
+        var now = DateTime.utc(2026, 12, 5, 4);
+        final (withOld, old) = await credentials.oneTimePreKeys.giveDirectly(
+          now.subtract(givenKeyLife),
+        );
+        final (withBoth, young) = await withOld.giveDirectly(
+          now.subtract(givenKeyLife - const Duration(minutes: 1)),
+        );
+        credentials = credentials.withOneTimePreKeys(withBoth);
+        final server = await startReceiving(
+          sleep: (_) {
+            final nap = Completer<void>();
+            naps.add(nap);
+            return nap.future;
+          },
+          clock: () => now,
+        );
+        await expectIq(server, 'encrypt', 'get');
+
+        Future<void> ping(Completer<void> nap) async {
+          nap.complete();
+          final request = await expectIq(server, 'w:p', 'get');
+          await server.send(_result(request));
+        }
+
+        await ping(await nextNap());
+        final afterPing = await nextNap();
+        await server.send(
+          Node(
+            'ib',
+            content: ChildrenContent([
+              Node('offline', attributes: {'count': const TextValue('0')}),
+            ]),
+          ),
+        );
+        expect(
+          await next(),
+          isA<OfflineQueueSent>(),
+          reason: 'the ping before the marker retired nothing',
+        );
+        expect(
+          await next(),
+          isA<GivenPreKeysRetired>().having((e) => e.preKeys, 'preKeys', [
+            old.id,
+          ]),
+        );
+        var held = session().credentials.oneTimePreKeys;
+        expect(held[old.id], isNull);
+        expect(held[young.id], isNotNull);
+        expect(saved.last.oneTimePreKeys[old.id], isNull);
+
+        now = now.add(const Duration(minutes: 1));
+        await ping(afterPing);
+        expect(
+          await next(),
+          isA<GivenPreKeysRetired>().having((e) => e.preKeys, 'preKeys', [
+            young.id,
+          ]),
+        );
+        held = session().credentials.oneTimePreKeys;
+        expect(held[young.id], isNull);
+        expect(saved.last.oneTimePreKeys[young.id], isNull);
+        await napping.cancel();
+      });
+
       test("the server's offline marker is reported", () async {
         final server = await startReceiving();
         await server.send(

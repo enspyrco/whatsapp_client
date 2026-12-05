@@ -197,6 +197,24 @@ final class OneTimePreKeys {
     ],
   );
 
+  /// Without the directly given keys held for [givenKeyLife] or longer at
+  /// [now], and their ids, oldest first; the same store when none are.
+  (OneTimePreKeys, List<PreKeyId>) retireGiven(DateTime now) {
+    final cutoff = now.subtract(givenKeyLife);
+    final retired = [
+      for (final given in _givenDirectly)
+        if (!given.givenAt.isAfter(cutoff)) given.key.id,
+    ];
+    if (retired.isEmpty) return (this, retired);
+    return (
+      OneTimePreKeys._(_keys, _next, _uploadedThrough, [
+        for (final given in _givenDirectly)
+          if (given.givenAt.isAfter(cutoff)) given,
+      ]),
+      retired,
+    );
+  }
+
   /// Reads what [toJson] wrote. A directly given key saved before give
   /// times were kept reads as given at [now], the latest it can have been.
   static Future<OneTimePreKeys> fromJson(
@@ -287,6 +305,13 @@ final class OneTimePreKeys {
 /// A key given to one sender directly, and when: the moment its public
 /// half was offered, not an expiry.
 typedef GivenKey = ({OneTimePreKey key, DateTime givenAt});
+
+/// How long a directly given key stays usable. The retry receipt carrying
+/// it can wait up to 30 days in an offline sender's queue on WhatsApp's
+/// server before the sender reads it and writes back with the key; the
+/// extra day is margin. The sender's answer waiting in this device's own
+/// queue is covered by retiring only after the offline queue has ended.
+const givenKeyLife = Duration(days: 31);
 
 Uint8List _privateKey(JsonObject entry) {
   final Uint8List bytes;

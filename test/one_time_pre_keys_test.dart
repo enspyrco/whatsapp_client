@@ -117,6 +117,37 @@ void main() {
       expect(ids(afterSpent), [1, 3], reason: 'id 2 is never reused');
     });
 
+    test('a key given directly retires once held for its whole life, and '
+        'no uploadable key ever does', () async {
+      final (held, batch) = await OneTimePreKeys.none().nextUpload(2);
+      final (first, a) = await held.giveDirectly(_givenAt);
+      final later = _givenAt.add(const Duration(hours: 1));
+      final (both, b) = await first.giveDirectly(later);
+      final lastMoment = _givenAt.add(givenKeyLife);
+
+      final (same, none) = both.retireGiven(
+        lastMoment.subtract(const Duration(milliseconds: 1)),
+      );
+      expect(none, isEmpty);
+      expect(identical(same, both), isTrue);
+
+      final (afterA, retiredA) = both.retireGiven(lastMoment);
+      expect(retiredA, [a.id]);
+      expect(afterA[a.id], isNull);
+      expect(afterA[b.id], isNotNull);
+      expect(afterA.givenAt(b.id), later);
+
+      final (afterAll, retired) = both.retireGiven(
+        lastMoment.add(const Duration(days: 400)),
+      );
+      expect(retired, [a.id, b.id]);
+      for (final key in batch) {
+        expect(afterAll[key.id], isNotNull, reason: 'uploadable keys stay');
+      }
+      final (_, next) = await afterAll.nextUpload(3);
+      expect(ids(next), [1, 2, 5], reason: 'retired ids are never reused');
+    });
+
     test('a key given directly before give times were kept reads as given '
         'at load', () async {
       final (held, _) = await OneTimePreKeys.none().nextUpload(1);
