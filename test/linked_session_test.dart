@@ -435,6 +435,39 @@ void main() {
     expect(_uploadedIds(upload), hasLength(50));
   });
 
+  test('the session ends only once work already on its strand is done, and '
+      'holds its retry record until then', () async {
+    final saving = Completer<void>();
+    final release = Completer<void>();
+    final records = RetryReceiptRecords();
+    final server = await start(
+      save: (c) async {
+        saved.add(c);
+        if (!saving.isCompleted) saving.complete();
+        await release.future;
+      },
+      records: records,
+    );
+    final count = await expectIq(server, 'encrypt', 'get');
+    await server.send(_result(count, [_count(0)]));
+    expect(await next(), isA<PreKeysCounted>());
+    await saving.future;
+    await server.socket.close();
+
+    var ended = false;
+    final ending = () async {
+      while (await next() is! SessionEnded) {}
+      ended = true;
+    }();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(ended, isFalse, reason: 'the upload is still saving its keys');
+    expect(records.connected, throwsStateError, reason: 'still held');
+
+    release.complete();
+    await ending;
+    records.connected().end();
+  });
+
   test('a refused login ends the session', () async {
     final keys = credentials.keys;
     final starting = LinkedSession.start(
@@ -884,6 +917,34 @@ void main() {
           isA<MessageReceipted>().having((e) => e.id, 'id', 'm7'),
           reason: 'no retry receipt event for the late copy',
         );
+      });
+
+      test("a sender's second re-encryption of a message already delivered "
+          'is kept, not handed over again, and answered with the first '
+          'receipt', () async {
+        final server = await startReceiving();
+        await expectIq(server, 'encrypt', 'get');
+        await server.send(_message('m5', _ownPhone, [_Fake.badMac]));
+        expect(await next(), retried('m5', 1));
+        await retryAndAck(server, 'm5');
+        await server.send(_message('m5', _ownPhone, [_Fake.protocol], copy: 1));
+        expect(
+          await next(),
+          isA<MessageReceipted>().having((e) => e.parts, 'parts', 1),
+        );
+        final first = await server.receiveBytes();
+        log.clear();
+
+        await server.send(_message('m5', _ownPhone, [_Fake.protocol], copy: 2));
+        expect(
+          await next(),
+          isA<MessageReceipted>()
+              .having((e) => e.parts, 'parts', 0)
+              .having((e) => e.again, 'again', 1),
+        );
+        expect(await server.receiveBytes(), first);
+        expect(delivered, hasLength(1), reason: 'handed over once');
+        expect(log, ['session 100000000000004_1.0'], reason: 'ratchet kept');
       });
 
       test('a peer message from our own device is retried as peer', () async {

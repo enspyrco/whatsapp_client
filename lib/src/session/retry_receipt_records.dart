@@ -272,10 +272,25 @@ final class RetryRecordsLease {
     return issuance;
   }
 
+  /// Whether [key] ended [Delivered]: every part was handed over once.
+  bool delivered(RetryKey key) => switch (_entries[key]) {
+    Finished(ending: Delivered()) => true,
+    Finished() || Asking() || null => false,
+  };
+
   /// Notes that [key] ended as [ending], with [node] to answer any copy
-  /// that comes back, before it is sent.
+  /// that comes back, before it is sent, and gives back the ending kept.
+  /// [Delivered] is final: once a message is handed over, a later copy is
+  /// answered with its first receipt and never ends it again. A message
+  /// refused or given up on can still end delivered, if a sender's later
+  /// copy decrypts.
   Finished finish(RetryKey key, Ending ending, Node node) =>
-      _entries[key] = Finished._(ending, node);
+      switch (_entries[key]) {
+        final Finished kept when kept.ending is Delivered => kept,
+        Finished() ||
+        Asking() ||
+        null => _entries[key] = Finished._(ending, node),
+      };
 
   /// [stanza] (or the ack after it) was written as [frame] on this
   /// lease's connection.

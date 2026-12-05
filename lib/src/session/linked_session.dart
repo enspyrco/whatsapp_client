@@ -659,6 +659,11 @@ final class LinkedSession {
         waiting.completeError(MessageNotSent(id, SendFailure.connectionEnded));
       }
       _awaitingAcks.clear();
+      // Work already queued on the strand finishes first, so once the
+      // record is free and SessionEnded is out, nothing of this session
+      // still writes the stores: a caller that logs in again after it
+      // never has two strands on one Signal session store.
+      await _strand.run((_) async {});
       _lease.end();
       _emit(SessionEnded(await _connection.ended));
       await _events.close();
@@ -757,6 +762,7 @@ final class LinkedSession {
       return;
     }
     final fromUs = fromThisAccount(message, account);
+    final handedOverBefore = records.delivered(retryKeyOf(message));
     final group = SenderKeyName.of(message.from, address);
     var delivered = 0;
     var again = 0;
@@ -869,6 +875,11 @@ final class LinkedSession {
           // one already read and receipted as delivered.
           refused = 'part $index is not a waE2E.Message';
           break;
+        } else if (handedOverBefore) {
+          // A sender's re-encryption of a message already handed over: its
+          // session is kept, since the sender's ratchet moved, but the
+          // content is not handed over a second time.
+          again++;
         } else {
           if (content case E2EContent(:final message)) {
             protocolFromPeer |= message.hasProtocolMessage();
@@ -1019,7 +1030,9 @@ final class LinkedSession {
 
   /// Ends [message] as [ending] with [node]. A message the record holds
   /// keeps [node], recorded before it is sent, so a copy that comes back
-  /// gets the same answer; a message that never failed gets no entry.
+  /// gets the same answer; a message that never failed gets no entry. What
+  /// goes out is the ending the record kept, which for a message already
+  /// delivered is its first receipt.
   Future<void> _end(
     RetryRecordsLease records,
     IncomingMessage message,
@@ -1031,8 +1044,8 @@ final class LinkedSession {
       await _send(node);
       return;
     }
-    final finished = records.finish(key, ending, node);
-    await _handOff(records, finished.stanza, node);
+    final kept = records.finish(key, ending, node).stanza;
+    await _handOff(records, kept, kept.node);
   }
 
   /// Sends [node] for [kept] (its own stanza, or the ack after it), and
