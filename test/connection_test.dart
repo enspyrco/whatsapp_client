@@ -2,6 +2,7 @@
 // the Noise XX handshake over an in-memory socket, with a certificate chain
 // signed by a test root.
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
@@ -77,6 +78,73 @@ void main() {
     await connection.close();
   });
 
+  Node numbered(int n) => Node('iq', attributes: {'id': TextValue('$n')});
+
+  test('sends not awaited between them arrive in order, numbered', () async {
+    final (connection, server) = await connect();
+    final frames = [for (var n = 0; n < 40; n++) connection.send(numbered(n))];
+    expect(await Future.wait(frames), [for (var n = 1; n <= 40; n++) n]);
+    for (var n = 0; n < 40; n++) {
+      expect(await server.receive(), numbered(n));
+    }
+    await connection.close();
+  });
+
+  test('a send after the connection ended is ConnectionClosed', () async {
+    final (connection, _) = await connect();
+    await connection.close();
+    await expectLater(
+      connection.send(numbered(1)),
+      throwsA(isA<ConnectionClosed>().having((e) => e.cause, 'cause', null)),
+    );
+  });
+
+  test('a peer-closed socket gives ConnectionClosed, not an error', () async {
+    final (connection, _) = await connect();
+    socket.closed = true;
+    await expectLater(
+      connection.send(numbered(1)),
+      throwsA(
+        isA<ConnectionClosed>().having(
+          (e) => e.cause,
+          'cause',
+          isA<SocketClosed>(),
+        ),
+      ),
+    );
+    expect(await connection.ended, isA<SendFailedEnd>());
+  });
+
+  test('a failed write ends the connection and fails what was queued '
+      'behind it', () async {
+    final (connection, server) = await connect();
+    expect(await connection.send(numbered(1)), 1);
+    socket.failNextSend = const SocketException('broken pipe');
+    final failed = connection.send(numbered(2));
+    final queued = connection.send(numbered(3));
+    await expectLater(
+      failed,
+      throwsA(
+        isA<ConnectionClosed>().having(
+          (e) => e.cause,
+          'cause',
+          isA<SocketException>(),
+        ),
+      ),
+    );
+    await expectLater(queued, throwsA(isA<ConnectionClosed>()));
+    expect(
+      await connection.ended,
+      isA<SendFailedEnd>().having(
+        (e) => e.error,
+        'error',
+        isA<SocketException>(),
+      ),
+    );
+    expect(await server.receive(), numbered(1));
+    expect(socket.closed, isTrue);
+  });
+
   test('a stream error ends the connection with its code', () async {
     final (connection, server) = await connect();
     await server.sendCompressed(
@@ -120,5 +188,40 @@ void main() {
       ),
     );
     expect(socket.closed, isTrue);
+  });
+
+  group('the real websocket', () {
+    late HttpServer server;
+    late Uri uri;
+    final serverSockets = <WebSocket>[];
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.transform(WebSocketTransformer()).listen(serverSockets.add);
+      uri = Uri.parse('ws://127.0.0.1:${server.port}');
+    });
+
+    tearDown(() async {
+      for (final socket in serverSockets) {
+        await socket.close();
+      }
+      serverSockets.clear();
+      await server.close(force: true);
+    });
+
+    test('a send after its own close throws SocketClosed', () async {
+      final socket = await connectWebSocket(uri);
+      unawaited(socket.messages.drain<void>());
+      await socket.close();
+      expect(() => socket.send(Uint8List(1)), throwsA(isA<SocketClosed>()));
+    });
+
+    test('a send after the peer closed throws SocketClosed', () async {
+      final socket = await connectWebSocket(uri);
+      final done = socket.messages.drain<void>();
+      await serverSockets.single.close();
+      await done;
+      expect(() => socket.send(Uint8List(1)), throwsA(isA<SocketClosed>()));
+    });
   });
 }
