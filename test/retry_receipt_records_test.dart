@@ -255,6 +255,25 @@ void main() {
       );
     });
 
+    test('a delivered ending is final; a refused or abandoned one can still '
+        'end delivered', () {
+      final key = retryKeyOf(_copy('m', 0));
+      askAndSend(_copy('m', 0), 1, 1);
+      final receipt = lease.finish(key, const Delivered(), _stanza('receipt'));
+      expect(
+        lease.finish(key, const Refused(), _stanza('nack')),
+        same(receipt),
+      );
+      expect(lease.delivered(key), isTrue);
+
+      final other = retryKeyOf(_copy('n', 0));
+      askAndSend(_copy('n', 0), 1, 3);
+      lease.finish(other, const Refused(), _stanza('nack'));
+      expect(lease.delivered(other), isFalse);
+      lease.finish(other, const Delivered(), _stanza('receipt'));
+      expect(lease.delivered(other), isTrue);
+    });
+
     test('a full record leaves a new message untracked, and keeps every '
         'entry it has', () {
       records = RetryReceiptRecords(capacity: 2);
