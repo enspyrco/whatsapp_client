@@ -1,14 +1,16 @@
 # One retry try, one recorded fact
 
 Three rounds of the design-temper (docs/TEMPER-retry-try.md) each returned
-RECAST. This version folds in round 3's synthesis and Nick's rulings, and
-is built without a fourth round: the strike on the build is `/cage-match`
-on its PR. Fold 1 (entry lifetime, under "Capacity") is the one mechanism
-no round has struck.
+RECAST. This version folds in round 3's synthesis and Nick's rulings. It
+was built in https://github.com/intersyntactic/whatsapp_linked_device/pull/43,
+whose three cage-match rounds changed it in five places, folded in below:
+the lease is the session's whole view of the record, `Delivered` is final,
+a refused part keeps nothing, the session strand closes before
+`SessionEnded`, and a full record leaves the message on the server.
 
 Nick's rulings: the per-message record lives in memory, and only the key's
-given-at time goes to disk; a full record acks the copy and says so loudly
-(`MessageAbandoned`), rather than leaving it on the server.
+given-at time goes to disk; a full record sends nothing for a new copy,
+so the server keeps it and it comes again at the next login.
 
 ## The question to start from
 
@@ -53,53 +55,59 @@ again today (the tools exit on `SessionEnded`); the argument is the shape
 whatsapp_module copies. Process death forgets the record: a named
 tradeoff, with its own test.
 
-`start` calls `records.connected()`, which returns a lease carrying the
-number of this connection. The record refuses a second lease while one is
-open, so a second concurrent `start` with the same record fails at once,
-before it connects. The lease is released when the session ends.
+`start` calls `records.connected()`, which returns a `RetryRecordsLease`
+carrying the number of this connection. The record refuses a second lease
+while one is open, so a second concurrent `start` with the same record
+fails at once, before it connects. The lease is released when the session
+ends.
 
-The record is reachable only on the session strand. `_withSessions` hands
-it to its action as an argument, and nothing else holds it, so no code
-that runs outside the strand can read or change it. Copies are handled one
-at a time on the strand already (`_readNodes` awaits each node and
-`_receive` runs awaited inside `_withSessions`, linked_session.dart:649,
-672).
+The lease is the only way to read or change the record: `answer`, `ask`,
+`finish`, `handedOff`, `pingAnswered` and `offlineQueueEnded` are its
+methods, not the record's. Every fact about a send is judged against the
+lease's own connection number, so work an old session left queued can
+never be read against the next connection's frames. (Round 1 found a ping
+answered on an old connection confirming the new connection's frames.)
+
+The lease is reachable only on the session strand (`SessionStrand`). The
+strand hands it to each piece of work as an argument, and nothing else
+holds it, so no code that runs outside the strand can read or change it.
+Copies are handled one at a time on the strand. When the session ends,
+`SessionStrand.close()` takes no more work and waits for the work already
+taken; only then is the lease released and `SessionEnded` emitted. Work
+offered after the close fails with `ConnectionClosed` and runs nothing.
 
 ## The record
 
 ```
 RetryReceiptRecords
   entries:     Map<(chat, sender, id), RetryState>
-  connection:  int          // number of the current connection
+  capacity:    512
 
 sealed RetryState
-  Asking(List<Issuance> issued)   // oldest first, never empty
-  Finished(Terminal terminal)
+  Asking(List<Issuance> issued)            // oldest first, never empty
+  Finished(Ending ending, KeptStanza stanza)
 
 Issuance
   attempt:      1 .. retryReceiptLimit-1
   startedBy:    CopyHash     // the copy that made this issuance
-  receipt:      Node         // built once; every resend is these bytes
-  handedOff:    HandedOff?   // where the latest send of it went
+  receipt:      KeptStanza
 
-Terminal
-  how:          delivered | refused | abandoned(AbandonReason)
-  node:         Node         // the delivery receipt, ack or negative ack
-  handedOff:    HandedOff?
+sealed Ending
+  Delivered | Refused | Abandoned(RetriesSpent)
 
-HandedOff
-  connection:   int          // connection whose send of it succeeded
-  frame:        int          // that connection's frame number for it
+KeptStanza
+  node:         Node         // built once; every resend is these bytes
+  handedOff:    (connection, frame)?   // where its latest send went
   confirmedAt:  DateTime?    // when the server was known to have it
 ```
 
 The issuance holds the receipt node itself, not the inputs to build it.
 The inputs include the signed pre-key and the one-time key, and either can
 change after the issuance (a rotation, or `without(id)` spending the key),
-so rebuilding could give different bytes. `Finished` holds its terminal
-node for the same reason: a copy that comes back gets that same node
-again, so a refused message's failed negative ack is resent as a negative
-ack, never turned into a plain ack.
+so rebuilding could give different bytes. `Finished` holds its node (the
+delivery receipt, ack or negative ack) for the same reason: a copy that
+comes back gets that same node again, so a refused message's failed
+negative ack is resent as a negative ack, never turned into a plain ack.
 
 `handedOff.connection` answers "has this gone out on the connection we are
 on now?" A successful send means the bytes were queued on that socket, not
@@ -121,13 +129,13 @@ so frame order, Noise nonce order and number order are one order. The
 nonce is taken before an awaited encrypt (noise.dart:40). Today's Dart
 AES finishes in call order anyway, so the chain makes that order ours,
 not the library's. The keep-alive ping (every 20 to 30 seconds,
-linked_session.dart:1054) records its own frame number `p`. When its
+`LinkedSession._keepAlive`) records its own frame number `p`. When its
 answer arrives, the server has read every frame before `p`, since one
 WebSocket is one ordered stream. The record then stamps `confirmedAt =
 now` on every `HandedOff` of this connection with `frame < p`. No clock
 decides what the server has; the clock only measures the grace after.
 
-An entry's **latest frame** is its terminal node's `HandedOff` when
+An entry's **latest frame** is its kept node's `handedOff` when
 `Finished`, and its latest issuance's when `Asking`. The ack for the copy
 follows the receipt on the same strand, so its frame is later. The
 latest frame's `HandedOff` is stamped at the ack, not at the receipt.
@@ -146,15 +154,18 @@ latest frame's `HandedOff` is stamped at the ack, not at the receipt.
 - An entry whose latest frame was handed off on an earlier connection and
   never confirmed stays until its copy comes back (it is resent, and
   confirmed on this connection) or until this connection's offline marker
-  arrives. At the marker it counts as confirmed. This is the one place the
-  unchecked offline-queue claim is used, and if it is wrong the cost is a
-  restart's.
+  arrives. At the marker it is stamped confirmed, not dropped, and the
+  normal grace then applies, since a sender's late re-encryption may still
+  be on its way. This is the one place the unchecked offline-queue claim is
+  used, and if it is wrong the cost is a restart's.
 
-**A full map.** A new id that finds the map full is not tracked. Its copy
-is acked, and `MessageAbandoned(id, RecordFull())` is emitted: a loss the
-caller can see, never a stanza left stalling on the server. No existing
-entry is ever evicted. With the retirement above, a full map needs more
-than 512 failing messages inside an hour.
+**A full map.** A new id that finds the map full is not tracked, and
+nothing is sent for it: no retry receipt and no ack. The server keeps the
+copy and offers it again at the next login, when the map has usually
+drained, so the message is late rather than lost. The session emits
+`MessageNotRead(id, retryRecordFull)`, as it does for other messages left
+on the server. No existing entry is ever evicted. With the retirement
+above, a full map needs more than 512 failing messages inside an hour.
 
 ## Copy identity
 
@@ -175,17 +186,17 @@ under the old one.
 | S | Condition | Action |
 |---|---|---|
 | `Finished` | its node handed off on this connection | ack only |
-| `Finished` | otherwise | send its terminal node again |
+| `Finished` | otherwise | send its kept node again |
 | `Asking` | `h` is some issuance `I`'s `startedBy` | if `I` was handed off on this connection, ack only; else send `I.receipt` again, then the ack |
 | `Asking` | `h` new, `0 < c < latest.attempt` | a late answer to an earlier receipt: ack only |
 | `Asking` | `h` new, otherwise | new attempt `max(latest.attempt + 1, c + 1)` |
-| none, map full | | ack, `MessageAbandoned(RecordFull)` (see Capacity) |
+| none, map full | | send nothing, `MessageNotRead(retryRecordFull)` (see Capacity) |
 | none | | new attempt `c + 1` |
 
 A new attempt `n`:
 
 1. If `n >= retryReceiptLimit`: build the ack, store `S =
-   Finished(abandoned(RetriesSpent), ack)`, then send it. When the send
+   Finished(Abandoned(RetriesSpent), ack)`, then send it. When the send
    succeeds, `MessageAbandoned` is emitted, once, at that first handoff.
 2. Otherwise, if `n > 1` or the copy needs keys now, `giveDirectly` mints
    a key and `_keep` saves it with its `givenAt`. The receipt node is
@@ -195,19 +206,34 @@ A new attempt `n`:
    `RetryReceiptSent`, then send the ack.
 
 When a message that has an entry decrypts, its delivery receipt is built
-and stored as `Finished(delivered, receipt)` before it is sent; one that
+and stored as `Finished(Delivered, receipt)` before it is sent; one that
 decrypts but is refused (an invalid protobuf) stores its negative ack as
-`Finished(refused, nack)` (a message
-that never failed gets no entry). Keys given for it stay held: the sender
-may have started a session with one.
+`Finished(Refused, nack)` (a message that never failed gets no entry).
+Keys given for it stay held: the sender may have started a session with
+one.
 
-`MessageAbandoned` carries a sealed reason: `RetriesSpent(error)` or
-`RecordFull()`.
+**`Delivered` is final.** A sender re-encrypts once per retry receipt it
+gets, and does not deduplicate, so two copies can both decrypt. The
+second keeps its Signal session (the sender's ratchet moved), is counted
+under `again` rather than handed over, and is answered with the first
+receipt. A message `Refused` or `Abandoned` can still end `Delivered`, if
+a sender's later copy decrypts. Every ending was crossed with every kind
+of later copy (won't decrypt, duplicate, new decrypt), and this was the
+only case that changed an outcome.
+
+**A refused part keeps nothing.** No Signal session and no used pre-key is
+saved for it, so its copy is refused the same way every time, across
+logins and restarts. This differs from whatsmeow, which saves the session
+on a 491: a resent copy would then decrypt as a duplicate and be receipted
+as delivered. Cost: a refused first-contact pkmsg leaves its one-time
+pre-key held until task 107 retires it.
+
+`MessageAbandoned` carries `RetriesSpent(retries, error)`.
 
 ## When a send fails
 
 A send fails one way only: the connection is gone. Every send on this path
-(receipt, ack, terminal node) returns its frame number, or null when the
+(receipt, ack, ending node) returns its frame number, or null when the
 connection is gone.
 
 Round 3 had a second kind, a node that can't be encoded, answered with a
@@ -256,8 +282,10 @@ a key given before task 107 lands would otherwise have no birth time.
   limit.
 - **Count-less senders can spend attempts on duplicates** (Carnot). With
   no `count`, nothing says which receipt a new copy answers.
-- **A full map loses the new message, loudly** (Nick's ruling): ack and
-  `MessageAbandoned(RecordFull)`.
+- **A full map delays the new message** (Nick's ruling): nothing is sent,
+  and it comes again at the next login. If the map stays full, the server
+  keeps offering the same messages, as it does for any message left
+  unread.
 
 ## Tests (using task 108's fake that can fail a send)
 
@@ -282,10 +310,13 @@ a key given before task 107 lands would otherwise have no birth time.
   before it does not, even if its answer arrives after the ack went out.
 - Retirement on one connection: 2,000 failing messages over simulated
   hours (fake clock and pings), and the map never fills.
-- An unconfirmed entry from connection 1 is dropped at connection 2's
-  offline marker, and not before.
-- A full map: a new id gets an ack and `MessageAbandoned(RecordFull)`;
-  existing entries stay.
+- An unconfirmed entry from connection 1 is confirmed at connection 2's
+  offline marker, not before, and gone once the grace after it passes.
+- A full map: a new id gets nothing sent and
+  `MessageNotRead(retryRecordFull)`; existing entries stay.
+- A sender's second re-encryption of a delivered message is not handed
+  over again.
+- Work offered to a closed session strand fails and runs nothing.
 - A send that fails (the fake socket's `failNextSend`): the connection
   closes and the record is unchanged.
 - A second `start` with a record whose lease is open fails before
