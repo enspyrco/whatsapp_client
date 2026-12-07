@@ -154,6 +154,14 @@ final class RetryReceiptSent extends SessionEvent {
   final bool withKeys;
 }
 
+/// The one-time pre-keys [preKeys], given directly in retry receipts, were
+/// held for [givenKeyLife] unused and are now deleted here.
+final class GivenPreKeysRetired extends SessionEvent {
+  const GivenPreKeysRetired(this.preKeys);
+
+  final List<PreKeyId> preKeys;
+}
+
 /// The message [id] would not decrypt and was acked unread once its
 /// retries were spent, so it is gone. Emitted once, when the ack goes out.
 final class MessageAbandoned extends SessionEvent {
@@ -363,6 +371,10 @@ final class LinkedSession {
   late final InfoQueries _queries;
   Future<void>? _uploading;
   bool _closed = false;
+
+  /// Whether the server has sent everything it held for this device, so a
+  /// sender's answer with a directly given key can no longer be waiting.
+  bool _offlineQueueEnded = false;
 
   /// Work that loads and saves Signal sessions and pre-keys, one piece at
   /// a time; the only way to the retry record.
@@ -707,6 +719,8 @@ final class LinkedSession {
         final now = _clock();
         await _strand.run((records) async => records.offlineQueueEnded(now));
         _emit(OfflineQueueSent(count));
+        _offlineQueueEnded = true;
+        await _retireGivenKeys(now);
         continue;
       }
       if (ServerNotification.parse(node) case final notification?) {
@@ -1169,6 +1183,14 @@ final class LinkedSession {
     _emit(PreKeysUploaded(batch.length, batch.first.id, batch.last.id));
   }
 
+  /// Deletes the directly given keys held for [givenKeyLife] at [now].
+  Future<void> _retireGivenKeys(DateTime now) => _strand.run((_) async {
+    final (held, retired) = _credentials.oneTimePreKeys.retireGiven(now);
+    if (retired.isEmpty) return;
+    await _keep(_credentials.withOneTimePreKeys(held));
+    _emit(GivenPreKeysRetired(retired));
+  });
+
   Future<void> _keep(DeviceCredentials credentials) async {
     await _save(credentials);
     _credentials = credentials;
@@ -1188,6 +1210,7 @@ final class LinkedSession {
         );
         final now = _clock();
         await _strand.run((records) async => records.pingAnswered(frame, now));
+        if (_offlineQueueEnded) await _retireGivenKeys(now);
       });
     }
   }

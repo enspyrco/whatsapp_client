@@ -64,6 +64,7 @@ Future<void> main() async {
           MessageReceipted() ||
           SenderKeyKept() ||
           OneTimePreKeyUsed() ||
+          GivenPreKeysRetired() ||
           IdentityChanged() ||
           MessageNotRead() ||
           RetryReceiptSent() ||

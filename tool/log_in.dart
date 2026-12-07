@@ -151,6 +151,10 @@ Future<void> main(List<String> arguments) async {
         stdout.writeln('$now sender key $keyId kept from $id: $group');
       case OneTimePreKeyUsed(:final id, :final preKey):
         stdout.writeln('$now one-time pre-key ${preKey.value} used by $id');
+      case GivenPreKeysRetired(:final preKeys):
+        stdout.writeln(
+          '$now retired directly given pre-keys ${preKeys.join(',')}',
+        );
       case IdentityChanged(:final device):
         stdout.writeln('$now identity key changed, now trusted: $device');
       case MessageNotRead(:final id, :final reason, :final detail):
