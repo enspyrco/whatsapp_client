@@ -116,7 +116,7 @@ Future<void> main(List<String> arguments) async {
         );
       case PreKeysUploaded(:final ids):
         stdout.writeln(
-          '$now uploaded ${ids.length} pre-keys, the first id ${ids.first}',
+          '$now uploaded ${ids.length} pre-keys, ids ${ids.join(' ')}',
         );
       case MarkedActive():
         stdout.writeln('$now marked active');

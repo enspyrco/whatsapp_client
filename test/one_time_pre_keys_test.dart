@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
 import 'package:test/test.dart';
 
 import 'support/pair_success_fixture.dart';
@@ -78,7 +77,6 @@ void main() {
       final (held, batch) = (await OneTimePreKeys.none().nextUpload(4))!;
       final (saved, given) = await giveKey(
         held.uploaded([batch[0].id, batch[1].id]),
-        testSender,
         _givenAt,
       );
       final restored = await OneTimePreKeys.fromJson(await _roundTrip(saved));
@@ -88,16 +86,11 @@ void main() {
       }
       expect(restored.givenAt(given.id), _givenAt);
       expect(ids(await _batch(restored, 3)), [3, 4, 6]);
-      expect(
-        restored.refusalFor(testSender, limits: (perSender: 1, overall: 9)),
-        GivenKeyRefusal.senderLimit,
-        reason: 'the sender is kept',
-      );
     });
 
     test('a key given directly is held but never uploaded', () async {
       final (held, batch) = (await OneTimePreKeys.none().nextUpload(2))!;
-      final (given, key) = await giveKey(held, testSender, _givenAt);
+      final (given, key) = await giveKey(held, _givenAt);
       expect(key.id, _id(3));
       expect(given[key.id]?.publicKey, key.publicKey);
       final (withMore, next) = (await given.nextUpload(2))!;
@@ -111,9 +104,9 @@ void main() {
     test('a key given directly retires once held for its whole life, and '
         'no uploadable key ever does', () async {
       final (held, batch) = (await OneTimePreKeys.none().nextUpload(2))!;
-      final (first, a) = await giveKey(held, testSender, _givenAt);
+      final (first, a) = await giveKey(held, _givenAt);
       final later = _givenAt.add(const Duration(hours: 1));
-      final (both, b) = await giveKey(first, testSender, later);
+      final (both, b) = await giveKey(first, later);
       final lastMoment = _givenAt.add(givenKeyLife);
 
       final (same, none) = both.retireGiven(
@@ -163,7 +156,7 @@ void main() {
         stored(next: 0xffffff, keyIds: [1, 2]),
       );
       expect(ids(await _batch(held, 2)), [0xffffff, 3]);
-      final (_, given) = await giveKey(held, testSender, _givenAt);
+      final (_, given) = await giveKey(held, _givenAt);
       expect(given.id, _id(0xffffff));
     });
 
@@ -183,14 +176,7 @@ void main() {
       expect(ids(batch), [1, 2, 3], reason: 'as many as there are ids');
       final full = held.uploaded(ids(batch).map(_id));
       expect(await full.nextUpload(5), isNull, reason: 'never an empty batch');
-      expect(
-        await full.giveTo(testSender, _givenAt),
-        isA<KeyNotGiven>().having(
-          (n) => n.refusal,
-          'refusal',
-          GivenKeyRefusal.idsFull,
-        ),
-      );
+      expect(await full.giveDirectly(_givenAt), isNull);
     });
 
     test('marking an upload survives the wrap', () async {
@@ -202,91 +188,9 @@ void main() {
     });
   });
 
-  group('limits on keys given', () {
-    test('a ninth key to one sender is refused, its eight all held, and '
-        'another sender still gets one', () async {
-      var held = OneTimePreKeys.none();
-      final given = <OneTimePreKey>[];
-      for (var i = 0; i < defaultGivenKeyLimits.perSender; i++) {
-        final (more, key) = await giveKey(held, testSender, _givenAt);
-        held = more;
-        given.add(key);
-      }
-      final ninth = await held.giveTo(testSender, _givenAt);
-      expect(
-        ninth,
-        isA<KeyNotGiven>().having(
-          (n) => n.refusal,
-          'refusal',
-          GivenKeyRefusal.senderLimit,
-        ),
-      );
-      for (final key in given) {
-        expect(held[key.id], isNotNull);
-      }
-      expect(await held.giveTo(senderNumbered(2), _givenAt), isA<KeyGiven>());
-    });
-
-    test('the device-wide limit refuses every sender until a key ages '
-        'out', () async {
-      const limits = (perSender: 8, overall: 3);
-      var held = OneTimePreKeys.none();
-      for (var device = 1; device <= 3; device++) {
-        final at = _givenAt.add(Duration(hours: device));
-        (held, _) = await giveKey(
-          held,
-          senderNumbered(device),
-          at,
-          limits: limits,
-        );
-      }
-      final refused = await held.giveTo(
-        senderNumbered(4),
-        _givenAt,
-        limits: limits,
-      );
-      expect(
-        refused,
-        isA<KeyNotGiven>().having(
-          (n) => n.refusal,
-          'refusal',
-          GivenKeyRefusal.deviceLimit,
-        ),
-      );
-      expect(held.refusalFor(senderNumbered(4), limits: limits), isNotNull);
-      final (aged, retired) = held.retireGiven(
-        _givenAt.add(givenKeyLife).add(const Duration(hours: 1)),
-      );
-      expect(retired, hasLength(1));
-      expect(
-        await aged.giveTo(senderNumbered(4), _givenAt, limits: limits),
-        isA<KeyGiven>(),
-      );
-    });
-
-    test('a flood from one device holds its eight and no more', () async {
-      var held = OneTimePreKeys.none();
-      var givenCount = 0;
-      for (var i = 0; i < 10000; i++) {
-        if (await held.giveTo(testSender, _givenAt) case KeyGiven(
-          held: final more,
-        )) {
-          held = more;
-          givenCount++;
-        }
-      }
-      expect(givenCount, defaultGivenKeyLimits.perSender);
-      expect(await held.giveTo(senderNumbered(2), _givenAt), isA<KeyGiven>());
-    });
-  });
-
   group('reading', () {
     Future<JsonObject> withGiven() async {
-      final (held, _) = await giveKey(
-        await uploadedKeys(1),
-        testSender,
-        _givenAt,
-      );
+      final (held, _) = await giveKey(await uploadedKeys(1), _givenAt);
       return _roundTrip(held);
     }
 
@@ -299,7 +203,6 @@ void main() {
 
     for (final (list, field) in [
       ('keys', 'uploaded'),
-      ('givenDirectly', 'sender'),
       ('givenDirectly', 'givenAt'),
     ]) {
       test('refuses an entry of $list without $field', () async {
@@ -309,20 +212,6 @@ void main() {
         );
       });
     }
-
-    test('refuses a given key whose sender is no address', () async {
-      final json = await withGiven();
-      final bad = json.withFields({
-        'givenDirectly': [
-          for (final entry in json.objects('givenDirectly'))
-            entry.withFields({'sender': 'not an address'}),
-        ],
-      });
-      await expectLater(
-        OneTimePreKeys.fromJson(bad),
-        throwsA(isA<JsonFieldException>()),
-      );
-    });
 
     test('refuses an id held twice, in one list or both', () async {
       final json = await withGiven();
@@ -355,17 +244,6 @@ void main() {
           OneTimePreKeys.fromJson(bad),
           throwsA(isA<JsonFieldException>()),
         );
-      }
-    });
-  });
-
-  group('SignalAddress', () {
-    test('reads back what it writes', () {
-      for (final text in ['61400000009.1', '123456_1.0', 'abc.255']) {
-        expect('${SignalAddress.parse(text)}', text);
-      }
-      for (final text in ['61400000009', '.1', 'a.256', 'a b.1', 'a_.1']) {
-        expect(SignalAddress.parse(text), isNull, reason: text);
       }
     });
   });

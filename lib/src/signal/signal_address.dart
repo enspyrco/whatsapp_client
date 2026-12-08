@@ -46,17 +46,6 @@ final class SignalAddress {
   /// A file name for it: the name, a dot, the device.
   String get fileName => '$name.$device';
 
-  /// The address [text] names, as [toString] writes it, or null when it is
-  /// not one.
-  static SignalAddress? parse(String text) {
-    final match = _written.firstMatch(text);
-    if (match == null) return null;
-    final device = int.parse(match[2]!); // the pattern matched both groups
-    return device <= 255 ? SignalAddress._(match[1]!, device) : null;
-  }
-
-  static final _written = RegExp(r'^([0-9A-Za-z]+(?:_[0-9]+)?)\.([0-9]{1,3})$');
-
   @override
   bool operator ==(Object other) =>
       other is SignalAddress && other.name == name && other.device == device;

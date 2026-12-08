@@ -9,8 +9,6 @@ import 'dart:typed_data';
 import 'package:checked_json/checked_json.dart';
 import 'package:cryptography/cryptography.dart';
 
-import 'signal_address.dart';
-
 final _x25519 = X25519();
 
 /// A one-time pre-key's number: 1 to 0xffffff, since the wire carries three
@@ -78,7 +76,7 @@ final class OneTimePreKey {
 /// A key is generated and saved before it is uploaded, so a crash between
 /// the two never leaves the server holding a key this device has lost. Keys
 /// saved but not yet uploaded go out in the next upload, as in whatsmeow.
-/// A key [giveTo] made goes to one sender in a retry receipt. It is kept
+/// A key [giveDirectly] made goes to one sender in a retry receipt. It is kept
 /// apart from the keys for upload, so no upload can include it and the
 /// server can never hand it to anyone else.
 ///
@@ -113,14 +111,6 @@ final class OneTimePreKeys {
 
   /// How many of the held keys the server has been sent.
   int get uploadedCount => _keys.where((held) => held.uploaded).length;
-
-  late final Map<SignalAddress, int> _givenPerSender = () {
-    final counts = <SignalAddress, int>{};
-    for (final given in _given) {
-      counts.update(given.sender, (count) => count + 1, ifAbsent: () => 1);
-    }
-    return counts;
-  }();
 
   /// The key numbered [id], or null when this device does not hold it.
   OneTimePreKey? operator [](PreKeyId id) {
@@ -186,38 +176,17 @@ final class OneTimePreKeys {
     );
   }
 
-  /// Why a key can't be given to [sender] now, or null when one can.
-  GivenKeyRefusal? refusalFor(
-    SignalAddress sender, {
-    GivenKeyLimits limits = defaultGivenKeyLimits,
-  }) {
-    if (_keys.length + _given.length >= _lastId) {
-      return GivenKeyRefusal.idsFull;
-    }
-    if (_given.length >= limits.overall) return GivenKeyRefusal.deviceLimit;
-    if ((_givenPerSender[sender] ?? 0) >= limits.perSender) {
-      return GivenKeyRefusal.senderLimit;
-    }
-    return null;
-  }
-
-  /// A fresh key to give [sender] directly, in a retry receipt, at [now]:
-  /// whatsmeow's GenOnePreKey, within [limits]. The returned store holds
-  /// it; save it before the key goes out.
-  Future<KeyOffer> giveTo(
-    SignalAddress sender,
-    DateTime now, {
-    GivenKeyLimits limits = defaultGivenKeyLimits,
-  }) async {
-    if (refusalFor(sender, limits: limits) case final refusal?) {
-      return KeyNotGiven(refusal);
-    }
-    // refusalFor found fewer keys held than ids, so one is free.
+  /// A fresh key to give one sender directly, in a retry receipt, at
+  /// [now]: whatsmeow's GenOnePreKey. The returned store holds it; save it
+  /// before the key goes out. Null when every id is held.
+  Future<(OneTimePreKeys, OneTimePreKey)?> giveDirectly(DateTime now) async {
+    // With no id free, _freeIds would walk the whole id space to say so.
+    if (_keys.length + _given.length >= _lastId) return null;
     final key = await OneTimePreKey.generate(_freeIds().first);
-    return KeyGiven(
+    return (
       OneTimePreKeys._(_keys, _after(key.id), [
         ..._given,
-        (key: key, sender: sender, givenAt: now),
+        (key: key, givenAt: now),
       ], _lastId),
       key,
     );
@@ -298,9 +267,6 @@ final class OneTimePreKeys {
       for (final entry in json.objects('givenDirectly'))
         (
           key: await read('givenDirectly', entry),
-          sender:
-              SignalAddress.parse(entry.string('sender')) ??
-              (throw JsonFieldException('sender', 'a Signal address')),
           givenAt: DateTime.fromMillisecondsSinceEpoch(
             entry.integer('givenAt'),
             isUtc: true,
@@ -325,7 +291,6 @@ final class OneTimePreKeys {
       for (final given in _given)
         {
           ...await _entry(given.key),
-          'sender': '${given.sender}',
           'givenAt': given.givenAt.millisecondsSinceEpoch,
         },
     ],
@@ -342,51 +307,7 @@ typedef UploadKey = ({OneTimePreKey key, bool uploaded});
 
 /// A key given to one sender directly, and when: the moment its public
 /// half was offered, not an expiry.
-typedef GivenKey = ({
-  OneTimePreKey key,
-  SignalAddress sender,
-  DateTime givenAt,
-});
-
-/// How many directly given keys may be held at once: per sender device,
-/// and for this device. At a limit nothing is made and nothing retired;
-/// the caller waits for a key to be used or to age out.
-typedef GivenKeyLimits = ({int perSender, int overall});
-
-/// Two full runs of retry tries from one device; ~1.8 MB of keys held.
-const GivenKeyLimits defaultGivenKeyLimits = (perSender: 8, overall: 16384);
-
-/// Why no key could be given.
-enum GivenKeyRefusal {
-  /// The sender holds its share of [GivenKeyLimits.perSender]: it ages out.
-  senderLimit,
-
-  /// The device holds [GivenKeyLimits.overall]: it ages out.
-  deviceLimit,
-
-  /// Every pre-key id is held: only a used or retired key frees one.
-  idsFull,
-}
-
-/// What [OneTimePreKeys.giveTo] answered.
-sealed class KeyOffer {
-  const KeyOffer();
-}
-
-/// [key] goes to the sender; [held] is the store that holds it.
-final class KeyGiven extends KeyOffer {
-  const KeyGiven(this.held, this.key);
-
-  final OneTimePreKeys held;
-  final OneTimePreKey key;
-}
-
-/// No key, for [refusal]; the store is unchanged.
-final class KeyNotGiven extends KeyOffer {
-  const KeyNotGiven(this.refusal);
-
-  final GivenKeyRefusal refusal;
-}
+typedef GivenKey = ({OneTimePreKey key, DateTime givenAt});
 
 /// How long a directly given key stays usable. The retry receipt carrying
 /// it can wait up to 30 days in an offline sender's queue on WhatsApp's

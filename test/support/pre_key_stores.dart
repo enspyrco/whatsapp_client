@@ -1,6 +1,5 @@
 // One-time pre-key stores built the way a session builds them.
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
 
 /// [held] with [count] more keys made and accepted by the server.
 Future<OneTimePreKeys> withUploaded(OneTimePreKeys held, int count) async {
@@ -15,21 +14,11 @@ Future<OneTimePreKeys> uploadedKeys(int count) =>
 
 /// The id the next key made in [held] gets.
 Future<PreKeyId> nextFreshId(OneTimePreKeys held) async =>
-    (await giveKey(held, testSender, DateTime.utc(2026))).$2.id;
+    (await giveKey(held, DateTime.utc(2026))).$2.id;
 
-/// [held] with a key given to [sender] at [at], which the limits allow.
+/// [held] with a key given directly at [at]; there must be a free id.
 Future<(OneTimePreKeys, OneTimePreKey)> giveKey(
   OneTimePreKeys held,
-  SignalAddress sender,
-  DateTime at, {
-  GivenKeyLimits limits = defaultGivenKeyLimits,
-}) async => switch (await held.giveTo(sender, at, limits: limits)) {
-  KeyGiven(:final held, :final key) => (held, key),
-  KeyNotGiven(:final refusal) => throw StateError('refused: $refusal'),
-};
-
-/// A sender device's address.
-SignalAddress senderNumbered(int device) =>
-    SignalAddress.parse('61400000009.$device')!;
-
-final testSender = senderNumbered(1);
+  DateTime at,
+) async =>
+    await held.giveDirectly(at) ?? (throw StateError('every pre-key id held'));
