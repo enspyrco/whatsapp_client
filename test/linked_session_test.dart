@@ -130,7 +130,7 @@ void main() {
     RetryReceiptRecords? records,
     Future<void> Function(Duration)? sleep,
     DateTime Function()? clock,
-    GivenKeyLimits limits = givenKeyLimits,
+    GivenKeyLimits limits = defaultGivenKeyLimits,
   }) async {
     final keys = credentials.keys;
     final starting = LinkedSession.start(
@@ -530,9 +530,14 @@ void main() {
     /// What a [_Fake.senderKey] part carries.
     var distribution = <int>[];
 
+    /// How many credentials saves succeed before one throws, as a full disk
+    /// would; null for never.
+    int? savesBeforeFailure;
+
     setUp(() async {
       log = [];
       delivered = [];
+      savesBeforeFailure = null;
       sessions = _Sessions(log);
       senderKeys = _SenderKeys(log);
       credentials = credentials.withOneTimePreKeys(await uploadedKeys(10));
@@ -551,9 +556,13 @@ void main() {
       RetryReceiptRecords? records,
       Future<void> Function(Duration)? sleep,
       DateTime Function()? clock,
-      GivenKeyLimits limits = givenKeyLimits,
+      GivenKeyLimits limits = defaultGivenKeyLimits,
     }) => start(
       save: (c) async {
+        if (savesBeforeFailure case final left?) {
+          savesBeforeFailure = left - 1;
+          if (left == 0) throw const FileSystemException('disk full');
+        }
         log.add('credentials');
         saved.add(c);
       },
@@ -1079,6 +1088,110 @@ void main() {
               'detail',
               'this device holds 1 given keys',
             ),
+          );
+        });
+
+        test('a deferred copy whose answer fails to save stays deferred, and '
+            'is answered at the next freed key', () async {
+          await phoneHoldsKey7();
+          final server = await startReceiving(limits: onePerSender);
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.badMac], retryCount: 1),
+          );
+          expect(await next(), notRead('m5', NotReadReason.givenKeyLimit));
+          // m1's own save (dropping key 7) goes through; the save of the
+          // key made for m5 fails.
+          savesBeforeFailure = 1;
+          await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
+          expect(await next(), isA<OneTimePreKeyUsed>());
+          expect(await next(), isA<MessageReceipted>());
+          expect(
+            await next(),
+            isA<SessionTrouble>().having(
+              (e) => e.doing,
+              'doing',
+              'answering message m5',
+            ),
+          );
+          // Key 7 again: no longer held, but a use marks a key freed, which
+          // is when deferred copies are tried.
+          await server.send(_message('m2', _ownPhone, [_Fake.preKey]));
+          expect(await next(), isA<OneTimePreKeyUsed>());
+          expect(await next(), isA<MessageReceipted>());
+          expect(
+            await next(),
+            retried('m5', 2).having((e) => e.withKeys, 'withKeys', isTrue),
+          );
+        });
+
+        test('a deferred copy of a message since delivered is never '
+            'answered', () async {
+          await phoneHoldsKey7();
+          final server = await startReceiving(limits: onePerSender);
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.badMac], retryCount: 1),
+          );
+          expect(await next(), notRead('m5', NotReadReason.givenKeyLimit));
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.protocol], copy: 1),
+          );
+          expect(
+            await next(),
+            isA<MessageReceipted>().having((e) => e.id, 'id', 'm5'),
+          );
+          await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
+          expect(await next(), isA<OneTimePreKeyUsed>());
+          expect(await next(), isA<MessageReceipted>());
+          await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+          expect(
+            await next(),
+            isA<MessageReceipted>().having((e) => e.id, 'id', 'm7'),
+            reason: 'no retry receipt, and no key, for the delivered m5',
+          );
+          expect(
+            session().credentials.oneTimePreKeys.refusalFor(
+              phone,
+              limits: onePerSender,
+            ),
+            isNull,
+            reason: 'no key was given for it',
+          );
+        });
+
+        test('one sender gets no more deferred copies remembered than its '
+            'key limit, and the event says the rest wait for the next '
+            'login', () async {
+          await phoneHoldsKey7();
+          final server = await startReceiving(limits: onePerSender);
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.badMac], retryCount: 1),
+          );
+          expect(
+            await next(),
+            notRead(
+              'm5',
+              NotReadReason.givenKeyLimit,
+            ).having((e) => e.detail, 'detail', isNot(contains('next login'))),
+          );
+          await server.send(
+            _message('m6', _ownPhone, [_Fake.badMac], retryCount: 1),
+          );
+          expect(
+            await next(),
+            notRead(
+              'm6',
+              NotReadReason.givenKeyLimit,
+            ).having((e) => e.detail, 'detail', contains('next login')),
+          );
+          await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
+          expect(await next(), isA<OneTimePreKeyUsed>());
+          expect(await next(), isA<MessageReceipted>());
+          expect(await next(), retried('m5', 2));
+          await server.send(_message('m7', _ownPhone, [_Fake.protocol]));
+          expect(
+            await next(),
+            isA<MessageReceipted>().having((e) => e.id, 'id', 'm7'),
+            reason: 'm6 was not remembered',
           );
         });
 

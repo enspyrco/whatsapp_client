@@ -207,7 +207,7 @@ void main() {
         'another sender still gets one', () async {
       var held = OneTimePreKeys.none();
       final given = <OneTimePreKey>[];
-      for (var i = 0; i < givenKeyLimits.perSender; i++) {
+      for (var i = 0; i < defaultGivenKeyLimits.perSender; i++) {
         final (more, key) = await giveKey(held, testSender, _givenAt);
         held = more;
         given.add(key);
@@ -275,7 +275,7 @@ void main() {
           givenCount++;
         }
       }
-      expect(givenCount, givenKeyLimits.perSender);
+      expect(givenCount, defaultGivenKeyLimits.perSender);
       expect(await held.giveTo(senderNumbered(2), _givenAt), isA<KeyGiven>());
     });
   });

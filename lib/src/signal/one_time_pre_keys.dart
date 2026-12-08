@@ -3,6 +3,7 @@
 // session, and whose private halves wait here until that session's first
 // message arrives. Modelled on whatsmeow 19d6135's prekey store.
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
@@ -90,7 +91,8 @@ final class OneTimePreKeys {
   OneTimePreKeys._(this._keys, this._next, this._given, this._lastId);
 
   /// None yet: the first key will be [PreKeyId.first]. [lastId] narrows the
-  /// ids in use, so a test can run out of them.
+  /// ids in use, so a test can run out of them; it is not saved, and a
+  /// store read back from JSON uses every id.
   factory OneTimePreKeys.none({int lastId = PreKeyId.largest}) {
     RangeError.checkValueInInterval(lastId, 1, PreKeyId.largest, 'lastId');
     return OneTimePreKeys._(const [], PreKeyId.first, const [], lastId);
@@ -165,8 +167,10 @@ final class OneTimePreKeys {
       for (final held in _keys)
         if (!held.uploaded) held.key,
     ].take(count).toList();
+    // With no id free, _freeIds would walk the whole id space to say so.
+    final room = _lastId - _keys.length - _given.length;
     final fresh = [
-      for (final id in _freeIds().take(count - waiting.length))
+      for (final id in _freeIds().take(min(count - waiting.length, room)))
         await OneTimePreKey.generate(id),
     ];
     final batch = [...waiting, ...fresh];
@@ -185,7 +189,7 @@ final class OneTimePreKeys {
   /// Why a key can't be given to [sender] now, or null when one can.
   GivenKeyRefusal? refusalFor(
     SignalAddress sender, {
-    GivenKeyLimits limits = givenKeyLimits,
+    GivenKeyLimits limits = defaultGivenKeyLimits,
   }) {
     if (_keys.length + _given.length >= _lastId) {
       return GivenKeyRefusal.idsFull;
@@ -203,7 +207,7 @@ final class OneTimePreKeys {
   Future<KeyOffer> giveTo(
     SignalAddress sender,
     DateTime now, {
-    GivenKeyLimits limits = givenKeyLimits,
+    GivenKeyLimits limits = defaultGivenKeyLimits,
   }) async {
     if (refusalFor(sender, limits: limits) case final refusal?) {
       return KeyNotGiven(refusal);
@@ -350,7 +354,7 @@ typedef GivenKey = ({
 typedef GivenKeyLimits = ({int perSender, int overall});
 
 /// Two full runs of retry tries from one device; ~1.8 MB of keys held.
-const GivenKeyLimits givenKeyLimits = (perSender: 8, overall: 16384);
+const GivenKeyLimits defaultGivenKeyLimits = (perSender: 8, overall: 16384);
 
 /// Why no key could be given.
 enum GivenKeyRefusal {

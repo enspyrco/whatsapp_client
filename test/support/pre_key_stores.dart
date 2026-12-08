@@ -22,7 +22,7 @@ Future<(OneTimePreKeys, OneTimePreKey)> giveKey(
   OneTimePreKeys held,
   SignalAddress sender,
   DateTime at, {
-  GivenKeyLimits limits = givenKeyLimits,
+  GivenKeyLimits limits = defaultGivenKeyLimits,
 }) async => switch (await held.giveTo(sender, at, limits: limits)) {
   KeyGiven(:final held, :final key) => (held, key),
   KeyNotGiven(:final refusal) => throw StateError('refused: $refusal'),

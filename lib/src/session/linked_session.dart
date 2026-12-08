@@ -200,11 +200,13 @@ enum NotReadReason {
 
   /// It would not decrypt, and its next try needs a one-time pre-key, but
   /// the sender or this device holds as many given keys as allowed. It is
-  /// answered on this connection once one is used or ages out.
+  /// answered on this connection once one is used or ages out, unless too
+  /// many copies are waiting, which [MessageNotRead.detail] says.
   givenKeyLimit,
 
   /// It would not decrypt, and its next try needs a one-time pre-key, but
-  /// every pre-key id is held. Only a used or retired key frees one.
+  /// every pre-key id is held. Only a used or retired key frees one; it is
+  /// waited for as [givenKeyLimit] is.
   preKeyIdsFull,
 }
 
@@ -452,7 +454,7 @@ final class LinkedSession {
     DateTime Function() clock = DateTime.now,
     Future<X25519KeyPair> Function()? newKeyPair,
     RetryReceiptRecords? retryRecords,
-    GivenKeyLimits givenKeyLimits = givenKeyLimits,
+    GivenKeyLimits givenKeyLimits = defaultGivenKeyLimits,
   }) async {
     final account = credentials.account;
     if (account == null) {
@@ -1102,9 +1104,11 @@ final class LinkedSession {
     }
   }
 
-  /// Leaves [deferred] unanswered and remembers it, once and up to the
-  /// record's capacity, to answer when a key frees. Past that, the server
-  /// still holds it for the next login.
+  /// Leaves [deferred] unanswered and remembers it to answer when a key
+  /// frees: once, at most [GivenKeyLimits.perSender] per sender, and at
+  /// most the record's capacity in all, so one sender can't crowd out the
+  /// rest. A copy not remembered waits on the server for the next login,
+  /// and its event says so.
   void _defer(
     RetryRecordsLease records,
     _DeferredCopy deferred,
@@ -1115,56 +1119,71 @@ final class LinkedSession {
       (other) =>
           other.copy == deferred.copy && retryKeyOf(other.message) == key,
     );
-    if (!known && _deferred.length < records.capacity) _deferred.add(deferred);
+    final fromSender = _deferred
+        .where((other) => other.sender == deferred.sender)
+        .length;
+    final remembered =
+        known ||
+        (fromSender < _givenKeyLimits.perSender &&
+            _deferred.length < records.capacity);
+    if (remembered && !known) _deferred.add(deferred);
+    final why = switch (refusal) {
+      GivenKeyRefusal.senderLimit =>
+        '${deferred.sender} holds ${_givenKeyLimits.perSender} given keys',
+      GivenKeyRefusal.deviceLimit =>
+        'this device holds ${_givenKeyLimits.overall} given keys',
+      GivenKeyRefusal.idsFull => 'every pre-key id is held',
+    };
     _emit(
-      MessageNotRead(
-        deferred.message.id,
-        switch (refusal) {
-          GivenKeyRefusal.senderLimit ||
-          GivenKeyRefusal.deviceLimit => NotReadReason.givenKeyLimit,
-          GivenKeyRefusal.idsFull => NotReadReason.preKeyIdsFull,
-        },
-        switch (refusal) {
-          GivenKeyRefusal.senderLimit =>
-            '${deferred.sender} holds ${_givenKeyLimits.perSender} given keys',
-          GivenKeyRefusal.deviceLimit =>
-            'this device holds ${_givenKeyLimits.overall} given keys',
-          GivenKeyRefusal.idsFull => 'every pre-key id is held',
-        },
-      ),
+      MessageNotRead(deferred.message.id, switch (refusal) {
+        GivenKeyRefusal.senderLimit ||
+        GivenKeyRefusal.deviceLimit => NotReadReason.givenKeyLimit,
+        GivenKeyRefusal.idsFull => NotReadReason.preKeyIdsFull,
+      }, remembered ? why : '$why; too many waiting, so not until next login'),
     );
   }
 
   /// Answers the deferred copies again, oldest first, when a key has been
   /// used or retired since they were last tried. A copy whose sender still
-  /// can't be given a key stays deferred without a new event.
+  /// can't be given a key stays deferred without a new event; so does one
+  /// whose answer fails, to be tried at the next freed key. Whatever
+  /// happens, no copy leaves the list except by being answered.
   Future<void> _answerDeferred(RetryRecordsLease records) async {
     if (!_keyFreed) return;
     _keyFreed = false;
     final waiting = [..._deferred];
     _deferred.clear();
-    for (final deferred in waiting) {
-      if (_credentials.oneTimePreKeys.refusalFor(
+    var next = 0;
+    try {
+      for (; next < waiting.length; next++) {
+        final deferred = waiting[next];
+        if (_credentials.oneTimePreKeys.refusalFor(
+              deferred.sender,
+              limits: _givenKeyLimits,
+            ) !=
+            null) {
+          _deferred.add(deferred);
+          continue;
+        }
+        try {
+          await _answerUndecryptable(
+            records,
+            deferred.message,
             deferred.sender,
-            limits: _givenKeyLimits,
-          ) !=
-          null) {
-        _deferred.add(deferred);
-        continue;
+            deferred.error,
+            withKeys: deferred.withKeys,
+          );
+        } on Exception catch (error) {
+          _deferred.add(deferred);
+          _emit(
+            SessionTrouble('answering message ${deferred.message.id}', error),
+          );
+        }
       }
-      try {
-        await _answerUndecryptable(
-          records,
-          deferred.message,
-          deferred.sender,
-          deferred.error,
-          withKeys: deferred.withKeys,
-        );
-      } on Exception catch (error) {
-        _emit(
-          SessionTrouble('answering message ${deferred.message.id}', error),
-        );
-      }
+    } finally {
+      // An Error stops the loop; the copy it stopped at and those after
+      // it stay, after the ones already put back.
+      _deferred.addAll(waiting.skip(next));
     }
   }
 
@@ -1172,7 +1191,8 @@ final class LinkedSession {
   /// keeps [node], recorded before it is sent, so a copy that comes back
   /// gets the same answer; a message that never failed gets no entry. What
   /// goes out is the ending the record kept, which for a message already
-  /// delivered is its first receipt.
+  /// delivered is its first receipt. Ending a message also ends any copy
+  /// of it deferred for want of a key: it must never be answered again.
   Future<void> _end(
     RetryRecordsLease records,
     IncomingMessage message,
@@ -1180,6 +1200,7 @@ final class LinkedSession {
     Node node,
   ) async {
     final key = retryKeyOf(message);
+    _deferred.removeWhere((deferred) => retryKeyOf(deferred.message) == key);
     if (!records.tracks(key)) {
       await _send(node);
       return;
