@@ -37,6 +37,7 @@ import 'package:test/test.dart';
 
 import 'support/fake_whatsapp_server.dart';
 import 'support/pair_success_fixture.dart';
+import 'support/pre_key_stores.dart';
 import 'support/sender_key_sender.dart';
 
 Future<void> _never(Duration _) => Completer<void>().future;
@@ -129,6 +130,7 @@ void main() {
     RetryReceiptRecords? records,
     Future<void> Function(Duration)? sleep,
     DateTime Function()? clock,
+    GivenKeyLimits limits = givenKeyLimits,
   }) async {
     final keys = credentials.keys;
     final starting = LinkedSession.start(
@@ -140,6 +142,7 @@ void main() {
       sleep: sleep ?? _never,
       clock: clock ?? DateTime.now,
       retryRecords: records,
+      givenKeyLimits: limits,
     );
     final server = await whatsApp.nextServer();
     started = await starting;
@@ -205,10 +208,7 @@ void main() {
 
     /// Starts a stocked session and lets the post-login iqs through.
     Future<ServerSide> loggedIn() async {
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
-      credentials = credentials.withOneTimePreKeys(
-        held.uploadedThrough(batch.last.id),
-      );
+      credentials = credentials.withOneTimePreKeys(await uploadedKeys(10));
       final server = await start();
       final count = await expectIq(server, 'encrypt', 'get');
       await server.send(_result(count, [_count(10)]));
@@ -334,10 +334,7 @@ void main() {
   });
 
   test('a stocked server gets no upload, only the active mark', () async {
-    final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
-    credentials = credentials.withOneTimePreKeys(
-      held.uploadedThrough(batch.last.id),
-    );
+    credentials = credentials.withOneTimePreKeys(await uploadedKeys(10));
     final server = await start();
     final count = await expectIq(server, 'encrypt', 'get');
     await server.send(_result(count, [_count(10)]));
@@ -355,12 +352,9 @@ void main() {
   ]) {
     test('$heldHere held here and $onServer on the server: '
         'upload 50 from id $firstId', () async {
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(heldHere);
-      if (batch.isNotEmpty) {
-        credentials = credentials.withOneTimePreKeys(
-          held.uploadedThrough(batch.last.id),
-        );
-      }
+      credentials = credentials.withOneTimePreKeys(
+        await uploadedKeys(heldHere),
+      );
       final server = await start();
       final count = await expectIq(server, 'encrypt', 'get');
       await server.send(_result(count, [_count(onServer)]));
@@ -405,11 +399,29 @@ void main() {
     },
   );
 
-  test('a low-count notification is acknowledged and refilled', () async {
-    final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
+  test('with every pre-key id held, nothing is uploaded, the trouble is '
+      'reported, and the device is still marked active', () async {
     credentials = credentials.withOneTimePreKeys(
-      held.uploadedThrough(batch.last.id),
+      await withUploaded(OneTimePreKeys.none(lastId: 3), 3),
     );
+    final server = await start();
+    final count = await expectIq(server, 'encrypt', 'get');
+    await server.send(_result(count, [_count(0)]));
+    expect(await next(), isA<PreKeysCounted>());
+    expect(
+      await next(),
+      isA<SessionTrouble>()
+          .having((e) => e.doing, 'doing', 'uploading pre-keys')
+          .having((e) => e.error, 'error', isA<PreKeyIdsFull>()),
+    );
+    final active = await expectIq(server, 'passive', 'set');
+    await server.send(_result(active));
+    expect(await next(), isA<MarkedActive>());
+    expect(saved, isEmpty);
+  });
+
+  test('a low-count notification is acknowledged and refilled', () async {
+    credentials = credentials.withOneTimePreKeys(await uploadedKeys(10));
     final server = await start();
     final count = await expectIq(server, 'encrypt', 'get');
     await server.send(_result(count, [_count(10)]));
@@ -523,10 +535,7 @@ void main() {
       delivered = [];
       sessions = _Sessions(log);
       senderKeys = _SenderKeys(log);
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
-      credentials = credentials.withOneTimePreKeys(
-        held.uploadedThrough(batch.last.id),
-      );
+      credentials = credentials.withOneTimePreKeys(await uploadedKeys(10));
       receiver = (
         sessions: sessions,
         senderKeys: senderKeys,
@@ -542,6 +551,7 @@ void main() {
       RetryReceiptRecords? records,
       Future<void> Function(Duration)? sleep,
       DateTime Function()? clock,
+      GivenKeyLimits limits = givenKeyLimits,
     }) => start(
       save: (c) async {
         log.add('credentials');
@@ -552,6 +562,7 @@ void main() {
       records: records,
       sleep: sleep,
       clock: clock,
+      limits: limits,
     );
 
     /// The next stanza the client sends that is not an iq: the post-login
@@ -765,8 +776,7 @@ void main() {
           keys.child('device-identity')?.content,
           BytesContent(_account().signedDeviceIdentity.writeToBuffer()),
         );
-        final (_, nextBatch) = await held.nextUpload(1);
-        expect(nextBatch.single.id, PreKeyId.parse(12), reason: 'not 11');
+        expect(await nextFreshId(held), PreKeyId.parse(12), reason: 'not 11');
       });
 
       test('a resend picks up the count it carries', () async {
@@ -869,8 +879,11 @@ void main() {
         expect(held[given], isNotNull, reason: 'the upload must not erase it');
         expect(saved.last.oneTimePreKeys[given], isNotNull);
         expect(held.uploadedCount, 60);
-        final (_, nextBatch) = await held.nextUpload(1);
-        expect(nextBatch.single.id, PreKeyId.parse(62), reason: '61 is used');
+        expect(
+          await nextFreshId(held),
+          PreKeyId.parse(62),
+          reason: '61 is used',
+        );
       });
 
       test('after four tries it is only acked, and abandoned', () async {
@@ -957,6 +970,138 @@ void main() {
         expect(_text(receipt, 'category'), 'peer');
       });
 
+      group('when no key can be given', () {
+        final phone = SignalAddress.of(_ownPhone)!;
+        const onePerSender = (perSender: 1, overall: 16384);
+
+        TypeMatcher<MessageNotRead> notRead(String id, NotReadReason reason) =>
+            isA<MessageNotRead>()
+                .having((e) => e.id, 'id', id)
+                .having((e) => e.reason, 'reason', reason);
+
+        /// Key 7, the one [_Fake.preKey] uses, given to our phone.
+        Future<void> phoneHoldsKey7() async {
+          final (held, given) = await giveKey(
+            await uploadedKeys(6),
+            phone,
+            DateTime.now(),
+          );
+          expect(given.id, PreKeyId.parse(7));
+          credentials = credentials.withOneTimePreKeys(held);
+        }
+
+        int keyIdIn(Node receipt) =>
+            switch (receipt.child('keys')?.child('key')?.child('id')?.content) {
+              BytesContent(:final bytes) =>
+                bytes[0] << 16 | bytes[1] << 8 | bytes[2],
+              _ => -1,
+            };
+
+        test('the copy is left unanswered and unrecorded, then answered on '
+            'this connection once a key is used, its delivered part not '
+            'handed over again', () async {
+          await phoneHoldsKey7();
+          final records = RetryReceiptRecords();
+          final server = await startReceiving(
+            records: records,
+            limits: onePerSender,
+          );
+          // Two parts carry no count, so a second copy is what reaches try
+          // 2, the first that needs a key.
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.protocol, _Fake.badMac]),
+          );
+          expect(await next(), retried('m5', 1));
+          await retryAndAck(server, 'm5');
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.protocol, _Fake.badMac], copy: 1),
+          );
+          expect(
+            await next(),
+            notRead(
+              'm5',
+              NotReadReason.givenKeyLimit,
+            ).having((e) => e.detail, 'detail', '$phone holds 1 given keys'),
+          );
+
+          await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
+          expect(await next(), isA<OneTimePreKeyUsed>());
+          expect(await next(), isA<MessageReceipted>());
+          expect(
+            await next(),
+            retried('m5', 2).having((e) => e.withKeys, 'withKeys', isTrue),
+          );
+          await expectReceiptFor(server, 'm1');
+          final receipt = await retryAndAck(server, 'm5');
+          expect(_text(receipt.child('retry')!, 'count'), '2');
+          expect(keyIdIn(receipt), 8);
+          expect(
+            [
+              for (final line in log)
+                if (line.startsWith('deliver')) line,
+            ],
+            ['deliver m5/0', 'deliver m5/0', 'deliver m1/0'],
+            reason:
+                'each copy hands over its first part, as a retry does; '
+                'answering the deferred copy hands over nothing again',
+          );
+        });
+
+        test('a sender at its limit defers only its own messages', () async {
+          await phoneHoldsKey7();
+          final server = await startReceiving(limits: onePerSender);
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.badMac], retryCount: 1),
+          );
+          expect(await next(), notRead('m5', NotReadReason.givenKeyLimit));
+          await server.send(
+            _message('m6', _friend, [_Fake.badMac], retryCount: 1),
+          );
+          expect(
+            await next(),
+            retried('m6', 2).having((e) => e.withKeys, 'withKeys', isTrue),
+          );
+          await retryAndAck(server, 'm6');
+        });
+
+        test('the device-wide limit defers every sender', () async {
+          await phoneHoldsKey7();
+          final server = await startReceiving(
+            limits: (perSender: 8, overall: 1),
+          );
+          await server.send(
+            _message('m6', _friend, [_Fake.badMac], retryCount: 1),
+          );
+          expect(
+            await next(),
+            notRead('m6', NotReadReason.givenKeyLimit).having(
+              (e) => e.detail,
+              'detail',
+              'this device holds 1 given keys',
+            ),
+          );
+        });
+
+        test('with every id held the copy waits, and takes the id a used '
+            'key frees', () async {
+          credentials = credentials.withOneTimePreKeys(
+            await withUploaded(OneTimePreKeys.none(lastId: 10), 10),
+          );
+          final server = await startReceiving();
+          await server.send(
+            _message('m5', _ownPhone, [_Fake.badMac], retryCount: 1),
+          );
+          expect(await next(), notRead('m5', NotReadReason.preKeyIdsFull));
+          await server.send(_message('m1', _ownPhone, [_Fake.preKey]));
+          expect(await next(), isA<OneTimePreKeyUsed>());
+          expect(await next(), isA<MessageReceipted>());
+          expect(await next(), retried('m5', 2));
+          await expectReceiptFor(server, 'm1');
+          final receipt = await retryAndAck(server, 'm5');
+          expect(keyIdIn(receipt), 7, reason: 'the id came back');
+        });
+      });
+
       group('across logins', () {
         late RetryReceiptRecords records;
 
@@ -1034,8 +1179,8 @@ void main() {
           await server.send(c0());
           await untilEnded();
           final held = session().credentials.oneTimePreKeys;
-          final (_, probe) = await held.nextUpload(1);
-          final given = PreKeyId.parse(probe.single.id.value - 1)!;
+          final probe = await nextFreshId(held);
+          final given = PreKeyId.parse(probe.value - 1)!;
           expect(held.givenAt(given), isNotNull);
 
           server = await loginAgain();
@@ -1315,10 +1460,14 @@ void main() {
         }
 
         var now = DateTime.utc(2026, 12, 5, 4);
-        final (withOld, old) = await credentials.oneTimePreKeys.giveDirectly(
+        final (withOld, old) = await giveKey(
+          credentials.oneTimePreKeys,
+          testSender,
           now.subtract(givenKeyLife),
         );
-        final (withBoth, young) = await withOld.giveDirectly(
+        final (withBoth, young) = await giveKey(
+          withOld,
+          testSender,
           now.subtract(givenKeyLife - const Duration(minutes: 1)),
         );
         credentials = credentials.withOneTimePreKeys(withBoth);

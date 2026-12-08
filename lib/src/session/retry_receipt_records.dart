@@ -217,6 +217,9 @@ final class RetryRecordsLease {
     _records._leased = false;
   }
 
+  /// The most messages the record holds at once.
+  int get capacity => _records.capacity;
+
   /// Whether [key] has an entry: a message that has failed before.
   bool tracks(RetryKey key) => _entries.containsKey(key);
 

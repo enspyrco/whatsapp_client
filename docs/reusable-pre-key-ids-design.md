@@ -5,7 +5,21 @@ round 1 (a daily budget on keys made) and round 2 (limits paid for by
 retiring keys) were struck RECAST by all four families; round 3 was
 RECAST 3 to 1 on narrow points, folded in here (deferred copies resume on
 the same connection, no empty upload batch, two claims corrected). Nick's
-three rulings are under "Rulings". Not yet built.
+three rulings are under "Rulings". Built as designed, with these
+departures:
+
+- A sender is counted by its `SignalAddress` (the Signal session's
+  address, which already keeps a phone number and a LID apart), not the
+  raw JID, so `one_time_pre_keys.dart` stays in the Signal layer.
+- `giveTo` returns a sealed `KeyOffer` (`KeyGiven` or `KeyNotGiven` with a
+  `GivenKeyRefusal`: `senderLimit`, `deviceLimit`, `idsFull`) rather than
+  null, so the caller knows which reason to report; `refusalFor` is the
+  one place the rule lives, and the deferred list checks it before
+  answering a copy again.
+- The limits are a `GivenKeyLimits` record passed to `giveTo` and to
+  `LinkedSession.start`, not a store constructor argument, since the store
+  is rebuilt from JSON.
+- The credentials file goes to format 3 and only format 3 is read.
 
 ## The problem
 

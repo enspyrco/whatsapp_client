@@ -114,8 +114,10 @@ Future<void> main(List<String> arguments) async {
         stdout.writeln(
           '$now pre-keys: $onServer on the server, $heldHere uploaded from here',
         );
-      case PreKeysUploaded(:final count, :final first, :final last):
-        stdout.writeln('$now uploaded $count pre-keys, ids $first to $last');
+      case PreKeysUploaded(:final ids):
+        stdout.writeln(
+          '$now uploaded ${ids.length} pre-keys, the first id ${ids.first}',
+        );
       case MarkedActive():
         stdout.writeln('$now marked active');
       case NodeUnhandled(:final node):

@@ -366,6 +366,46 @@ void main() {
     );
   });
 
+  group('a one-time pre-key id reissued to a new key', () {
+    Future<SignalDecrypter> reissued(
+      Future<X25519KeyPair?> Function(PreKeyId id) oneTimePreKey,
+    ) async {
+      final (real, _) = await reordered.decrypter(replay: false);
+      return SignalDecrypter(
+        identity: real.identity,
+        signedPreKeyId: reordered.signedPreKeyId,
+        signedPreKey: real.signedPreKey,
+        oneTimePreKey: oneTimePreKey,
+      );
+    }
+
+    test('fails the MAC of a message built on the old key, before '
+        'anything is returned to keep', () async {
+      final replacement = await X25519KeyPair.generate();
+      final decrypter = await reissued((_) async => replacement);
+      await expectLater(
+        _deliver(decrypter, null, reordered.deliveries.first),
+        _fails(DecryptFailure.badMac),
+      );
+    });
+
+    test('is never looked up for a message whose session is already '
+        'held', () async {
+      final (real, _) = await reordered.decrypter();
+      final first = await _deliver(real, null, reordered.deliveries.first);
+      final decrypter = await reissued(
+        (id) => fail('looked up pre-key $id, which a held session skips'),
+      );
+      final second = await _deliver(
+        decrypter,
+        first.session,
+        reordered.deliveries[1],
+      );
+      expect(second.plaintext, reordered.deliveries[1].plaintext);
+      expect(second.usedPreKey, isNull);
+    });
+  });
+
   test('a signed pre-key this device does not have', () async {
     final (real, _) = await reordered.decrypter();
     final decrypter = SignalDecrypter(
