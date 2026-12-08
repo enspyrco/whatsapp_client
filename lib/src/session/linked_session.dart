@@ -71,13 +71,14 @@ final class PreKeysCounted extends SessionEvent {
   final int heldHere;
 }
 
-/// The server accepted [count] new pre-keys, ids [first] to [last].
+/// The server accepted the pre-keys numbered [ids], never none. Ids wrap,
+/// so they need not rise.
 final class PreKeysUploaded extends SessionEvent {
-  const PreKeysUploaded(this.count, this.first, this.last);
+  PreKeysUploaded(Iterable<PreKeyId> ids) : ids = List.unmodifiable(ids);
 
-  final int count;
-  final PreKeyId first;
-  final PreKeyId last;
+  final List<PreKeyId> ids;
+
+  int get count => ids.length;
 }
 
 /// The server accepted that this device is active.
@@ -196,6 +197,10 @@ enum NotReadReason {
   /// It would not decrypt, and the retry record had no room to ask the
   /// sender for another copy.
   retryRecordFull,
+
+  /// It would not decrypt, and its next try needs a one-time pre-key, but
+  /// every pre-key id is held.
+  preKeyIdsFull,
 }
 
 /// The message [id] was not read, so it stays on the server and comes
@@ -1009,9 +1014,16 @@ final class LinkedSession {
       case NewAttempt(:final attempt):
         Node? keys;
         if (attempt > 1 || withKeys) {
-          final (held, given) = await _credentials.oneTimePreKeys.giveDirectly(
+          final offer = await _credentials.oneTimePreKeys.giveDirectly(
             _clock(),
           );
+          if (offer == null) {
+            // Nothing is asked, so the try does not advance, and nothing is
+            // acked, so the server keeps the copy.
+            _emit(MessageNotRead(message.id, NotReadReason.preKeyIdsFull));
+            return;
+          }
+          final (held, given) = offer;
           await _keep(_credentials.withOneTimePreKeys(held));
           keys = await retryReceiptKeys(_credentials.keys, given, account);
         }
@@ -1160,27 +1172,36 @@ final class LinkedSession {
   /// Each change to the pre-keys runs on the Signal session strand and
   /// starts from the credentials as they are then, so a key given out or
   /// spent while the upload waits on the server is never written over.
+  /// With every pre-key id held, nothing is sent and the trouble is
+  /// reported; the login goes on.
   Future<void> _uploadBatch(bool first) async {
     final batch = await _strand.run((_) async {
-      final (held, batch) = await _credentials.oneTimePreKeys.nextUpload(
+      final next = await _credentials.oneTimePreKeys.nextUpload(
         first ? firstPreKeyBatchSize : preKeyBatchSize,
       );
+      if (next == null) return null;
+      final (held, batch) = next;
       await _keep(_credentials.withOneTimePreKeys(held));
       return batch;
     });
+    if (batch == null) {
+      _emit(const SessionTrouble('uploading pre-keys', PreKeyIdsFull()));
+      return;
+    }
     await _queries.request(
       InfoQueryNamespace.encrypt,
       InfoQueryType.set,
       children: await preKeyUpload(_credentials.keys, batch),
     );
+    final ids = [for (final key in batch) key.id];
     await _strand.run(
       (_) => _keep(
         _credentials.withOneTimePreKeys(
-          _credentials.oneTimePreKeys.uploadedThrough(batch.last.id),
+          _credentials.oneTimePreKeys.uploaded(ids),
         ),
       ),
     );
-    _emit(PreKeysUploaded(batch.length, batch.first.id, batch.last.id));
+    _emit(PreKeysUploaded(ids));
   }
 
   /// Deletes the directly given keys held for [givenKeyLife] at [now].
@@ -1244,6 +1265,14 @@ final class LinkedSession {
 }
 
 Future<void> _delay(Duration duration) => Future<void>.delayed(duration);
+
+/// Every pre-key id is held, so no key can be made for upload.
+final class PreKeyIdsFull implements Exception {
+  const PreKeyIdsFull();
+
+  @override
+  String toString() => 'no pre-key id free';
+}
 
 /// The count in `<ib><offline count=N/></ib>`, the server's mark that its
 /// offline queue is done (whatsmeow connectionevents.go handleIB), or null

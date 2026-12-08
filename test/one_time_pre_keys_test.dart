@@ -6,19 +6,27 @@ import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
 import 'package:test/test.dart';
 
 import 'support/pair_success_fixture.dart';
+import 'support/pre_key_stores.dart';
 
 List<int> ids(List<OneTimePreKey> keys) => [for (final k in keys) k.id.value];
 
 final _givenAt = DateTime.utc(2026, 12, 5, 4, 30);
+
+PreKeyId _id(int value) => PreKeyId.parse(value)!;
+
+Future<List<OneTimePreKey>> _batch(OneTimePreKeys held, int count) async =>
+    (await held.nextUpload(count))!.$2;
+
+Future<JsonObject> _roundTrip(OneTimePreKeys held) async =>
+    JsonObject.decode(jsonEncode(await held.toJson()));
 
 void main() {
   group('PreKeyId', () {
     test('runs from 1 to 0xffffff', () {
       expect(PreKeyId.parse(0), isNull);
       expect(PreKeyId.parse(1), PreKeyId.first);
-      expect(PreKeyId.parse(0xffffff)?.value, 0xffffff);
+      expect(PreKeyId.parse(0xffffff)?.value, PreKeyId.largest);
       expect(PreKeyId.parse(0x1000000), isNull);
-      expect(() => PreKeyId.parse(0xffffff)!.next, throwsStateError);
     });
 
     test('goes on the wire as three big-endian bytes', () {
@@ -29,15 +37,15 @@ void main() {
 
   group('OneTimePreKeys', () {
     test('numbers new keys from 1', () async {
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(3);
+      final (held, batch) = (await OneTimePreKeys.none().nextUpload(3))!;
       expect(ids(batch), [1, 2, 3]);
       expect(held.uploadedCount, 0);
-      expect(held[PreKeyId.parse(2)!]?.publicKey, batch[1].publicKey);
+      expect(held[_id(2)]?.publicKey, batch[1].publicKey);
     });
 
     test('uploads keys saved but never uploaded before making more', () async {
-      final (held, first) = await OneTimePreKeys.none().nextUpload(3);
-      final (_, again) = await held.nextUpload(5);
+      final (held, first) = (await OneTimePreKeys.none().nextUpload(3))!;
+      final again = await _batch(held, 5);
       expect(ids(again), [1, 2, 3, 4, 5]);
       for (var i = 0; i < 3; i++) {
         expect(again[i].publicKey, first[i].publicKey);
@@ -45,84 +53,60 @@ void main() {
     });
 
     test('makes fresh keys after an upload is accepted', () async {
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(3);
-      final uploaded = held.uploadedThrough(batch.last.id);
+      final uploaded = await uploadedKeys(3);
       expect(uploaded.uploadedCount, 3);
-      final (_, next) = await uploaded.nextUpload(2);
-      expect(ids(next), [4, 5]);
+      expect(ids(await _batch(uploaded, 2)), [4, 5]);
     });
 
-    test('never takes back an upload', () async {
-      final (held, _) = await OneTimePreKeys.none().nextUpload(3);
-      final later = held
-          .uploadedThrough(PreKeyId.parse(3)!)
-          .uploadedThrough(PreKeyId.parse(1)!);
-      expect(later.uploadedCount, 3);
+    test('marks only the keys the server accepted', () async {
+      final (held, _) = (await OneTimePreKeys.none().nextUpload(3))!;
+      final some = held.uploaded([_id(1), _id(3)]);
+      expect(some.uploadedCount, 2);
+      expect(ids(await _batch(some, 1)), [2]);
+      expect(some.uploaded([_id(1)]).uploadedCount, 2);
     });
 
-    test('forgets a spent key and never reuses its id', () async {
-      final (held, _) = await OneTimePreKeys.none().nextUpload(3);
-      final spent = held
-          .uploadedThrough(PreKeyId.parse(3)!)
-          .without(PreKeyId.parse(3)!);
-      expect(spent[PreKeyId.parse(3)!], isNull);
+    test('forgets a spent key, and reissues no id still held', () async {
+      final spent = (await uploadedKeys(3)).without(_id(3));
+      expect(spent[_id(3)], isNull);
       expect(spent.uploadedCount, 2);
-      final (_, next) = await spent.nextUpload(1);
-      expect(ids(next), [4]);
+      expect(ids(await _batch(spent, 1)), [4], reason: 'counts on first');
     });
 
     test('survives JSON', () async {
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(4);
-      final saved = held.uploadedThrough(batch[1].id);
-      final restored = await OneTimePreKeys.fromJson(
-        JsonObject.decode(jsonEncode(await saved.toJson())),
+      final (held, batch) = (await OneTimePreKeys.none().nextUpload(4))!;
+      final (saved, given) = await giveKey(
+        held.uploaded([batch[0].id, batch[1].id]),
+        _givenAt,
       );
+      final restored = await OneTimePreKeys.fromJson(await _roundTrip(saved));
       expect(restored.uploadedCount, 2);
-      for (final key in batch) {
+      for (final key in [...batch, given]) {
         expect(restored[key.id]?.publicKey, key.publicKey);
       }
-      final (_, next) = await restored.nextUpload(3);
-      expect(ids(next), [3, 4, 5]);
+      expect(restored.givenAt(given.id), _givenAt);
+      expect(ids(await _batch(restored, 3)), [3, 4, 6]);
     });
 
     test('a key given directly is held but never uploaded', () async {
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(2);
-      final (given, key) = await held.giveDirectly(_givenAt);
-      expect(key.id, PreKeyId.parse(3));
+      final (held, batch) = (await OneTimePreKeys.none().nextUpload(2))!;
+      final (given, key) = await giveKey(held, _givenAt);
+      expect(key.id, _id(3));
       expect(given[key.id]?.publicKey, key.publicKey);
-      final (withMore, next) = await given.nextUpload(2);
+      final (withMore, next) = (await given.nextUpload(2))!;
       expect(ids(next), [1, 2]);
-      final uploaded = withMore.uploadedThrough(batch.last.id);
-      final (afterUpload, fresh) = await uploaded.nextUpload(1);
+      final uploaded = withMore.uploaded(ids(batch).map(_id));
+      final (afterUpload, fresh) = (await uploaded.nextUpload(1))!;
       expect(ids(fresh), [4], reason: 'skips 3, which went out directly');
-      expect(afterUpload.uploadedThrough(fresh.last.id).uploadedCount, 3);
-    });
-
-    test('a key given directly stays so through JSON, and goes when '
-        'spent', () async {
-      final (held, _) = await OneTimePreKeys.none().nextUpload(1);
-      final (given, key) = await held.giveDirectly(_givenAt);
-      final restored = await OneTimePreKeys.fromJson(
-        JsonObject.decode(jsonEncode(await given.toJson())),
-        now: () => throw StateError('every entry has its time'),
-      );
-      expect(restored[key.id]?.publicKey, key.publicKey);
-      expect(restored.givenAt(key.id), _givenAt);
-      final (_, next) = await restored.nextUpload(2);
-      expect(ids(next), [1, 3]);
-      final spent = restored.without(key.id);
-      expect(spent[key.id], isNull);
-      expect(key.id, PreKeyId.parse(2));
-      final (_, afterSpent) = await spent.nextUpload(2);
-      expect(ids(afterSpent), [1, 3], reason: 'id 2 is never reused');
+      expect(afterUpload.uploaded([fresh.single.id]).uploadedCount, 3);
     });
 
     test('a key given directly retires once held for its whole life, and '
         'no uploadable key ever does', () async {
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(2);
-      final (first, a) = await held.giveDirectly(_givenAt);
+      final (held, batch) = (await OneTimePreKeys.none().nextUpload(2))!;
+      final (first, a) = await giveKey(held, _givenAt);
       final later = _givenAt.add(const Duration(hours: 1));
-      final (both, b) = await first.giveDirectly(later);
+      final (both, b) = await giveKey(first, later);
       final lastMoment = _givenAt.add(givenKeyLife);
 
       final (same, none) = both.retireGiven(
@@ -144,110 +128,153 @@ void main() {
       for (final key in batch) {
         expect(afterAll[key.id], isNotNull, reason: 'uploadable keys stay');
       }
-      final (_, next) = await afterAll.nextUpload(3);
-      expect(ids(next), [1, 2, 5], reason: 'retired ids are never reused');
+    });
+  });
+
+  group('ids that come back', () {
+    JsonObject stored({required int next, List<int> keyIds = const []}) =>
+        JsonObject.of({
+          'next': next,
+          'keys': [
+            for (final id in keyIds)
+              {
+                'id': id,
+                'privateKey': base64.encode(List.filled(32, id % 256)),
+                'uploaded': true,
+              },
+          ],
+          'givenDirectly': const <Object?>[],
+        });
+
+    test('the largest id is followed by 1', () async {
+      final held = await OneTimePreKeys.fromJson(stored(next: 0xffffff));
+      expect(ids(await _batch(held, 2)), [0xffffff, 1]);
     });
 
-    test('a key given directly before give times were kept reads as given '
-        'at load', () async {
-      final (held, _) = await OneTimePreKeys.none().nextUpload(1);
-      final (given, key) = await held.giveDirectly(_givenAt);
-      final json = await given.toJson();
-      final withoutTime = json.withFields({
-        'givenDirectly': [
-          for (final entry in json.objects('givenDirectly'))
-            {
-              'id': entry.integer('id'),
-              'privateKey': entry.string('privateKey'),
-            },
-        ],
-      });
-      final loadedAt = DateTime.utc(2026, 12, 6);
-      final restored = await OneTimePreKeys.fromJson(
-        withoutTime,
-        now: () => loadedAt,
+    test('ids still held are skipped after the wrap', () async {
+      final held = await OneTimePreKeys.fromJson(
+        stored(next: 0xffffff, keyIds: [1, 2]),
       );
-      expect(restored[key.id]?.publicKey, key.publicKey);
-      expect(restored.givenAt(key.id), loadedAt);
+      expect(ids(await _batch(held, 2)), [0xffffff, 3]);
+      final (_, given) = await giveKey(held, _givenAt);
+      expect(given.id, _id(0xffffff));
     });
 
-    JsonObject stored(List<int> keyIds, int next) => JsonObject.of({
-      'next': next,
-      'keys': [
-        for (final id in keyIds)
-          {'id': id, 'privateKey': base64.encode(List.filled(32, id))},
-      ],
+    test('a used id is reissued once the count comes round', () async {
+      final spent = (await uploadedKeys(3)).without(_id(2));
+      final smaller = OneTimePreKeys.none(lastId: 3);
+      expect(ids(await _batch(spent, 1)), [4], reason: 'not yet round');
+      final full = await withUploaded(smaller, 3);
+      final reissued = await _batch(full.without(_id(2)), 1);
+      expect(ids(reissued), [2]);
     });
 
-    test('refuses a key both for upload and given directly', () async {
-      final (held, _) = await OneTimePreKeys.none().nextUpload(1);
-      final json = await held.toJson();
-      // Key 1 in both lists, each list in order and below next on its own.
-      final both = json.withFields({'givenDirectly': json.objects('keys')});
-      await expectLater(
-        OneTimePreKeys.fromJson(both),
-        throwsA(
-          isA<JsonFieldException>().having(
-            (e) => e.field,
-            'field',
-            'givenDirectly',
-          ),
-        ),
-      );
+    test('with every id held, uploads come up short, then stop, and no key '
+        'is given', () async {
+      final none = OneTimePreKeys.none(lastId: 3);
+      final (held, batch) = (await none.nextUpload(5))!;
+      expect(ids(batch), [1, 2, 3], reason: 'as many as there are ids');
+      final full = held.uploaded(ids(batch).map(_id));
+      expect(await full.nextUpload(5), isNull, reason: 'never an empty batch');
+      expect(await full.giveDirectly(_givenAt), isNull);
     });
 
-    test('refuses ids out of order, at or past next, or out of range', () {
-      for (final (keyIds, next) in [
-        ([2, 1], 3),
-        ([1, 1], 3),
-        ([1, 3], 3),
-        ([0], 3),
-        ([1], 0x1000000),
-      ]) {
-        expect(
-          OneTimePreKeys.fromJson(stored(keyIds, next)),
+    test('marking an upload survives the wrap', () async {
+      final full = await withUploaded(OneTimePreKeys.none(lastId: 3), 3);
+      final (again, batch) = (await full.without(_id(1)).nextUpload(1))!;
+      expect(ids(batch), [1]);
+      expect(again.uploadedCount, 2, reason: 'the new key 1 is not uploaded');
+      expect(again.uploaded([_id(1)]).uploadedCount, 3);
+    });
+  });
+
+  group('reading', () {
+    Future<JsonObject> withGiven() async {
+      final (held, _) = await giveKey(await uploadedKeys(1), _givenAt);
+      return _roundTrip(held);
+    }
+
+    JsonObject without(JsonObject json, String list, String field) =>
+        json.withFields({
+          list: [
+            for (final entry in json.objects(list)) entry.without([field]),
+          ],
+        });
+
+    for (final (list, field) in [
+      ('keys', 'uploaded'),
+      ('givenDirectly', 'givenAt'),
+    ]) {
+      test('refuses an entry of $list without $field', () async {
+        await expectLater(
+          OneTimePreKeys.fromJson(without(await withGiven(), list, field)),
           throwsA(isA<JsonFieldException>()),
-          reason: '$keyIds next $next',
+        );
+      });
+    }
+
+    test('refuses an id held twice, in one list or both', () async {
+      final json = await withGiven();
+      final keys = json.objects('keys');
+      for (final bad in [
+        json.withFields({
+          'keys': [...keys, ...keys],
+        }),
+        json.withFields({
+          'givenDirectly': [
+            for (final entry in json.objects('givenDirectly'))
+              entry.withFields({'id': keys.single.integer('id')}),
+          ],
+        }),
+      ]) {
+        await expectLater(
+          OneTimePreKeys.fromJson(bad),
+          throwsA(isA<JsonFieldException>()),
+        );
+      }
+    });
+
+    test('refuses an id out of range', () async {
+      final json = await withGiven();
+      for (final bad in [
+        json.withFields({'next': 0}),
+        json.withFields({'next': 0x1000000}),
+      ]) {
+        await expectLater(
+          OneTimePreKeys.fromJson(bad),
+          throwsA(isA<JsonFieldException>()),
         );
       }
     });
   });
 
   group('DeviceCredentials', () {
-    test('reads a format-1 file as holding no pre-keys', () async {
-      final keys = await fixtureKeys();
-      final format1 = JsonObject.of({'format': 1, 'keys': await keys.toJson()});
-      final credentials = await DeviceCredentials.fromJson(format1);
-      expect(credentials.oneTimePreKeys.uploadedCount, 0);
-      final (_, batch) = await credentials.oneTimePreKeys.nextUpload(1);
-      expect(ids(batch), [1]);
-    });
-
-    test('writes format 2 with its pre-keys', () async {
-      final (held, batch) = await OneTimePreKeys.none().nextUpload(2);
+    test('writes format 3 with its pre-keys', () async {
+      final keys = await withUploaded(OneTimePreKeys.none(), 2);
       final credentials = DeviceCredentials(
         await fixtureKeys(),
-        oneTimePreKeys: held.uploadedThrough(batch.last.id),
+        oneTimePreKeys: keys,
       );
       final json = JsonObject.decode(jsonEncode(await credentials.toJson()));
-      expect(json.integer('format'), 2);
+      expect(json.integer('format'), 3);
       final restored = await DeviceCredentials.fromJson(json);
       expect(restored.oneTimePreKeys.uploadedCount, 2);
       expect(
-        restored.oneTimePreKeys[batch.first.id]?.publicKey,
-        batch.first.publicKey,
+        restored.oneTimePreKeys[PreKeyId.first]?.publicKey,
+        keys[PreKeyId.first]?.publicKey,
       );
     });
 
-    test('refuses a format it does not know', () async {
-      final json = JsonObject.of({
-        'format': 3,
-        'keys': await (await fixtureKeys()).toJson(),
-      });
-      expect(
-        DeviceCredentials.fromJson(json),
-        throwsA(isA<JsonFieldException>()),
-      );
+    test('refuses any other format: an older file means linking '
+        'again', () async {
+      final current = await DeviceCredentials(await fixtureKeys()).toJson();
+      for (final format in [1, 2, 4]) {
+        await expectLater(
+          DeviceCredentials.fromJson(current.withFields({'format': format})),
+          throwsA(isA<JsonFieldException>()),
+          reason: 'format $format',
+        );
+      }
     });
   });
 }

@@ -25,23 +25,21 @@ final class DeviceCredentials {
   DeviceCredentials withOneTimePreKeys(OneTimePreKeys preKeys) =>
       DeviceCredentials(keys, account: account, oneTimePreKeys: preKeys);
 
-  /// Format 2 added the one-time pre-keys; a format-1 file has none.
-  static const int _format = 2;
-  static const int _formatBeforePreKeys = 1;
+  /// Only this format is read: a credentials file lives as long as its
+  /// link, so an older one means linking again.
+  static const int _format = 3;
 
   static Future<DeviceCredentials> fromJson(JsonObject json) async {
-    final format = json.integer('format');
-    if (format != _format && format != _formatBeforePreKeys) {
-      throw JsonFieldException('format', '$_formatBeforePreKeys or $_format');
+    if (json.integer('format') != _format) {
+      throw JsonFieldException('format', '$_format');
     }
     final account = json.objectOrNull('account');
-    final preKeys = json.objectOrNull('oneTimePreKeys');
     return DeviceCredentials(
       await DeviceKeys.fromJson(json.object('keys')),
       account: account == null ? null : LinkedAccount.fromJson(account),
-      oneTimePreKeys: preKeys == null
-          ? null
-          : await OneTimePreKeys.fromJson(preKeys),
+      oneTimePreKeys: await OneTimePreKeys.fromJson(
+        json.object('oneTimePreKeys'),
+      ),
     );
   }
 

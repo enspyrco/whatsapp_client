@@ -20,7 +20,6 @@ import 'package:is_whatsapp_linked_device/src/session/message_plaintext.dart';
 import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
-import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
 import 'package:is_whatsapp_linked_device/src/signal/sender_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
@@ -32,6 +31,7 @@ import 'package:test/test.dart';
 
 import 'support/fake_whatsapp_server.dart';
 import 'support/pair_success_fixture.dart';
+import 'support/pre_key_stores.dart';
 
 const _chat = UserAtServerJid('100000000000009', JidServer.lid);
 const _ownLid = UserAtServerJid('100000000000004', JidServer.lid);
@@ -213,11 +213,10 @@ void main() {
 
   setUp(() async {
     whatsApp = FakeWhatsApp(await IdentityKeyPair.generate());
-    final (held, batch) = await OneTimePreKeys.none().nextUpload(10);
     credentials = DeviceCredentials(
       await fixtureKeys(),
       account: _account(),
-    ).withOneTimePreKeys(held.uploadedThrough(batch.last.id));
+    ).withOneTimePreKeys(await uploadedKeys(10));
     log = [];
     sessions = _Sessions(log);
     theirPhone = await _Device.make(_chat.user, 0);
