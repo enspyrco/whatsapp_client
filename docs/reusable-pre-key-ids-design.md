@@ -11,8 +11,10 @@ has; both make a key for every retry that needs one and set no limit.
 
 On 8 Dec 2026 Nick cut the design down to what whatsmeow does: ids that
 come back and a per-key upload flag. The limits and the deferred list are
-gone. What a sender flooding retries can still cost is owned by task 119,
-whose root is that the retry record trusts the stanza's `count`.
+gone. What a sender flooding retries can still cost is accepted, as
+whatsmeow accepts it: retries are counted as whatsmeow counts them, which
+trusts the stanza's `count` on a message's first copy
+(docs/retry-receipts.md).
 
 ## The problem
 

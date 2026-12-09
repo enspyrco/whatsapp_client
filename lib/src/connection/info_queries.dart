@@ -74,8 +74,8 @@ final class InfoQueries {
   InfoQueries(this._send, {Random? random, this.timeout = infoQueryTimeout})
     : _prefix = _idPrefix(random ?? Random.secure());
 
-  /// Writes a node and gives back its frame number on the connection.
-  final Future<int> Function(Node node) _send;
+  /// Writes a node to the connection.
+  final Future<void> Function(Node node) _send;
   final Duration timeout;
 
   /// whatsmeow's uniqueID: two random bytes, so this connection's ids don't
@@ -99,35 +99,19 @@ final class InfoQueries {
     InfoQueryType type, {
     List<Node> children = const [],
     IqId? id,
-  }) async => (await requestNumbered(
-    namespace,
-    type,
-    children: children,
-    id: id,
-  )).reply;
-
-  /// [request], also giving back the frame number the request was written
-  /// as: once its reply comes, the server has read every frame before it.
-  Future<({int frame, Node reply})> requestNumbered(
-    InfoQueryNamespace namespace,
-    InfoQueryType type, {
-    List<Node> children = const [],
-    IqId? id,
   }) async {
     final requestId = id ?? nextId();
     final reply = Completer<Node>();
     _waiting[requestId] = reply;
     try {
-      final frame = await _send(
-        infoQuery(requestId, namespace, type, children: children),
-      );
+      await _send(infoQuery(requestId, namespace, type, children: children));
       final answer = await reply.future.timeout(
         timeout,
         onTimeout: () => throw InfoQueryTimedOut(requestId),
       );
       // takeReply only passes on type result or error.
       if (answer.attributes['type'] != _result) throw InfoQueryError(answer);
-      return (frame: frame, reply: answer);
+      return answer;
     } finally {
       _waiting.remove(requestId);
     }

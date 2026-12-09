@@ -151,7 +151,6 @@ final class WhatsAppConnection {
   final StreamController<Node> _nodes = StreamController<Node>();
   final Completer<ConnectionEnd> _ended = Completer<ConnectionEnd>();
   Future<void> _sending = Future<void>.value();
-  int _framesWritten = 0;
 
   /// Every node the server sends, in order.
   Stream<Node> get nodes => _nodes.stream;
@@ -233,22 +232,20 @@ final class WhatsAppConnection {
   }
 
   /// Encodes, encrypts and writes [node] once every earlier send has been
-  /// written, and returns its frame number on this connection, from 1.
-  /// The Noise nonce is taken as an encryption starts, so sends run one at
-  /// a time to reach the socket in nonce order; frame number, nonce and
-  /// socket order are then one order.
+  /// written. The Noise nonce is taken as an encryption starts, so sends
+  /// run one at a time to reach the socket in nonce order.
   ///
   /// Throws [ConnectionClosed] when the connection has ended, or when
   /// encrypting or writing fails, which ends it. Any [Node] encodes, since
   /// its constructor holds the limits the encoding has.
-  Future<int> send(Node node) {
+  Future<void> send(Node node) {
     final plaintext = encodeBinaryNode(node);
     final written = _sending.then((_) => _write(plaintext));
     _sending = written.then<void>((_) {}, onError: (Object _) {});
     return written;
   }
 
-  Future<int> _write(Uint8List plaintext) async {
+  Future<void> _write(Uint8List plaintext) async {
     if (_ended.isCompleted) throw const ConnectionClosed();
     try {
       final ciphertext = await _transport.encrypt(plaintext);
@@ -260,7 +257,6 @@ final class WhatsAppConnection {
       _finish(SendFailedEnd(error));
       throw ConnectionClosed(error);
     }
-    return ++_framesWritten;
   }
 
   /// Closes the socket; [ended] completes with [SocketClosedEnd].
