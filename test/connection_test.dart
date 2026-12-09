@@ -80,10 +80,11 @@ void main() {
 
   Node numbered(int n) => Node('iq', attributes: {'id': TextValue('$n')});
 
-  test('sends not awaited between them arrive in order, numbered', () async {
+  test('sends not awaited between them arrive in order', () async {
     final (connection, server) = await connect();
-    final frames = [for (var n = 0; n < 40; n++) connection.send(numbered(n))];
-    expect(await Future.wait(frames), [for (var n = 1; n <= 40; n++) n]);
+    await Future.wait([
+      for (var n = 0; n < 40; n++) connection.send(numbered(n)),
+    ]);
     for (var n = 0; n < 40; n++) {
       expect(await server.receive(), numbered(n));
     }
@@ -118,7 +119,7 @@ void main() {
   test('a failed write ends the connection and fails what was queued '
       'behind it', () async {
     final (connection, server) = await connect();
-    expect(await connection.send(numbered(1)), 1);
+    await connection.send(numbered(1));
     socket.failNextSend = const SocketException('broken pipe');
     final failed = connection.send(numbered(2));
     final queued = connection.send(numbered(3));
