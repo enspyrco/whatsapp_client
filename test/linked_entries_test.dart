@@ -310,6 +310,58 @@ void main() {
       expect((entry.content as LinkedText).text, 'soon gone');
       expect(entry.replyTo!.fromThisAccount, isTrue);
     });
+
+    test('wrappers inside wrappers are all taken off', () {
+      final entry = _written(
+        linkedEntryOf(
+          _received(
+            e2e.Message()
+              ..ephemeralMessage = (e2e.FutureProofMessage()
+                ..message = (e2e.Message()
+                  ..viewOnceMessage = (e2e.FutureProofMessage()
+                    ..message = (e2e.Message()
+                      ..spoilerMessage = (e2e.FutureProofMessage()
+                        ..message = (e2e.Message()
+                          ..conversation = 'hidden')))))),
+          ),
+          _account(),
+        ),
+      );
+      expect((entry.content as LinkedText).text, 'hidden');
+    });
+
+    for (final (name, wrap)
+        in <(String, void Function(e2e.Message, e2e.FutureProofMessage))>[
+          ('a bot invocation', (m, w) => m.botInvokeMessage = w),
+          ('a spoiler', (m, w) => m.spoilerMessage = w),
+          ('a message a bot forwarded', (m, w) => m.botForwardedMessage = w),
+          ('a group mention', (m, w) => m.groupMentionedMessage = w),
+        ]) {
+      test('$name is read inside', () {
+        final message = e2e.Message();
+        wrap(
+          message,
+          e2e.FutureProofMessage()
+            ..message = (e2e.Message()..conversation = 'inside'),
+        );
+        final entry = _written(linkedEntryOf(_received(message), _account()));
+        expect((entry.content as LinkedText).text, 'inside');
+      });
+    }
+
+    test('an edit is not read as a new message', () {
+      expect(
+        linkedEntryOf(
+          _received(
+            e2e.Message()
+              ..editedMessage = (e2e.FutureProofMessage()
+                ..message = (e2e.Message()..conversation = 'changed')),
+          ),
+          _account(),
+        ),
+        isA<EntryNotWritten>(),
+      );
+    });
   });
 
   group('no entry', () {
