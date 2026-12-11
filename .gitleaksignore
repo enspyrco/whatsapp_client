@@ -1,4 +1,0 @@
-# WhatsApp's protocol token dictionary contains WhatsApp's own Google API key
-# as a token; it must stay at its index for the wire format to match.
-tool/token_tables.json:gcp-api-key:1
-lib/src/binary/token_tables.dart:gcp-api-key:828
