@@ -12,7 +12,8 @@ import '../pairing/linked_account.dart';
 import '../proto/waCompanionReg/WACompanionReg.pb.dart';
 import '../proto/waWa6/WAWebProtobufsWa6.pb.dart';
 
-/// The WhatsApp Web version this client presents, as whatsmeow 19d6135 does.
+/// The WhatsApp Web version this client presents: `waVersion` in
+/// store/clientpayload.go at the whatsmeow commit in upstream.json.
 const List<int> whatsAppWebVersion = [2, 3000, 1054751086];
 
 /// The name the phone shows for this device under Linked devices.
