@@ -489,7 +489,7 @@ void main() {
     );
     expect(
       await next(),
-      isA<LoginRefused>().having((e) => e.answer.reason, 'reason', '401'),
+      isA<LoginRefused>().having((e) => e.answer.code, 'code', 401),
     );
     expect(await next(), isA<SessionEnded>());
     expect(await events.moveNext(), isFalse);

@@ -85,7 +85,7 @@ Future<void> main() async {
         case FirstLoginRejected(:final answer):
           stdout.writeln(
             'WhatsApp refused the first login with the new credentials '
-            '(reason ${answer.reason ?? 'none given'}). If the phone removed '
+            '($answer). If the phone removed '
             'the device, delete ${file.file.path} and link again.',
           );
           exitCode = 1;
