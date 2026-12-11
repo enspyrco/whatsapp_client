@@ -28,6 +28,22 @@ receipt carries a one-time pre-key made for that sender alone
 pre-key id free, the receipt goes without a key and the trouble is
 reported, as whatsmeow's does when `GenOnePreKey` fails.
 
+## Seen live
+
+On 10 Dec 2026 a phone sent a pkmsg naming one-time pre-key 1, which this
+device had already used and deleted (`unknownOneTimePreKey`). The box asked
+again three times, a second apart, as tries 1, 2 and 3. The fourth copy
+decrypted with pre-key 814 and was handed over and receipted.
+
+The device's state afterwards shows which key went where. The uploaded keys
+were ids 2 to 812, so the phone could only have had 814 from a retry
+receipt. Key 813 was still held, given at the second of try 2. So try 1
+carried no key, try 2 carried 813 and try 3 carried 814, as "from try 2 on"
+says, and the sender built its new session on the newest key it was given.
+
+Not yet seen live: `MessageAbandoned` at try 5, and a group part getting a
+key at try 1.
+
 ## What this accepts
 
 - A message still undecryptable after 5 tries is dropped.
