@@ -228,7 +228,7 @@ void main() {
     );
     expect(
       await next(events),
-      isA<FirstLoginRejected>().having((e) => e.answer.reason, 'reason', '401'),
+      isA<FirstLoginRejected>().having((e) => e.answer.code, 'code', 401),
     );
     expect(await events.moveNext(), isFalse);
   });

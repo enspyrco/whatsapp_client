@@ -159,7 +159,7 @@ sealed class LoginAnswer {
   /// The answer [node] is, or null when it is some other node.
   static LoginAnswer? parse(Node node) => switch (node.tag) {
     'success' => const LoginAccepted(),
-    'failure' => LoginRejected(_text(node, 'reason'), node),
+    'failure' => LoginRejected(int.tryParse(_text(node, 'reason') ?? ''), node),
     _ => null,
   };
 }
@@ -169,16 +169,55 @@ final class LoginAccepted extends LoginAnswer {
 }
 
 final class LoginRejected extends LoginAnswer {
-  const LoginRejected(this.reason, this.node);
+  const LoginRejected(this.code, this.node);
 
-  /// The `reason` attribute: 401 means the device was logged out.
-  final String? reason;
+  /// The `reason` attribute, when it is a number.
+  final int? code;
   final Node node;
 
-  /// The phone removed this device; its credentials will never log in
-  /// again.
-  // wire-ok: the reason code the server writes, read where it arrives
-  bool get deviceRemoved => reason == '401';
+  /// What [code] means, when it is one whatsmeow names.
+  LoginRefusalReason? get reason => LoginRefusalReason.parse(code);
+
+  /// This device's credentials will never log in again.
+  bool get deviceRemoved => reason?.logsOut ?? false;
+
+  @override
+  String toString() {
+    final description = reason?.description;
+    return description == null
+        ? 'reason ${code ?? 'none given'}'
+        : 'reason $code: $description';
+  }
+}
+
+/// Why the server refused a login, by the codes whatsmeow names in its
+/// `ConnectFailureReason`.
+enum LoginRefusalReason {
+  generic(400, 'refused for no reason given'),
+  loggedOut(401, 'logged out from another device', logsOut: true),
+  temporarilyBanned(402, 'account temporarily banned'),
+  mainDeviceGone(403, 'primary device was logged out', logsOut: true),
+  clientOutdated(405, 'client is out of date: whatsAppWebVersion is too old'),
+  unknownLogout(406, 'logged out for unknown reason', logsOut: true),
+  badUserAgent(409, 'client user agent was rejected'),
+  internalServerError(500, 'internal server error'),
+  serviceUnavailable(503, 'service unavailable');
+
+  const LoginRefusalReason(this.code, this.description, {this.logsOut = false});
+
+  final int code;
+  final String description;
+
+  /// Whether the credentials are dead, as whatsmeow's `IsLoggedOut`.
+  final bool logsOut;
+
+  /// The reason [code] names, or null for one whatsmeow does not name.
+  static LoginRefusalReason? parse(int? code) {
+    for (final reason in values) {
+      if (reason.code == code) return reason;
+    }
+    return null;
+  }
 }
 
 /// Why this device refuses a pair-success, with the code and text the

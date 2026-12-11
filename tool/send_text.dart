@@ -56,7 +56,7 @@ Future<void> main(List<String> arguments) async {
         stdout.writeln('logged in as ${session.account.phoneNumberJid}');
         unawaited(_send(session, phone, text));
       case LoginRefused(:final answer):
-        stdout.writeln('login refused (reason ${answer.reason ?? 'none'})');
+        stdout.writeln('login refused ($answer)');
       case IdentityChanged(:final device):
         stdout.writeln('identity key changed, now trusted: $device');
       case SessionTrouble(:final doing, :final error):

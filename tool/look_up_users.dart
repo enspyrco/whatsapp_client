@@ -45,7 +45,7 @@ Future<void> main() async {
         stdout.writeln('logged in as ${account.phoneNumberJid}');
         unawaited(_lookUp(session, account, phone, lid));
       case LoginRefused(:final answer):
-        stdout.writeln('login refused (reason ${answer.reason ?? 'none'})');
+        stdout.writeln('login refused ($answer)');
         exitCode = 1;
       case SessionTrouble(:final doing, :final error):
         stdout.writeln('trouble $doing: $error');

@@ -20,7 +20,8 @@
 // credentials: the second login makes the server end the first (440).
 //
 // It exits 3 when another connection replaced this one, 4 when the phone
-// unlinked the device, and 1 for any other failure, so whatever runs it
+// unlinked the device, 5 when WhatsApp refused this client's version as
+// too old, and 1 for any other failure, so whatever runs it
 // can tell a replacement from a crash without reading the output.
 import 'dart:async';
 import 'dart:io';
@@ -30,6 +31,8 @@ import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
+import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_entries.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
@@ -42,6 +45,9 @@ const replacedExitCode = 3;
 
 /// The exit code when the phone unlinked this device.
 const deviceRemovedExitCode = 4;
+
+/// The exit code when WhatsApp refused this client's version as too old.
+const clientOutdatedExitCode = 5;
 
 String _attribute(Node node, String name) => switch (node.attributes[name]) {
   TextValue(:final text) => text,
@@ -109,16 +115,24 @@ Future<void> main(List<String> arguments) async {
       case LoggedIn():
         stdout.writeln('$now logged in');
       case LoginRefused(:final answer):
-        stdout.writeln(
-          '$now login refused (reason ${answer.reason ?? 'none given'})',
-        );
+        stdout.writeln('$now login refused ($answer)');
         if (answer.deviceRemoved) {
           stdout.writeln(
             'The phone removed this device. Delete ${file.file.path} '
             'and link again.',
           );
+          exitCode = deviceRemovedExitCode;
+        } else if (answer.reason == LoginRefusalReason.clientOutdated) {
+          stdout.writeln(
+            'WhatsApp no longer accepts version '
+            '${whatsAppWebVersion.join('.')}. Set whatsAppWebVersion in '
+            'lib/src/registration/registration.dart to the version in '
+            "whatsmeow's store/clientpayload.go, then build again.",
+          );
+          exitCode = clientOutdatedExitCode;
+        } else {
+          exitCode = 1;
         }
-        exitCode = 1;
       case PreKeysCounted(:final onServer, :final heldHere):
         stdout.writeln(
           '$now pre-keys: $onServer on the server, $heldHere uploaded from here',
