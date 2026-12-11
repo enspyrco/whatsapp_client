@@ -1,10 +1,17 @@
-# gitleaks' default rules, with one file exempt: test/support/signal_vectors.json
-# holds keys a seeded test oracle made for the Signal tests, which no real
-# account has ever used. A path survives regenerating the file, where a
-# line-numbered entry in .gitleaksignore would not.
+# gitleaks' default rules, with two exemptions that survive regenerating the
+# files they cover, where a line-numbered entry in .gitleaksignore would not.
 [extend]
 useDefault = true
 
+# Keys the test oracles under test/libsignal_oracle and test/whatsmeow_oracle
+# made from fixed or seeded bytes, which no real account has ever used.
 [[allowlists]]
-description = "synthetic Signal test vectors"
-paths = ['''^test/support/signal_vectors\.json$''']
+description = "synthetic Signal and pre-key test vectors"
+paths = ['''^test/support/(signal_vectors|signal_send_vectors|pre_key_bundle_vectors)\.json$''']
+
+# WhatsApp's protocol token dictionary holds WhatsApp's own Google API key as
+# a token, and its index is part of the wire format. Exempt that one value,
+# wherever the generator puts it; any other key in those files is still caught.
+[[allowlists]]
+description = "WhatsApp's Google API key, a token in the protocol dictionary"
+regexes = ['''^AIzaSyDR5yfaG7OG8sMTUj8kfQEb8T9pN8BM6Lk$''']
