@@ -1,6 +1,6 @@
 // What a received message becomes for a reader: a LinkedEntry, or the
 // reason it is none. Wrappers are
-// taken off as whatsmeow 19d6135 events.go UnwrapRaw does.
+// taken off as whatsmeow c9d56b9 events.go UnwrapRaw does.
 import '../entries/linked_entry.dart';
 import '../entries/whatsapp_jid.dart';
 
@@ -94,19 +94,29 @@ LinkedEntryWriting linkedEntryOf(
   );
 }
 
-/// [message] with its wrappers taken off: a copy from this account's own
-/// device, a disappearing message, a view-once message, a document with
-/// a caption.
+/// [message] with its wrappers taken off, in UnwrapRaw's order: a copy from
+/// this account's own device, a bot invocation, a disappearing message, a
+/// view-once message, a spoiler, a bot's forward, a group mention, a
+/// sticker, a document with a caption. An edit stays wrapped, since an
+/// entry has no way to say it replaces an earlier one.
 e2e.Message _unwrapped(e2e.Message message) {
   var m = message;
   if (m.deviceSentMessage.hasMessage()) m = m.deviceSentMessage.message;
-  for (final wrapper in [
-    m.ephemeralMessage,
-    m.viewOnceMessage,
-    m.viewOnceMessageV2,
-    m.viewOnceMessageV2Extension,
-    m.documentWithCaptionMessage,
+  // Each step reads the message the step before it left.
+  for (final wrapperOf in <e2e.FutureProofMessage Function(e2e.Message)>[
+    (m) => m.botInvokeMessage,
+    (m) => m.ephemeralMessage,
+    (m) => m.viewOnceMessage,
+    (m) => m.viewOnceMessageV2,
+    (m) => m.viewOnceMessageV2Extension,
+    (m) => m.spoilerMessage,
+    (m) => m.botForwardedMessage,
+    (m) => m.groupMentionedMessage,
+    (m) => m.audioStickerMessage,
+    (m) => m.lottieStickerMessage,
+    (m) => m.documentWithCaptionMessage,
   ]) {
+    final wrapper = wrapperOf(m);
     if (wrapper.hasMessage()) m = wrapper.message;
   }
   return m;
