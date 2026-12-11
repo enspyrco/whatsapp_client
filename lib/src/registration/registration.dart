@@ -13,7 +13,8 @@ import '../proto/waCompanionReg/WACompanionReg.pb.dart';
 import '../proto/waWa6/WAWebProtobufsWa6.pb.dart';
 
 /// The WhatsApp Web version this client presents: `waVersion` in
-/// store/clientpayload.go at the whatsmeow commit in upstream.json.
+/// whatsmeow's store/clientpayload.go. tool/check_upstream.dart opens a PR
+/// for each new one.
 const List<int> whatsAppWebVersion = [2, 3000, 1054751086];
 
 /// The name the phone shows for this device under Linked devices.
