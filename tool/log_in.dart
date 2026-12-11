@@ -18,6 +18,10 @@
 //
 // Never run it while another client is logged in with the same
 // credentials: the second login makes the server end the first (440).
+//
+// It exits 3 when another connection replaced this one, 4 when the phone
+// unlinked the device, and 1 for any other failure, so whatever runs it
+// can tell a replacement from a crash without reading the output.
 import 'dart:async';
 import 'dart:io';
 
@@ -32,6 +36,12 @@ import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
 
 import 'describe_message.dart';
 import 'this_machines_device_folder.dart';
+
+/// The exit code when another connection logged in with these keys.
+const replacedExitCode = 3;
+
+/// The exit code when the phone unlinked this device.
+const deviceRemovedExitCode = 4;
 
 String _attribute(Node node, String name) => switch (node.attributes[name]) {
   TextValue(:final text) => text,
@@ -187,7 +197,16 @@ Future<void> main(List<String> arguments) async {
         exitCode = 1;
       case SessionEnded(:final end):
         stdout.writeln('$now ended: $end');
-        if (end is StreamErrorEnd) exitCode = 1;
+        switch (end) {
+          case StreamReplacedEnd():
+            exitCode = replacedExitCode;
+          case DeviceRemovedEnd():
+            exitCode = deviceRemovedExitCode;
+          case StreamErrorEnd():
+            exitCode = 1;
+          case SocketClosedEnd() || UnreadableFrameEnd() || SendFailedEnd():
+            break;
+        }
     }
   }
   stop.cancel();

@@ -146,21 +146,45 @@ void main() {
     expect(socket.closed, isTrue);
   });
 
-  test('a stream error ends the connection with its code', () async {
+  test('a replaced stream error ends the connection as replaced', () async {
     final (connection, server) = await connect();
-    await server.sendCompressed(
-      Node(
-        'stream:error',
-        attributes: {'code': const TextValue('440')},
-        content: ChildrenContent([
-          Node('conflict', attributes: {'type': const TextValue('replaced')}),
-        ]),
-      ),
-    );
+    await server.sendCompressed(_streamError('440', conflict: 'replaced'));
     final end = await connection.ended;
-    expect(end, isA<StreamErrorEnd>().having((e) => e.code, 'code', 440));
+    expect(end, isA<StreamReplacedEnd>());
+    expect('$end', contains('another machine'));
     expect(await connection.nodes.toList(), isEmpty);
     expect(socket.closed, isTrue);
+  });
+
+  group('a stream error is read as', () {
+    test('replaced by its conflict type, whatever the code', () {
+      expect(
+        streamErrorEndOf(_streamError('409', conflict: 'replaced')),
+        isA<StreamReplacedEnd>(),
+      );
+    });
+
+    test('a removed device by 401 and device_removed', () {
+      expect(
+        streamErrorEndOf(_streamError('401', conflict: 'device_removed')),
+        isA<DeviceRemovedEnd>(),
+      );
+    });
+
+    test('its code alone when the conflict does not match', () {
+      expect(
+        streamErrorEndOf(_streamError('440')),
+        isA<StreamErrorEnd>().having((e) => e.code, 'code', 440),
+      );
+      expect(
+        streamErrorEndOf(_streamError('500', conflict: 'device_removed')),
+        isA<StreamErrorEnd>().having((e) => e.code, 'code', 500),
+      );
+      expect(
+        streamErrorEndOf(_streamError('515')),
+        isA<StreamErrorEnd>().having((e) => e.code, 'code', 515),
+      );
+    });
   });
 
   test('a frame that fails its tag ends the connection', () async {
@@ -226,3 +250,15 @@ void main() {
     });
   });
 }
+
+/// A `<stream:error>` with [code], and a `<conflict>` of [conflict] when
+/// given.
+Node _streamError(String code, {String? conflict}) => Node(
+  'stream:error',
+  attributes: {'code': TextValue(code)},
+  content: conflict == null
+      ? null
+      : ChildrenContent([
+          Node('conflict', attributes: {'type': TextValue(conflict)}),
+        ]),
+);

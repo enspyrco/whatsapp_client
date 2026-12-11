@@ -95,8 +95,36 @@ sealed class ConnectionEnd {
   const ConnectionEnd();
 }
 
-/// The server ended the stream with `<stream:error code=…>`. 440 means
-/// another session replaced this one; 428 means the server closed it.
+/// The server ended the stream because another connection logged in with
+/// this device's keys: `<stream:error>` with `<conflict type="replaced">`
+/// (code 440). Reconnecting would only push that one off in turn.
+final class StreamReplacedEnd extends ConnectionEnd {
+  const StreamReplacedEnd(this.node);
+
+  final Node node;
+
+  @override
+  String toString() =>
+      'replaced: another connection logged in with this device\'s keys '
+      '(stream:error conflict replaced). It may be on another machine, '
+      'anywhere a copy of the credentials is.';
+}
+
+/// The phone unlinked this device: `<stream:error code="401">` with
+/// `<conflict type="device_removed">`. Its credentials no longer log in.
+final class DeviceRemovedEnd extends ConnectionEnd {
+  const DeviceRemovedEnd(this.node);
+
+  final Node node;
+
+  @override
+  String toString() =>
+      'device removed: the phone unlinked this device '
+      '(stream:error 401 device_removed); link it again';
+}
+
+/// The server ended the stream with any other `<stream:error code=…>`:
+/// 515 asks for a reconnect after pairing, 503 is the server restarting.
 final class StreamErrorEnd extends ConnectionEnd {
   const StreamErrorEnd(this.code, this.node);
 
@@ -138,6 +166,23 @@ final class SendFailedEnd extends ConnectionEnd {
 
   @override
   String toString() => 'send failed: $error';
+}
+
+/// Why the server ended the stream with [node], as whatsmeow reads it: a
+/// replaced conflict by its type whatever the code, a removed device by
+/// 401 and its type, and anything else by its code.
+ConnectionEnd streamErrorEndOf(Node node) {
+  final code = int.tryParse('${node.attributes['code']}');
+  final conflict = switch (node.child('conflict')?.attributes['type']) {
+    TextValue(:final text) => text,
+    JidValue() || null => null,
+  };
+  // wire-ok: the conflict type the server writes, read where it arrives
+  return switch ((code, conflict)) {
+    (_, 'replaced') => StreamReplacedEnd(node),
+    (401, 'device_removed') => DeviceRemovedEnd(node),
+    _ => StreamErrorEnd(code, node),
+  };
 }
 
 /// An encrypted, framed connection to WhatsApp after the Noise handshake:
@@ -208,8 +253,7 @@ final class WhatsAppConnection {
         );
         // wire-ok: a tag the server ends the stream with, read where it arrives
         if (node.tag == 'stream:error') {
-          final code = node.attributes['code'];
-          _finish(StreamErrorEnd(int.tryParse('$code'), node));
+          _finish(streamErrorEndOf(node));
           return;
         }
         _nodes.add(node);
