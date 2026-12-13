@@ -2,12 +2,13 @@
 // device could not read, and the stanza it travels in. Ported from
 // whatsmeow c9d56b9 send.go (BuildUnavailableMessageRequest,
 // BuildMessageKey, SendPeerMessage, preparePeerMessageNode).
+import 'dart:typed_data';
+
 import '../binary/jid.dart';
 import '../binary/node.dart';
 import '../pairing/linked_account.dart';
 import '../proto/waCommon/WACommon.pb.dart' as common;
 import '../proto/waE2E/WAWebProtobufsE2E.pb.dart' as e2e;
-import 'direct_message_stanzas.dart';
 import 'incoming_message.dart';
 
 /// The device a peer message is encrypted to: the account's phone, device
@@ -60,13 +61,14 @@ common.MessageKey messageKeyOf(IncomingMessage message, LinkedAccount account) {
   return key;
 }
 
-/// The `<message category="peer">` carrying [part], encrypted to the
-/// account's phone, addressed to the account's phone number with no
-/// device. A pre-key part brings [account]'s signed device identity, as
-/// a direct message's does.
+/// The `<message category="peer">` carrying [ciphertext], encrypted to
+/// the account's phone, addressed to the account's phone number with no
+/// device. A pre-key message brings [account]'s signed device identity,
+/// as a direct message's does.
 Node peerMessageStanza({
   required String id,
-  required DirectMessagePart part,
+  required Uint8List ciphertext,
+  required bool isPreKeyMessage,
   required LinkedAccount account,
 }) => Node(
   'message',
@@ -84,11 +86,11 @@ Node peerMessageStanza({
       'enc',
       attributes: {
         'v': const TextValue('2'),
-        'type': TextValue(part.isPreKeyMessage ? 'pkmsg' : 'msg'),
+        'type': TextValue(isPreKeyMessage ? 'pkmsg' : 'msg'),
       },
-      content: BytesContent(part.ciphertext),
+      content: BytesContent(ciphertext),
     ),
-    if (part.isPreKeyMessage)
+    if (isPreKeyMessage)
       Node(
         'device-identity',
         content: BytesContent(account.signedDeviceIdentity.writeToBuffer()),

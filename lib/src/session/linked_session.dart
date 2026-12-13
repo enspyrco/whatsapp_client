@@ -611,8 +611,9 @@ final class LinkedSession {
       for (final (address, session) in stepped) {
         await sessions.save(address, session);
       }
-      _awaitingAcks[id] = acked;
-      await _connection.send(
+      await _sendAwaitingAck(
+        id,
+        acked,
         directTextMessageStanza(
           id: id,
           chat: chat,
@@ -651,6 +652,24 @@ final class LinkedSession {
     }
   }
 
+  /// Sends [stanza], the message [id], with [acked] waiting for its ack.
+  /// It waits from before the send, since the ack can come back before the
+  /// send returns, and stops waiting if the send throws, so no waiter is
+  /// left for the session's end to fail with nobody listening.
+  Future<void> _sendAwaitingAck(
+    String id,
+    Completer<MessageSendAck> acked,
+    Node stanza,
+  ) async {
+    _awaitingAcks[id] = acked;
+    try {
+      await _connection.send(stanza);
+    } on Object {
+      _awaitingAcks.remove(id);
+      rethrow;
+    }
+  }
+
   /// The ack for the sent message [id], once [acked] has it. Throws
   /// [MessageNotSent] when it carries an error code or doesn't come within
   /// [infoQueryTimeout].
@@ -680,7 +699,8 @@ final class LinkedSession {
   /// with the phone and fetches no bundle; with none, or when anything
   /// fails, the trouble is reported and the caller goes on. The server's
   /// ack is awaited off the strand, since the read loop that brings it is
-  /// waiting for the strand.
+  /// waiting for the strand; one that never comes because the session
+  /// ended is not reported, as [SessionEnded] says so.
   Future<void> _askPhone(
     MessageReceiver receiver,
     IncomingMessage message,
@@ -714,26 +734,24 @@ final class LinkedSession {
       );
       await receiver.sessions.save(address, encrypted.session);
       final acked = Completer<MessageSendAck>();
-      _awaitingAcks[id] = acked;
-      final stanza = peerMessageStanza(
-        id: id,
-        part: (
-          device: phone,
+      await _sendAwaitingAck(
+        id,
+        acked,
+        peerMessageStanza(
+          id: id,
           ciphertext: encrypted.ciphertext,
           isPreKeyMessage: encrypted.isPreKeyMessage,
+          account: account,
         ),
-        account: account,
       );
-      if (!await _send(stanza)) {
-        _awaitingAcks.remove(id);
-        return;
-      }
       _emit(PhoneAskedToResend(message.id, id));
       unawaited(() async {
         try {
           await _acceptance(id, acked);
         } on MessageNotSent catch (error) {
-          _emit(SessionTrouble(doing, error));
+          if (error.failure != SendFailure.connectionEnded) {
+            _emit(SessionTrouble(doing, error));
+          }
         }
       }());
     } on Exception catch (error) {
@@ -842,8 +860,10 @@ final class LinkedSession {
   /// encrypts the message again, and parts handed over before it are
   /// handed over again with the new copy. Anything else that stops part
   /// way sends no receipt, and the server sends it all again. A stanza
-  /// that carries no copy for this device is only acked, as whatsmeow
-  /// does, since no resend would bring one.
+  /// that carries no copy for this device gets no retry receipt, since no
+  /// resend would bring one: it is acked, as whatsmeow does, after the
+  /// account's phone is asked for the message when [_askPhoneToResend] is
+  /// on and the kind allows.
   Future<void> _receive(
     MessageReceiver receiver,
     IncomingMessage message,

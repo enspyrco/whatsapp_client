@@ -778,6 +778,21 @@ void main() {
       );
     });
 
+    test('a session that ends before the request is acked ends cleanly, '
+        'with no trouble reported', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(decrypt: badMac, askPhoneToResend: true);
+      await server.send(incoming('in1'));
+      await server.receive();
+      expect(await next(), isA<PhoneAskedToResend>());
+      await server.receive();
+      await server.receive();
+      expect(await next(), isA<RetryReceiptSent>());
+      await server.socket.close();
+      expect(await next(), isA<SessionEnded>());
+      expect(await events.moveNext(), isFalse);
+    });
+
     test('a stanza with no copy for this device asks our phone, then is '
         'acked; a view-once or dropped copy is only acked', () async {
       await holdSessionWithOurPhone();
