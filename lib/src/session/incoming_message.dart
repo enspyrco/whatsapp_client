@@ -31,6 +31,30 @@ enum EncryptionKind {
   }
 }
 
+/// Why the sender's device sent this one no ciphertext at all, from the
+/// `type` of an `<unavailable>` child: whatsmeow's UnavailableType.
+enum UnavailableKind {
+  /// A view-once message, which is never copied to a linked device.
+  viewOnce('view_once'),
+
+  /// The sender's device dropped this device's copy.
+  senderDrop('sender_drop'),
+
+  /// No type, or one whatsmeow does not name.
+  other(null);
+
+  const UnavailableKind(this.wire);
+
+  final String? wire;
+
+  static UnavailableKind parse(String? wire) {
+    for (final kind in values) {
+      if (wire != null && kind.wire == wire) return kind;
+    }
+    return other;
+  }
+}
+
 /// One `<enc>` child: its kind, the plaintext format version `v`, and the
 /// ciphertext.
 final class EncryptedPart {
@@ -68,7 +92,12 @@ final class IncomingMessage {
     required this.senderInOtherForm,
     required this.recipientInOtherForm,
     required this.retryCount,
+    required this.unavailable,
   });
+
+  /// Set when the stanza has an `<unavailable>` child and no `<enc>`: the
+  /// sender's device sent this one nothing to decrypt.
+  final UnavailableKind? unavailable;
 
   /// Which try this is, when a sender answering a retry receipt wrote it
   /// as its one `<enc>`'s `count`; 0 otherwise. Other children, such as
@@ -159,12 +188,19 @@ final class IncomingMessage {
     final recipient = _jid(node.attributes['recipient']);
     final seconds = int.tryParse(_text(node.attributes['t']) ?? '');
     // wire-ok: the child tag, read where the node arrives
-    final retryCount = switch ([
-      ...node.children.where((c) => c.tag == 'enc'),
-    ]) {
+    final encs = [...node.children.where((c) => c.tag == 'enc')];
+    final retryCount = switch (encs) {
       [final only] => int.tryParse(_text(only.attributes['count']) ?? '') ?? 0,
       _ => 0,
     };
+    // wire-ok: the child tag, read where the node arrives
+    final unavailableNode = node.children.where((c) => c.tag == 'unavailable');
+    final unavailable = encs.isEmpty && unavailableNode.isNotEmpty
+        ? UnavailableKind.parse(
+            // wire-ok: the attribute name, read where the node arrives
+            _text(unavailableNode.first.attributes['type']),
+          )
+        : null;
     // wire-ok: attribute names, read where the node arrives
     final senderOtherName = switch ((participant != null, senderIsLid)) {
       (true, true) => 'participant_pn',
@@ -197,6 +233,7 @@ final class IncomingMessage {
       // wire-ok: attribute values, read where the node arrives
       peerMessageType: _text(node.attributes['type']) == 'peer_msg',
       retryCount: retryCount,
+      unavailable: unavailable,
     );
   }
 

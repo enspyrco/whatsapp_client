@@ -190,6 +190,8 @@ Future<void> main(List<String> arguments) async {
       case MessageAbandoned(:final id, :final retries, :final error):
         stdout.writeln('$now gave up on $id after $retries retries: $error');
         exitCode = 1;
+      case MessageUnavailable(:final id, :final kind):
+        stdout.writeln('$now no copy sent to this device: $id, ${kind.name}');
       case OfflineQueueSent(:final count):
         stdout.writeln('$now offline queue sent: $count stanzas');
       case MessageRefused(:final id, :final detail):

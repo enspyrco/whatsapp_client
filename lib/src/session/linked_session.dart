@@ -174,6 +174,16 @@ final class MessageAbandoned extends SessionEvent {
   final SignalDecryptException error;
 }
 
+/// The sender's device sent this device no copy of the message [id], for
+/// the reason [kind], so it was acked with nothing to read: whatsmeow's
+/// UndecryptableMessage with IsUnavailable.
+final class MessageUnavailable extends SessionEvent {
+  const MessageUnavailable(this.id, this.kind);
+
+  final String id;
+  final UnavailableKind kind;
+}
+
 /// The server has sent everything it held while this device was offline:
 /// [count] stanzas. whatsmeow's OfflineSyncCompleted.
 final class OfflineQueueSent extends SessionEvent {
@@ -732,11 +742,18 @@ final class LinkedSession {
   /// decrypt gets a retry receipt and an ack instead, so the sender
   /// encrypts the message again, and parts handed over before it are
   /// handed over again with the new copy. Anything else that stops part
-  /// way sends no receipt, and the server sends it all again.
+  /// way sends no receipt, and the server sends it all again. A stanza
+  /// that carries no copy for this device is only acked, as whatsmeow
+  /// does, since no resend would bring one.
   Future<void> _receive(
     MessageReceiver receiver,
     IncomingMessage message,
   ) async {
+    if (message.unavailable case final kind?) {
+      _emit(MessageUnavailable(message.id, kind));
+      await _send(acknowledgementOf(message.node));
+      return;
+    }
     final address = SignalAddress.of(message.sender);
     if (address == null) {
       _emit(

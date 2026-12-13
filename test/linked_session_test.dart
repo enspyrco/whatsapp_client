@@ -1229,6 +1229,43 @@ void main() {
       await expectReceiptFor(server, 'm13');
     });
 
+    test('a stanza with no copy for this device is acked, with no receipt '
+        'and nothing handed over', () async {
+      final server = await startReceiving();
+      await server.send(
+        Node(
+          'message',
+          attributes: {
+            'from': JidValue(_friendLid),
+            'type': const TextValue('text'),
+            'id': const TextValue('m30'),
+            't': const TextValue('1795442775'),
+          },
+          content: ChildrenContent([
+            Node(
+              'unavailable',
+              attributes: {'type': const TextValue('view_once')},
+            ),
+          ]),
+        ),
+      );
+      expect(
+        await next(),
+        isA<MessageUnavailable>()
+            .having((e) => e.id, 'id', 'm30')
+            .having((e) => e.kind, 'kind', UnavailableKind.viewOnce),
+      );
+      final ack = await nextSent(server);
+      expect(ack.tag, 'ack');
+      expect(_text(ack, 'class'), 'message');
+      expect(_text(ack, 'id'), 'm30');
+      expect(ack.attributes['error'], isNull);
+      expect(log, isEmpty);
+      await server.send(_message('m31', _ownPhone, [_Fake.protocol]));
+      expect(await next(), isA<MessageReceipted>());
+      await expectReceiptFor(server, 'm31');
+    });
+
     test('without a receiver, messages are left alone', () async {
       final server = await start();
       await server.send(_message('m14', _ownPhone, [_Fake.preKey]));

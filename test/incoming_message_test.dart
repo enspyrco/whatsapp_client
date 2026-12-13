@@ -74,6 +74,39 @@ void main() {
     expect(message.unknownParts, 4);
   });
 
+  group('<unavailable>', () {
+    Node unavailable(String? type) => Node(
+      'unavailable',
+      attributes: {'type': ?(type == null ? null : TextValue(type))},
+    );
+
+    test('with no <enc>, says why no copy came', () {
+      final kinds = [
+        for (final type in ['view_once', 'sender_drop', 'bot_fanout', null])
+          IncomingMessage.parse(_message([unavailable(type)]))!.unavailable,
+      ];
+      expect(kinds, [
+        UnavailableKind.viewOnce,
+        UnavailableKind.senderDrop,
+        UnavailableKind.other,
+        UnavailableKind.other,
+      ]);
+    });
+
+    test('beside an <enc>, even one not read here, is not unavailable', () {
+      for (final enc in [_enc('msg'), _enc('msmsg')]) {
+        final message = IncomingMessage.parse(
+          _message([unavailable('view_once'), enc]),
+        )!;
+        expect(message.unavailable, isNull);
+      }
+    });
+
+    test('a stanza with neither is not unavailable', () {
+      expect(IncomingMessage.parse(_message([]))!.unavailable, isNull);
+    });
+  });
+
   test('is not a message without the tag, an id or a sender', () {
     expect(IncomingMessage.parse(Node('notification')), isNull);
     expect(
