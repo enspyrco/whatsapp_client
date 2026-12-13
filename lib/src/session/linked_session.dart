@@ -654,13 +654,15 @@ final class LinkedSession {
 
   /// Sends [stanza], the message [id], with [acked] waiting for its ack.
   /// It waits from before the send, since the ack can come back before the
-  /// send returns, and stops waiting if the send throws, so no waiter is
-  /// left for the session's end to fail with nobody listening.
+  /// send returns, and stops waiting if the send throws. The session's end
+  /// can fail [acked] before its sender listens, so it is marked handled
+  /// here: the failure still reaches whoever awaits it later.
   Future<void> _sendAwaitingAck(
     String id,
     Completer<MessageSendAck> acked,
     Node stanza,
   ) async {
+    acked.future.ignore();
     _awaitingAcks[id] = acked;
     try {
       await _connection.send(stanza);
