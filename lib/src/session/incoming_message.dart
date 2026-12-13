@@ -47,6 +47,13 @@ enum UnavailableKind {
 
   final String? wire;
 
+  /// Whether the account's phone is asked to send the message: not for a
+  /// view-once message or a dropped copy, as whatsmeow skips them.
+  bool get askPhone => switch (this) {
+    viewOnce || senderDrop => false,
+    other => true,
+  };
+
   static UnavailableKind parse(String? wire) {
     for (final kind in values) {
       if (wire != null && kind.wire == wire) return kind;

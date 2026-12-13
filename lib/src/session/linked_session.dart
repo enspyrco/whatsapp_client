@@ -36,6 +36,7 @@ import 'message_plaintext.dart';
 import 'message_receipts.dart';
 import 'message_send_acks.dart';
 import 'part_decryption.dart';
+import 'phone_resend_requests.dart';
 import 'pre_key_bundle_stanzas.dart';
 import 'pre_key_stanzas.dart';
 import 'received_message.dart';
@@ -182,6 +183,16 @@ final class MessageUnavailable extends SessionEvent {
 
   final String id;
   final UnavailableKind kind;
+}
+
+/// The account's phone was asked, in the peer message [request], to send
+/// the message [id] that this device could not read: whatsmeow's
+/// immediateRequestMessageFromPhone. Its answer is not read yet.
+final class PhoneAskedToResend extends SessionEvent {
+  const PhoneAskedToResend(this.id, this.request);
+
+  final String id;
+  final String request;
 }
 
 /// The server has sent everything it held while this device was offline:
@@ -362,6 +373,7 @@ final class LinkedSession {
     this._random,
     this._clock,
     this._encrypter,
+    this._askPhoneToResend,
   );
 
   DeviceCredentials _credentials;
@@ -371,6 +383,7 @@ final class LinkedSession {
   final Random _random;
   final DateTime Function() _clock;
   final SignalEncrypter _encrypter;
+  final bool _askPhoneToResend;
   late final PartDecrypter _decrypt;
 
   final StreamController<SessionEvent> _events = StreamController();
@@ -415,6 +428,11 @@ final class LinkedSession {
   /// new message ids and keys given in retry receipts; [newKeyPair] makes
   /// the keys a new outgoing Signal session starts from (random by
   /// default).
+  ///
+  /// With [askPhoneToResend], a message that won't decrypt, or that the
+  /// sender sent this device no copy of, also gets a peer message asking
+  /// the account's phone to send it, at its first retry receipt: whatsmeow's
+  /// AutomaticMessageRerequestFromPhone, off by default as there.
   static Future<LinkedSession> start({
     required DeviceCredentials credentials,
     required Future<void> Function(DeviceCredentials credentials) save,
@@ -425,6 +443,7 @@ final class LinkedSession {
     Random? random,
     DateTime Function() clock = DateTime.now,
     Future<X25519KeyPair> Function()? newKeyPair,
+    bool askPhoneToResend = false,
   }) async {
     final account = credentials.account;
     if (account == null) {
@@ -449,6 +468,7 @@ final class LinkedSession {
         registrationId: credentials.keys.registrationId,
         newKeyPair: newKeyPair,
       ),
+      askPhoneToResend,
     );
     session._decrypt =
         decrypt ?? await signalPartDecrypter(() => session._credentials);
@@ -602,18 +622,7 @@ final class LinkedSession {
       );
       reached.addAll([for (final part in parts) part.device]);
     });
-    final MessageSendAck ack;
-    try {
-      ack = await acked.future.timeout(
-        infoQueryTimeout,
-        onTimeout: () => throw MessageNotSent(id, SendFailure.timedOut),
-      );
-    } finally {
-      _awaitingAcks.remove(id);
-    }
-    if (ack.error case final code?) {
-      throw MessageNotSent(id, SendFailure.refused, 'error $code');
-    }
+    final ack = await _acceptance(id, acked);
     final phash = ack.phash;
     return (
       id: id,
@@ -639,6 +648,96 @@ final class LinkedSession {
     } on InfoQueryError catch (error) {
       _emit(SessionTrouble('fetching pre-key bundles', error));
       return const {};
+    }
+  }
+
+  /// The ack for the sent message [id], once [acked] has it. Throws
+  /// [MessageNotSent] when it carries an error code or doesn't come within
+  /// [infoQueryTimeout].
+  Future<MessageSendAck> _acceptance(
+    String id,
+    Completer<MessageSendAck> acked,
+  ) async {
+    final MessageSendAck ack;
+    try {
+      ack = await acked.future.timeout(
+        infoQueryTimeout,
+        onTimeout: () => throw MessageNotSent(id, SendFailure.timedOut),
+      );
+    } finally {
+      _awaitingAcks.remove(id);
+    }
+    if (ack.error case final code?) {
+      throw MessageNotSent(id, SendFailure.refused, 'error $code');
+    }
+    return ack;
+  }
+
+  /// whatsmeow's immediateRequestMessageFromPhone, when [_askPhoneToResend]
+  /// is on: a peer message to the account's phone asking it to send
+  /// [message]. Runs on the strand, so it steps the phone's Signal session
+  /// as a read would. As in whatsmeow, it uses the session already held
+  /// with the phone and fetches no bundle; with none, or when anything
+  /// fails, the trouble is reported and the caller goes on. The server's
+  /// ack is awaited off the strand, since the read loop that brings it is
+  /// waiting for the strand.
+  Future<void> _askPhone(
+    MessageReceiver receiver,
+    IncomingMessage message,
+  ) async {
+    if (!_askPhoneToResend) return;
+    final account = this.account;
+    final doing = 'asking the phone for ${message.id}';
+    final id = newMessageId(
+      now: _clock(),
+      ownUser: account.phoneNumberJid.user,
+      random: _random,
+    );
+    try {
+      final phone = accountPhone(account);
+      final address =
+          SignalAddress.of(phone) ??
+          (throw MessageNotSent(id, SendFailure.noDevices, 'no address'));
+      final session =
+          await receiver.sessions.load(address) ??
+          (throw MessageNotSent(
+            id,
+            SendFailure.noDevices,
+            'no Signal session with the phone',
+          ));
+      final encrypted = await _encrypter.encrypt(
+        session,
+        padPlaintext(
+          phoneResendRequest(message, account).writeToBuffer(),
+          _random,
+        ),
+      );
+      await receiver.sessions.save(address, encrypted.session);
+      final acked = Completer<MessageSendAck>();
+      _awaitingAcks[id] = acked;
+      final stanza = peerMessageStanza(
+        id: id,
+        part: (
+          device: phone,
+          ciphertext: encrypted.ciphertext,
+          isPreKeyMessage: encrypted.isPreKeyMessage,
+        ),
+        account: account,
+      );
+      if (!await _send(stanza)) {
+        _awaitingAcks.remove(id);
+        return;
+      }
+      _emit(PhoneAskedToResend(message.id, id));
+      unawaited(() async {
+        try {
+          await _acceptance(id, acked);
+        } on MessageNotSent catch (error) {
+          _emit(SessionTrouble(doing, error));
+        }
+      }());
+    } on Exception catch (error) {
+      _emit(SessionTrouble(doing, error));
     }
   }
 
@@ -751,6 +850,7 @@ final class LinkedSession {
   ) async {
     if (message.unavailable case final kind?) {
       _emit(MessageUnavailable(message.id, kind));
+      if (kind.askPhone) await _askPhone(receiver, message);
       await _send(acknowledgementOf(message.node));
       return;
     }
@@ -855,6 +955,7 @@ final class LinkedSession {
                       .take(index)
                       .every((p) => p.kind == EncryptionKind.senderKeyMessage);
               await _answerUndecryptable(
+                receiver,
                 message,
                 error,
                 withKeys: noKeyInThisStanza,
@@ -955,7 +1056,10 @@ final class LinkedSession {
   /// second try on, or at once [withKeys], the receipt carries a fresh
   /// one-time pre-key, saved before it goes out; with no pre-key id free
   /// it goes without one, as whatsmeow's does when GenOnePreKey fails.
+  /// The first try also asks the account's phone, before the receipt, as
+  /// whatsmeow does with SynchronousAck.
   Future<void> _answerUndecryptable(
+    MessageReceiver receiver,
     IncomingMessage message,
     SignalDecryptException error, {
     required bool withKeys,
@@ -969,6 +1073,7 @@ final class LinkedSession {
       await _send(ack);
       return;
     }
+    if (tries == 1) await _askPhone(receiver, message);
     Node? keys;
     if (tries > 1 || withKeys) {
       switch (await _credentials.oneTimePreKeys.giveDirectly(_clock())) {
