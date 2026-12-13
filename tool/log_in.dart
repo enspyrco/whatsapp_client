@@ -101,6 +101,7 @@ Future<void> main(List<String> arguments) async {
             deliver: (message) => _print(message, account),
           )
         : null,
+    askPhoneToResend: true,
   );
   final stop = Timer(Duration(minutes: minutes), session.close);
   final interrupted = ProcessSignal.sigint.watch().listen((_) {
@@ -192,6 +193,8 @@ Future<void> main(List<String> arguments) async {
         exitCode = 1;
       case MessageUnavailable(:final id, :final kind):
         stdout.writeln('$now no copy sent to this device: $id, ${kind.name}');
+      case PhoneAskedToResend(:final id, :final request):
+        stdout.writeln('$now asked the phone for $id in $request');
       case OfflineQueueSent(:final count):
         stdout.writeln('$now offline queue sent: $count stanzas');
       case MessageRefused(:final id, :final detail):

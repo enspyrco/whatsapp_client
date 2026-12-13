@@ -70,6 +70,7 @@ Future<void> main() async {
           RetryReceiptSent() ||
           MessageAbandoned() ||
           MessageUnavailable() ||
+          PhoneAskedToResend() ||
           OfflineQueueSent() ||
           MessageRefused():
         break;

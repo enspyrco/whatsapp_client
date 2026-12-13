@@ -102,6 +102,9 @@ final class InfoQueries {
   }) async {
     final requestId = id ?? nextId();
     final reply = Completer<Node>();
+    // abandonAll can fail it while the send below is still going, before
+    // anything listens; marked handled, the failure still reaches the await.
+    reply.future.ignore();
     _waiting[requestId] = reply;
     try {
       await _send(infoQuery(requestId, namespace, type, children: children));

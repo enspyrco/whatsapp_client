@@ -1,7 +1,9 @@
 // LinkedSession.sendText against a fake server: the device lookup, the
 // pre-key bundles for devices with no session, one part per device that
 // each device's own Signal receiver opens, sessions saved before the
-// stanza goes out, and every way the server's ack can answer.
+// stanza goes out, and every way the server's ack can answer. Also the
+// peer message that asks this account's phone for a message this device
+// could not read, opened by the phone's own Signal receiver.
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
@@ -23,7 +25,9 @@ import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
 import 'package:is_whatsapp_linked_device/src/signal/sender_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
+import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
+import 'package:is_whatsapp_linked_device/src/signal/signal_encrypter.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_session.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_session_files.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
@@ -246,7 +250,10 @@ void main() {
   }
 
   /// A stocked, active session whose post-login iqs are answered.
-  Future<ServerSide> loggedIn({PartDecrypter? decrypt}) async {
+  Future<ServerSide> loggedIn({
+    PartDecrypter? decrypt,
+    bool askPhoneToResend = false,
+  }) async {
     final keys = credentials.keys;
     final starting = LinkedSession.start(
       credentials: credentials,
@@ -261,6 +268,7 @@ void main() {
       sleep: _never,
       random: Random(7),
       clock: () => DateTime.utc(2026, 11, 28, 8),
+      askPhoneToResend: askPhoneToResend,
     );
     final server = await whatsApp.nextServer();
     started = await starting;
@@ -591,5 +599,227 @@ void main() {
       ),
       throwsArgumentError,
     );
+  });
+
+  group('asking the phone', () {
+    /// A Signal session with our phone, started from its bundle as a send
+    /// would have, so the next part to it is a pre-key message.
+    Future<void> holdSessionWithOurPhone() async {
+      final bundle = await PreKeyBundle.verify(
+        registrationId: 12345,
+        identityKey: ourPhone.identity.publicKey,
+        signedPreKeyId: _Device.signedPreKeyId,
+        signedPreKey: ourPhone.signedPreKey.publicKey,
+        signature: await ourPhone.identity.sign(
+          publicKeyToWire(ourPhone.signedPreKey.publicKey),
+        ),
+        oneTimePreKey: (
+          id: PreKeyId.parse(_Device.oneTimeId)!,
+          key: ourPhone.oneTime.publicKey,
+        ),
+      );
+      final encrypter = SignalEncrypter(
+        identity: credentials.keys.identity,
+        registrationId: credentials.keys.registrationId,
+      );
+      sessions.held[SignalAddress.of(ourPhone.jid)!] = await encrypter
+          .startSession(null, bundle!);
+    }
+
+    /// A part [theirPhone] sent that will not decrypt.
+    Future<Decrypted> badMac(SessionRecord? _, EncryptedPart _) async =>
+        throw const SignalDecryptException(DecryptFailure.badMac);
+
+    Node incoming(String id, {int copy = 0, Node? only}) => Node(
+      'message',
+      attributes: {
+        'from': JidValue(theirPhone.jid),
+        'type': const TextValue('text'),
+        'id': TextValue(id),
+        't': const TextValue('1795442775'),
+      },
+      content: ChildrenContent([
+        only ??
+            Node(
+              'enc',
+              attributes: {
+                'v': const TextValue('2'),
+                'type': const TextValue('msg'),
+              },
+              content: BytesContent(Uint8List.fromList([0, copy])),
+            ),
+      ]),
+    );
+
+    Node unavailable(String id, String type) => incoming(
+      id,
+      only: Node('unavailable', attributes: {'type': TextValue(type)}),
+    );
+
+    /// The resend request our phone reads out of [stanza].
+    Future<e2e.PeerDataOperationRequestMessage> requestIn(Node stanza) async {
+      expect(stanza.tag, 'message');
+      expect(_text(stanza, 'category'), 'peer');
+      expect(_text(stanza, 'type'), 'text');
+      expect(
+        stanza.attributes['to'],
+        const JidValue(UserAtServerJid('61400000000', JidServer.user)),
+      );
+      expect(stanza.children.first.tag, 'meta');
+      expect(_text(stanza.children.first, 'appdata'), 'default');
+      final message = await ourPhone.open(stanza.child('enc')!);
+      final protocol = message.protocolMessage;
+      expect(
+        protocol.type,
+        e2e.ProtocolMessage_Type.PEER_DATA_OPERATION_REQUEST_MESSAGE,
+      );
+      final request = protocol.peerDataOperationRequestMessage;
+      expect(
+        request.peerDataOperationRequestType,
+        e2e.PeerDataOperationRequestType.PLACEHOLDER_MESSAGE_RESEND,
+      );
+      return request;
+    }
+
+    test('a message that will not decrypt asks our phone first, then gets '
+        'its retry receipt; a second copy does not ask again', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(decrypt: badMac, askPhoneToResend: true);
+      await server.send(incoming('in1'));
+
+      final peer = await server.receive();
+      expect(log, [
+        'session ${SignalAddress.of(ourPhone.jid)}',
+      ], reason: 'the stepped session is saved before the stanza goes out');
+      expect(_text(peer.child('enc')!, 'type'), 'pkmsg');
+      expect(peer.child('device-identity'), isNotNull);
+      final [resend] = (await requestIn(peer)).placeholderMessageResendRequest;
+      expect(resend.messageKey.remoteJID, '${theirPhone.jid.user}@lid');
+      expect(resend.messageKey.fromMe, isFalse);
+      expect(resend.messageKey.iD, 'in1');
+      expect(resend.messageKey.hasParticipant(), isFalse);
+      final request = _text(peer, 'id')!;
+      expect(request, matches(RegExp(r'^3EB0[0-9A-F]{18}$')));
+      expect(
+        await next(),
+        isA<PhoneAskedToResend>()
+            .having((e) => e.id, 'id', 'in1')
+            .having((e) => e.request, 'request', request),
+      );
+
+      final receipt = await server.receive();
+      expect(receipt.tag, 'receipt');
+      expect(_text(receipt, 'type'), 'retry');
+      expect((await server.receive()).tag, 'ack');
+      expect(await next(), isA<RetryReceiptSent>());
+
+      await server.send(_ack(request));
+      await server.send(incoming('in1', copy: 1));
+      final second = await server.receive();
+      expect(second.tag, 'receipt', reason: 'only the first try asks');
+      expect(
+        await next(),
+        isA<RetryReceiptSent>().having((e) => e.tries, 'tries', 2),
+      );
+    });
+
+    test('off by default: only the retry receipt goes', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(decrypt: badMac);
+      await server.send(incoming('in1'));
+      expect((await server.receive()).tag, 'receipt');
+      expect(await next(), isA<RetryReceiptSent>());
+      expect(log, isEmpty);
+    });
+
+    test('with no session with our phone, the trouble is reported and the '
+        'retry receipt still goes', () async {
+      final server = await loggedIn(decrypt: badMac, askPhoneToResend: true);
+      await server.send(incoming('in1'));
+      expect(
+        await next(),
+        isA<SessionTrouble>()
+            .having((e) => e.doing, 'doing', 'asking the phone for in1')
+            .having(
+              (e) => e.error,
+              'error',
+              isA<MessageNotSent>().having(
+                (e) => e.failure,
+                'failure',
+                SendFailure.noDevices,
+              ),
+            ),
+      );
+      expect((await server.receive()).tag, 'receipt');
+      expect(await next(), isA<RetryReceiptSent>());
+    });
+
+    test('a refusing ack for the request is reported', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(decrypt: badMac, askPhoneToResend: true);
+      await server.send(incoming('in1'));
+      final request = _text(await server.receive(), 'id')!;
+      expect(await next(), isA<PhoneAskedToResend>());
+      await server.receive();
+      await server.receive();
+      expect(await next(), isA<RetryReceiptSent>());
+      await server.send(_ack(request, error: '479'));
+      expect(
+        await next(),
+        isA<SessionTrouble>().having(
+          (e) => e.error,
+          'error',
+          isA<MessageNotSent>().having(
+            (e) => e.failure,
+            'failure',
+            SendFailure.refused,
+          ),
+        ),
+      );
+    });
+
+    test('a session that ends before the request is acked ends cleanly, '
+        'with no trouble reported', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(decrypt: badMac, askPhoneToResend: true);
+      await server.send(incoming('in1'));
+      await server.receive();
+      expect(await next(), isA<PhoneAskedToResend>());
+      await server.receive();
+      await server.receive();
+      expect(await next(), isA<RetryReceiptSent>());
+      await server.socket.close();
+      expect(await next(), isA<SessionEnded>());
+      expect(await events.moveNext(), isFalse);
+    });
+
+    test('a stanza with no copy for this device asks our phone, then is '
+        'acked; a view-once or dropped copy is only acked', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(askPhoneToResend: true);
+      for (final type in ['view_once', 'sender_drop']) {
+        await server.send(unavailable('u-$type', type));
+        expect(await next(), isA<MessageUnavailable>());
+        final ack = await server.receive();
+        expect(ack.tag, 'ack');
+        expect(_text(ack, 'id'), 'u-$type');
+      }
+      await server.send(unavailable('u1', 'bot_unavailable_fanout'));
+      expect(
+        await next(),
+        isA<MessageUnavailable>().having(
+          (e) => e.kind,
+          'kind',
+          UnavailableKind.other,
+        ),
+      );
+      final [resend] = (await requestIn(await server.receive()))
+          .placeholderMessageResendRequest;
+      expect(resend.messageKey.iD, 'u1');
+      expect(await next(), isA<PhoneAskedToResend>());
+      final ack = await server.receive();
+      expect(ack.tag, 'ack');
+      expect(_text(ack, 'id'), 'u1');
+    });
   });
 }
