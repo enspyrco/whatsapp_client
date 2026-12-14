@@ -2,7 +2,7 @@
 // encrypted copy it carries. Read from binary nodes here and nowhere else.
 // Ported from whatsmeow 19d6135 message.go (parseMessageInfo,
 // decryptMessages).
-import '../entries/message_id.dart';
+import 'message_ids.dart';
 
 import 'dart:typed_data';
 

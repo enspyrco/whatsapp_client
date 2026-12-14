@@ -15,7 +15,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/entries/message_id.dart';
+import 'package:is_whatsapp_linked_device/src/session/message_ids.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 

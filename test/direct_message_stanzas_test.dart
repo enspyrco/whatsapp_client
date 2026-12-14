@@ -20,7 +20,7 @@ import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
-import 'package:is_whatsapp_linked_device/src/entries/message_id.dart';
+import 'package:is_whatsapp_linked_device/src/session/message_ids.dart';
 import 'package:test/test.dart';
 
 Uint8List _hex(String text) => Uint8List.fromList([

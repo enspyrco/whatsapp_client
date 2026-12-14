@@ -1,7 +1,7 @@
 // What a received message becomes for a reader: a LinkedEntry, or the
 // reason it is none. Wrappers are
 // taken off as whatsmeow c9d56b9 events.go UnwrapRaw does.
-import '../entries/message_id.dart';
+import 'message_ids.dart';
 import '../entries/linked_entry.dart';
 import '../entries/whatsapp_jid.dart';
 

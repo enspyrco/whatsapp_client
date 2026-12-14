@@ -1,7 +1,7 @@
 // The server's ack for a message this device sent: `<ack class="message">`
 // under the message's id. Read from binary nodes here and nowhere else.
 // Ported from whatsmeow 19d6135 send.go (SendMessage, after waitResponse).
-import '../entries/message_id.dart';
+import 'message_ids.dart';
 import '../binary/node.dart';
 
 /// What the server said about a sent message.

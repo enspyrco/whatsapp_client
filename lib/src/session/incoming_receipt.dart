@@ -2,7 +2,7 @@
 // happened to them, and on which device. Read from binary nodes here and
 // nowhere else. Ported from whatsmeow 19d6135 receipt.go (parseReceipt)
 // and types/presence.go (ReceiptType).
-import '../entries/message_id.dart';
+import 'message_ids.dart';
 import '../binary/jid.dart';
 import '../binary/node.dart';
 
