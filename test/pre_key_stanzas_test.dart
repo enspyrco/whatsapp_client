@@ -7,12 +7,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/connection/info_queries.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
-import 'package:is_whatsapp_linked_device/src/session/pre_key_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/connection/info_queries.dart';
+import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
+import 'package:whatsapp_client/src/registration/registration.dart';
+import 'package:whatsapp_client/src/session/pre_key_stanzas.dart';
+import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
 import 'package:test/test.dart';
 
 /// 32 bytes counting up from [start], as the Go side's fill().

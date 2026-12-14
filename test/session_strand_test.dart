@@ -2,9 +2,9 @@
 // session lives.
 import 'dart:async';
 
-import 'package:is_whatsapp_linked_device/src/connection/connection.dart'
+import 'package:whatsapp_client/src/connection/connection.dart'
     show ConnectionClosed;
-import 'package:is_whatsapp_linked_device/src/session/session_strand.dart';
+import 'package:whatsapp_client/src/session/session_strand.dart';
 import 'package:test/test.dart';
 
 void main() {

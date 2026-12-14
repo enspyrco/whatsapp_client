@@ -20,8 +20,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/binary/token_tables.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/binary/token_tables.dart';
 import 'package:test/test.dart';
 
 final _wabinaryDir =

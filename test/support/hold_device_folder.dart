@@ -2,7 +2,7 @@
 // argument, prints `held` or `refused`, and keeps holding until killed.
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/src/storage/device_folder.dart';
+import 'package:whatsapp_client/src/storage/device_folder.dart';
 
 Future<void> main(List<String> arguments) async {
   final held = await DeviceFolder.open(Directory(arguments.single));

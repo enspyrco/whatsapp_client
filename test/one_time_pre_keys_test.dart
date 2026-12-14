@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
-import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
+import 'package:whatsapp_client/src/pairing/device_credentials.dart';
+import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
 import 'package:test/test.dart';
 
 import 'support/pair_success_fixture.dart';

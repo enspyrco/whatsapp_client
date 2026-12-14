@@ -14,11 +14,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/account.dart';
-import 'package:is_whatsapp_linked_device/src/session/session.dart';
-import 'package:is_whatsapp_linked_device/src/session/pre_key_bundle_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/pairing/account.dart';
+import 'package:whatsapp_client/src/session/session.dart';
+import 'package:whatsapp_client/src/session/pre_key_bundle_stanzas.dart';
+import 'package:whatsapp_client/src/session/user_sync_stanzas.dart';
 
 import 'this_machines_device_folder.dart';
 

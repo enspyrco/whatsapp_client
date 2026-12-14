@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
+import 'package:whatsapp_client/src/registration/registration.dart';
 import 'package:test/test.dart';
 
 import '../tool/upstream_watch.dart';

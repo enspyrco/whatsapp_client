@@ -3,11 +3,10 @@
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
-import 'package:is_whatsapp_linked_device/src/proto/WhisperTextProtocol.pb.dart'
-    as wire;
-import 'package:is_whatsapp_linked_device/src/signal/sender_keys.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
+import 'package:whatsapp_client/src/crypto/xeddsa.dart';
+import 'package:whatsapp_client/src/proto/WhisperTextProtocol.pb.dart' as wire;
+import 'package:whatsapp_client/src/signal/sender_keys.dart';
+import 'package:whatsapp_client/src/signal/signal_wire.dart';
 
 final _aesCbc = AesCbc.with256bits(macAlgorithm: MacAlgorithm.empty);
 

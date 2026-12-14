@@ -17,13 +17,13 @@ import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:fixnum/fixnum.dart';
-import 'package:is_whatsapp_linked_device/src/proto/all_message_types.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waCert/WACert.pb.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waCompanionReg/WACompanionReg.pb.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waHistorySync/WAWebProtobufsHistorySync.pb.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waWa6/WAWebProtobufsWa6.pb.dart';
+import 'package:whatsapp_client/src/proto/all_message_types.dart';
+import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
+import 'package:whatsapp_client/src/proto/waCert/WACert.pb.dart';
+import 'package:whatsapp_client/src/proto/waCompanionReg/WACompanionReg.pb.dart';
+import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart';
+import 'package:whatsapp_client/src/proto/waHistorySync/WAWebProtobufsHistorySync.pb.dart';
+import 'package:whatsapp_client/src/proto/waWa6/WAWebProtobufsWa6.pb.dart';
 import 'package:protobuf/protobuf.dart';
 import 'package:test/test.dart';
 

@@ -7,8 +7,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_whatsapp_linked_device/src/signal/sender_keys.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
+import 'package:whatsapp_client/src/signal/sender_keys.dart';
+import 'package:whatsapp_client/src/signal/signal_decrypter.dart';
 import 'package:test/test.dart';
 
 Uint8List _hex(String text) => Uint8List.fromList([

@@ -21,7 +21,7 @@ import 'package:checked_json/checked_json.dart';
 
 import 'upstream_watch.dart';
 
-const _ours = 'intersyntactic/whatsapp_linked_device';
+const _ours = 'enspyrco/whatsapp_client';
 const _theirs = 'tulir/whatsmeow';
 const _registration = 'lib/src/registration/registration.dart';
 const _clientPayload = 'store/clientpayload.go';

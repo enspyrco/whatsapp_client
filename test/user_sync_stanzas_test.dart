@@ -7,9 +7,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
+import 'package:whatsapp_client/src/session/user_sync_stanzas.dart';
 import 'package:test/test.dart';
 
 Uint8List _hex(String text) => Uint8List.fromList([

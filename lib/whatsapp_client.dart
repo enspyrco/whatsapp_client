@@ -1,4 +1,5 @@
-/// A WhatsApp linked device: a client of the multi-device protocol.
+/// A WhatsApp client of the multi-device protocol, which links to a phone
+/// as one of its devices.
 library;
 
 export 'src/binary/binary_node_codec.dart'

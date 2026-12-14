@@ -1,5 +1,5 @@
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
 import 'package:test/test.dart';
 
 /// The login answer a `<failure>` with [reason] is.

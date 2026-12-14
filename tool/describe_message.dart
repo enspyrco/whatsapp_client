@@ -2,9 +2,9 @@
 // and for a protocol message its type and a few sizes.
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
+import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
-import 'package:is_whatsapp_linked_device/src/proto/waHistorySync/WAWebProtobufsHistorySync.pb.dart'
+import 'package:whatsapp_client/src/proto/waHistorySync/WAWebProtobufsHistorySync.pb.dart'
     as history;
 import 'package:protobuf/protobuf.dart';
 

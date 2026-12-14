@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/src/storage/device_folder.dart';
+import 'package:whatsapp_client/src/storage/device_folder.dart';
 import 'package:test/test.dart';
 
 /// A second process holding [folder]; its first line is `held` or

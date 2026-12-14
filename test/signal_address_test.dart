@@ -1,5 +1,5 @@
-import 'package:is_whatsapp_linked_device/src/binary/jid.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
+import 'package:whatsapp_client/src/binary/jid.dart';
+import 'package:whatsapp_client/src/signal/signal_address.dart';
 import 'package:test/test.dart';
 
 void main() {

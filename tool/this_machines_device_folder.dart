@@ -2,8 +2,8 @@
 // credentials so only the owner can read them.
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
-import 'package:is_whatsapp_linked_device/src/storage/device_folder.dart';
+import 'package:whatsapp_client/src/pairing/device_credentials.dart';
+import 'package:whatsapp_client/src/storage/device_folder.dart';
 
 /// rw------- : the owner reads and writes, nobody else does anything.
 const int _ownerReadWrite = 0x180;

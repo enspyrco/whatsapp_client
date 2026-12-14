@@ -27,13 +27,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
-import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
-import 'package:is_whatsapp_linked_device/src/session/session.dart';
-import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/connection/connection.dart';
+import 'package:whatsapp_client/src/session/incoming_message.dart';
+import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
+import 'package:whatsapp_client/src/registration/registration.dart';
+import 'package:whatsapp_client/src/session/session.dart';
+import 'package:whatsapp_client/src/session/received_message.dart';
 
 import 'describe_message.dart';
 import 'this_machines_device_folder.dart';
