@@ -1,6 +1,6 @@
 // A message once it is decrypted: what the receiver of a linked session
 // is handed, and must store before the session moves on.
-import '../entries/message_id.dart';
+import 'message_ids.dart';
 
 import 'dart:typed_data';
 

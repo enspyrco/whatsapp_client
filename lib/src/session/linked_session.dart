@@ -3,7 +3,7 @@
 // active, and stay connected. Ported from whatsmeow 19d6135
 // connectionevents.go (handleConnectSuccess), prekeys.go, notification.go
 // and keepalive.go.
-import '../entries/message_id.dart';
+import 'message_ids.dart';
 
 import 'dart:async';
 import 'dart:math';
@@ -33,7 +33,6 @@ import '../signal/signal_session_files.dart';
 import 'direct_message_stanzas.dart';
 import 'incoming_message.dart';
 import 'incoming_receipt.dart';
-import 'message_ids.dart';
 import 'message_plaintext.dart';
 import 'message_receipts.dart';
 import 'message_send_acks.dart';

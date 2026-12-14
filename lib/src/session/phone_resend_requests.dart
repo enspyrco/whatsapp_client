@@ -2,7 +2,7 @@
 // device could not read, and the stanza it travels in. Ported from
 // whatsmeow c9d56b9 send.go (BuildUnavailableMessageRequest,
 // BuildMessageKey, SendPeerMessage, preparePeerMessageNode).
-import '../entries/message_id.dart';
+import 'message_ids.dart';
 
 import 'dart:typed_data';
 

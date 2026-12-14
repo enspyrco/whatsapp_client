@@ -3,7 +3,7 @@
 // of them gets. Written to binary nodes here and nowhere else. Ported from
 // whatsmeow 19d6135 send.go (SendMessage, sendDM, prepareMessageNode,
 // marshalMessage, encryptMessageForDevices, getMessageContent).
-import '../entries/message_id.dart';
+import 'message_ids.dart';
 
 import 'dart:typed_data';
 

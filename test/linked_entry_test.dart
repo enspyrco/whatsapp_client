@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_whatsapp_linked_device/src/entries/linked_entry.dart';
 import 'package:is_whatsapp_linked_device/src/entries/whatsapp_jid.dart';
-import 'package:is_whatsapp_linked_device/src/entries/message_id.dart';
+import 'package:is_whatsapp_linked_device/src/session/message_ids.dart';
 import 'package:test/test.dart';
 
 WhatsAppJid _jid(String s) => WhatsAppJid.parse(s)!;

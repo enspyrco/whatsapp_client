@@ -3,7 +3,7 @@ library;
 
 import 'package:checked_json/checked_json.dart';
 
-import 'message_id.dart';
+import '../session/message_ids.dart';
 import 'whatsapp_jid.dart';
 
 /// Which kind of entry a JSON object's `kind` names.
