@@ -12,8 +12,8 @@ import 'owner_only_files.dart';
 /// Signal sessions would each step the ratchets from the same saved state
 /// and overwrite the other's steps, so only [open] makes one, and it
 /// refuses while anyone else holds the folder.
-final class LinkedDeviceFolder {
-  LinkedDeviceFolder._(this.folder, this._key, this._lock, this._run);
+final class DeviceFolder {
+  DeviceFolder._(this.folder, this._key, this._lock, this._run);
 
   final Directory folder;
   final String _key;
@@ -30,7 +30,7 @@ final class LinkedDeviceFolder {
   /// exist; null when another process or this one already holds it. The
   /// OS drops the lock when the process ends, so a crash never leaves the
   /// folder held.
-  static Future<LinkedDeviceFolder?> open(
+  static Future<DeviceFolder?> open(
     Directory folder, {
     ProgramRunner run = Process.run,
   }) async {
@@ -51,7 +51,7 @@ final class LinkedDeviceFolder {
       _heldHere.remove(key);
       return null;
     }
-    return LinkedDeviceFolder._(Directory(key), key, lock, run);
+    return DeviceFolder._(Directory(key), key, lock, run);
   }
 
   CredentialsFile get credentials =>

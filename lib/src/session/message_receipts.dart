@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import '../binary/jid.dart';
 import '../binary/node.dart';
-import '../pairing/linked_account.dart';
+import '../pairing/account.dart';
 import 'incoming_message.dart';
 
 enum ReceiptType {
@@ -35,13 +35,13 @@ enum NackReason {
 }
 
 /// Whether [account] sent [message] from one of its own devices.
-bool fromThisAccount(IncomingMessage message, LinkedAccount account) {
+bool fromThisAccount(IncomingMessage message, Account account) {
   final user = message.sender.user;
   return user == account.lid.user || user == account.phoneNumberJid.user;
 }
 
 /// The receipt that says [message] was delivered to this device.
-Node deliveryReceipt(IncomingMessage message, LinkedAccount account) {
+Node deliveryReceipt(IncomingMessage message, Account account) {
   final type = fromThisAccount(message, account)
       ? (message.peerMessageType ? ReceiptType.peerMessage : ReceiptType.sender)
       : ReceiptType.inactive;
@@ -53,17 +53,16 @@ Node deliveryReceipt(IncomingMessage message, LinkedAccount account) {
 
 /// The extra receipt a protocol message between this account's devices
 /// gets, addressed to the account itself.
-Node peerProtocolReceipt(IncomingMessage message, LinkedAccount account) =>
-    Node(
-      'receipt',
-      attributes: {
-        'id': TextValue(message.id.value),
-        'type': TextValue(ReceiptType.peerMessage.wire),
-        'to': JidValue(
-          UserAtServerJid(account.phoneNumberJid.user, JidServer.user),
-        ),
-      },
-    );
+Node peerProtocolReceipt(IncomingMessage message, Account account) => Node(
+  'receipt',
+  attributes: {
+    'id': TextValue(message.id.value),
+    'type': TextValue(ReceiptType.peerMessage.wire),
+    'to': JidValue(
+      UserAtServerJid(account.phoneNumberJid.user, JidServer.user),
+    ),
+  },
+);
 
 /// whatsmeow sends no retry receipt once a message has had this many
 /// tries; the message is acked unread and the server drops it.
@@ -75,7 +74,7 @@ const int retryReceiptLimit = 5;
 /// sendRetryReceipt.
 Node retryReceipt(
   IncomingMessage message,
-  LinkedAccount account, {
+  Account account, {
   required int count,
   required int registrationId,
   Node? keys,

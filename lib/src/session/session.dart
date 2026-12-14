@@ -17,7 +17,7 @@ import '../connection/connection.dart';
 import '../connection/info_queries.dart';
 import '../pairing/device_credentials.dart';
 import '../pairing/device_pairing.dart' show ConnectionOpener;
-import '../pairing/linked_account.dart';
+import '../pairing/account.dart';
 import '../pairing/pairing_stanzas.dart';
 import '../registration/registration.dart';
 import '../proto/waE2E/WAWebProtobufsE2E.pb.dart' as e2e;
@@ -356,7 +356,7 @@ final class MessageNotSent implements Exception {
 ///
 /// A message is decrypted, delivered and its session saved while sends
 /// wait, so the two never step the same session at once. So `deliver`
-/// must not wait for a [LinkedSession.sendText]: that send would wait for
+/// must not wait for a [Session.sendText]: that send would wait for
 /// `deliver` to finish, and neither would.
 typedef MessageReceiver = ({
   SignalSessionStore sessions,
@@ -365,8 +365,8 @@ typedef MessageReceiver = ({
 });
 
 /// A linked device logged in with its saved credentials.
-final class LinkedSession {
-  LinkedSession._(
+final class Session {
+  Session._(
     this._credentials,
     this._save,
     this._receiver,
@@ -434,7 +434,7 @@ final class LinkedSession {
   /// sender sent this device no copy of, also gets a peer message asking
   /// the account's phone to send it, at its first retry receipt: whatsmeow's
   /// AutomaticMessageRerequestFromPhone, off by default as there.
-  static Future<LinkedSession> start({
+  static Future<Session> start({
     required DeviceCredentials credentials,
     required Future<void> Function(DeviceCredentials credentials) save,
     MessageReceiver? receiver,
@@ -457,7 +457,7 @@ final class LinkedSession {
           payload: payload,
         );
     final source = random ?? Random.secure();
-    final session = LinkedSession._(
+    final session = Session._(
       credentials,
       save,
       receiver,
@@ -482,7 +482,7 @@ final class LinkedSession {
   }
 
   /// The account this session is logged in as.
-  LinkedAccount get account => _credentials.account!; // checked in start
+  Account get account => _credentials.account!; // checked in start
 
   /// The credentials as last saved.
   DeviceCredentials get credentials => _credentials;

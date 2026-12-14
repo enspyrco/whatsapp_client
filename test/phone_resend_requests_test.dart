@@ -1,13 +1,13 @@
 // The key a resend request names, as whatsmeow c9d56b9's BuildMessageKey
 // builds it, for each way a message reaches this device.
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/account.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/phone_resend_requests.dart';
 import 'package:test/test.dart';
 
-final _account = LinkedAccount(
+final _account = Account(
   phoneNumberJid: DeviceJid('61400000000', JidDomain.whatsapp, 4),
   lid: DeviceJid('100000000000004', JidDomain.lid, 4),
   signedDeviceIdentity: ADVSignedDeviceIdentity()

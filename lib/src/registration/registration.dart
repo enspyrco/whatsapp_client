@@ -8,7 +8,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:fixnum/fixnum.dart';
 
 import '../crypto/xeddsa.dart';
-import '../pairing/linked_account.dart';
+import '../pairing/account.dart';
 import '../proto/waCompanionReg/WACompanionReg.pb.dart';
 import '../proto/waWa6/WAWebProtobufsWa6.pb.dart';
 
@@ -126,7 +126,7 @@ final class DeviceKeys {
 
 /// The ClientPayload a linked device logs in with. Ported from whatsmeow's
 /// getLoginPayload.
-ClientPayload loginPayload(LinkedAccount account) => _basePayload()
+ClientPayload loginPayload(Account account) => _basePayload()
   ..username = Int64.parseInt(account.phoneNumberJid.user)
   ..device = account.phoneNumberJid.device
   ..passive = true

@@ -32,7 +32,7 @@ import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
-import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
+import 'package:is_whatsapp_linked_device/src/session/session.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
 
 import 'describe_message.dart';
@@ -89,7 +89,7 @@ Future<void> main(List<String> arguments) async {
     'Logging in as ${account.phoneNumberJid} '
     '(${saved.oneTimePreKeys.uploadedCount} pre-keys uploaded before).',
   );
-  final session = await LinkedSession.start(
+  final session = await Session.start(
     credentials: saved,
     save: (credentials) => saveOwnerOnly(file, credentials),
     receiver: receive

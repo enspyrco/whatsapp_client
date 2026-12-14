@@ -9,7 +9,7 @@ import 'dart:typed_data';
 
 import '../binary/jid.dart';
 import '../binary/node.dart';
-import '../pairing/linked_account.dart';
+import '../pairing/account.dart';
 import '../proto/waE2E/WAWebProtobufsE2E.pb.dart' as e2e;
 
 /// A device a direct message is encrypted to.
@@ -26,7 +26,7 @@ typedef DirectMessageRecipient = ({
 /// encryptMessageForDevices loop.
 List<DirectMessageRecipient> directMessageRecipients(
   Iterable<DeviceJid> devices,
-  LinkedAccount account,
+  Account account,
 ) {
   final phoneNumber = account.phoneNumberJid;
   final lid = account.lid;
@@ -75,7 +75,7 @@ Node directTextMessageStanza({
   required MessageId id,
   required UserAtServerJid chat,
   required List<DirectMessagePart> parts,
-  required LinkedAccount account,
+  required Account account,
   UserAtServerJid? phoneNumber,
 }) {
   if (chat.server != JidServer.lid) {

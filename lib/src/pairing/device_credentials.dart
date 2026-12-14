@@ -6,7 +6,7 @@ import 'package:checked_json/checked_json.dart';
 import '../registration/registration.dart';
 import '../signal/one_time_pre_keys.dart';
 import '../storage/owner_only_files.dart';
-import 'linked_account.dart';
+import 'account.dart';
 
 /// Everything a device must keep to log in again and to be written to: its
 /// own keys, once linked the account it belongs to, and the private halves
@@ -18,7 +18,7 @@ final class DeviceCredentials {
   final DeviceKeys keys;
 
   /// Null until the phone links this device.
-  final LinkedAccount? account;
+  final Account? account;
 
   final OneTimePreKeys oneTimePreKeys;
 
@@ -36,7 +36,7 @@ final class DeviceCredentials {
     final account = json.objectOrNull('account');
     return DeviceCredentials(
       await DeviceKeys.fromJson(json.object('keys')),
-      account: account == null ? null : LinkedAccount.fromJson(account),
+      account: account == null ? null : Account.fromJson(account),
       oneTimePreKeys: await OneTimePreKeys.fromJson(
         json.object('oneTimePreKeys'),
       ),

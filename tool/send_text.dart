@@ -16,7 +16,7 @@ import 'dart:io';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/session/message_ids.dart';
-import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
+import 'package:is_whatsapp_linked_device/src/session/session.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 
 import 'this_machines_device_folder.dart';
@@ -40,7 +40,7 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln('No linked device in ${file.file.path}.');
     exit(1);
   }
-  final session = await LinkedSession.start(
+  final session = await Session.start(
     credentials: saved!,
     save: (credentials) => saveOwnerOnly(file, credentials),
     receiver: (
@@ -108,11 +108,7 @@ final class _LeftOnServer implements Exception {
   String toString() => 'left $id on the server';
 }
 
-Future<void> _send(
-  LinkedSession session,
-  UserAtServerJid phone,
-  String text,
-) async {
+Future<void> _send(Session session, UserAtServerJid phone, String text) async {
   try {
     final info = await session.lookUpUsers(UserSyncLookup.userInfo, [phone]);
     final lid = info.where((user) => user.user == phone).firstOrNull?.lid;

@@ -21,7 +21,7 @@ trusts the stanza's `count` on a message's first copy
 A retry receipt from the second try on (or at the first, for a group part
 whose sender key never came) carries a one-time pre-key made for that one
 sender (`OneTimePreKeys.giveDirectly`, called from
-`LinkedSession._answerUndecryptable`). Each call took the next `PreKeyId`.
+`Session._answerUndecryptable`). Each call took the next `PreKeyId`.
 Ids run 1 to 0xffffff and were never reused; `PreKeyId.next` threw once
 they were spent, after which this device could make no key, given or
 uploaded, and had to re-link.
@@ -83,7 +83,7 @@ In `OneTimePreKeys`:
   `uploaded` flag and each given key's `givenAt`, and throws on the old
   form. The credentials file goes to format 3, the only format read.
 
-In `LinkedSession._answerUndecryptable`: a `NewAttempt` that needs a key
+In `Session._answerUndecryptable`: a `NewAttempt` that needs a key
 when every id is held asks nothing and acks nothing, so the try does not
 advance and the server keeps the copy for the next login, and emits
 `MessageNotRead` with `preKeyIdsFull`.
