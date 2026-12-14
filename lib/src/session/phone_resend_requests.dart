@@ -8,40 +8,38 @@ import 'dart:typed_data';
 
 import '../binary/jid.dart';
 import '../binary/node.dart';
-import '../pairing/linked_account.dart';
+import '../pairing/account.dart';
 import '../proto/waCommon/WACommon.pb.dart' as common;
 import '../proto/waE2E/WAWebProtobufsE2E.pb.dart' as e2e;
 import 'incoming_message.dart';
 
 /// The device a peer message is encrypted to: the account's phone, device
 /// 0 of its LID, as whatsmeow looks the LID up for its own phone number.
-DeviceJid accountPhone(LinkedAccount account) =>
+DeviceJid accountPhone(Account account) =>
     DeviceJid(account.lid.user, JidDomain.lid, 0);
 
 /// The protocol message asking the account's phone to send [message]
 /// again: a PLACEHOLDER_MESSAGE_RESEND request naming its key.
-e2e.Message phoneResendRequest(
-  IncomingMessage message,
-  LinkedAccount account,
-) => e2e.Message(
-  protocolMessage: e2e.ProtocolMessage(
-    type: e2e.ProtocolMessage_Type.PEER_DATA_OPERATION_REQUEST_MESSAGE,
-    peerDataOperationRequestMessage: e2e.PeerDataOperationRequestMessage(
-      peerDataOperationRequestType:
-          e2e.PeerDataOperationRequestType.PLACEHOLDER_MESSAGE_RESEND,
-      placeholderMessageResendRequest: [
-        e2e.PeerDataOperationRequestMessage_PlaceholderMessageResendRequest(
-          messageKey: messageKeyOf(message, account),
+e2e.Message phoneResendRequest(IncomingMessage message, Account account) =>
+    e2e.Message(
+      protocolMessage: e2e.ProtocolMessage(
+        type: e2e.ProtocolMessage_Type.PEER_DATA_OPERATION_REQUEST_MESSAGE,
+        peerDataOperationRequestMessage: e2e.PeerDataOperationRequestMessage(
+          peerDataOperationRequestType:
+              e2e.PeerDataOperationRequestType.PLACEHOLDER_MESSAGE_RESEND,
+          placeholderMessageResendRequest: [
+            e2e.PeerDataOperationRequestMessage_PlaceholderMessageResendRequest(
+              messageKey: messageKeyOf(message, account),
+            ),
+          ],
         ),
-      ],
-    ),
-  ),
-);
+      ),
+    );
 
 /// whatsmeow's BuildMessageKey for [message]: its chat without a device,
 /// and, when someone else sent it, not from this account, with the sender
 /// named as participant in a group.
-common.MessageKey messageKeyOf(IncomingMessage message, LinkedAccount account) {
+common.MessageKey messageKeyOf(IncomingMessage message, Account account) {
   final chat = message.chat;
   final sender = message.sender;
   final key = common.MessageKey(
@@ -71,7 +69,7 @@ Node peerMessageStanza({
   required MessageId id,
   required Uint8List ciphertext,
   required bool isPreKeyMessage,
-  required LinkedAccount account,
+  required Account account,
 }) => Node(
   'message',
   attributes: {

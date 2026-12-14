@@ -8,8 +8,8 @@ import '../binary/jid.dart';
 import '../proto/waAdv/WAAdv.pb.dart';
 
 /// What a device learns about the account when the phone links it.
-final class LinkedAccount {
-  LinkedAccount._({
+final class Account {
+  Account._({
     required this.phoneNumberJid,
     required this.lid,
     required this.signedDeviceIdentity,
@@ -20,7 +20,7 @@ final class LinkedAccount {
   /// [phoneNumberJid] must be on the WhatsApp server and [lid] on the LID
   /// server; [signedDeviceIdentity] carries all three signatures and the
   /// account's signature key.
-  factory LinkedAccount({
+  factory Account({
     required DeviceJid phoneNumberJid,
     required DeviceJid lid,
     required ADVSignedDeviceIdentity signedDeviceIdentity,
@@ -41,7 +41,7 @@ final class LinkedAccount {
         'needs the account key and the device signature',
       );
     }
-    return LinkedAccount._(
+    return Account._(
       phoneNumberJid: phoneNumberJid,
       lid: lid,
       signedDeviceIdentity: signedDeviceIdentity,
@@ -70,7 +70,7 @@ final class LinkedAccount {
   Uint8List get accountIdentityKey =>
       Uint8List.fromList(signedDeviceIdentity.accountSignatureKey);
 
-  static LinkedAccount fromJson(JsonObject json) {
+  static Account fromJson(JsonObject json) {
     final Uint8List identityBytes;
     try {
       identityBytes = base64.decode(json.string('signedDeviceIdentity'));
@@ -95,7 +95,7 @@ final class LinkedAccount {
     if (lid.domain != JidDomain.lid) {
       throw JsonFieldException('lid', 'a LID device JID');
     }
-    return LinkedAccount._(
+    return Account._(
       phoneNumberJid: phoneNumberJid,
       lid: lid,
       signedDeviceIdentity: identity,

@@ -3,7 +3,7 @@
 import 'dart:io';
 
 import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
-import 'package:is_whatsapp_linked_device/src/storage/linked_device_folder.dart';
+import 'package:is_whatsapp_linked_device/src/storage/device_folder.dart';
 
 /// rw------- : the owner reads and writes, nobody else does anything.
 const int _ownerReadWrite = 0x180;
@@ -12,7 +12,7 @@ const int _permissionBits = 0x1ff;
 /// $XDG_STATE_HOME/intersyntactic/whatsapp, or ~/.local/state/… when
 /// XDG_STATE_HOME is unset, held by this process. Exits when another
 /// process holds it.
-Future<LinkedDeviceFolder> openThisMachinesDeviceFolder(
+Future<DeviceFolder> openThisMachinesDeviceFolder(
   Map<String, String> environment,
 ) async {
   final stateHome = environment['XDG_STATE_HOME'];
@@ -26,7 +26,7 @@ Future<LinkedDeviceFolder> openThisMachinesDeviceFolder(
     throw StateError('neither XDG_STATE_HOME nor HOME is set');
   }
   final folder = Directory('$base/intersyntactic/whatsapp');
-  final held = await LinkedDeviceFolder.open(folder);
+  final held = await DeviceFolder.open(folder);
   if (held == null) {
     stderr.writeln(
       '${folder.path} is in use by another session of this linked device; '

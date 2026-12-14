@@ -15,8 +15,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
-import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/account.dart';
+import 'package:is_whatsapp_linked_device/src/session/session.dart';
 import 'package:is_whatsapp_linked_device/src/session/pre_key_bundle_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 
@@ -34,7 +34,7 @@ Future<void> main() async {
   final phone = UserAtServerJid(account.phoneNumberJid.user, JidServer.user);
   final lid = UserAtServerJid(account.lid.user, JidServer.lid);
 
-  final session = await LinkedSession.start(
+  final session = await Session.start(
     credentials: saved,
     save: (credentials) => saveOwnerOnly(file, credentials),
   );
@@ -81,8 +81,8 @@ Future<void> main() async {
 }
 
 Future<void> _lookUp(
-  LinkedSession session,
-  LinkedAccount account,
+  Session session,
+  Account account,
   UserAtServerJid phone,
   UserAtServerJid lid,
 ) async {
@@ -128,10 +128,7 @@ Future<void> _lookUp(
 /// Fetches this device's own pre-key bundle, which uses up one of its own
 /// one-time pre-keys on the server, and checks the server hands back the
 /// keys this device uploaded.
-Future<void> _fetchOwnBundle(
-  LinkedSession session,
-  LinkedAccount account,
-) async {
+Future<void> _fetchOwnBundle(Session session, Account account) async {
   final keys = session.credentials.keys;
   final [fetched] = await session.fetchPreKeyBundles([account.phoneNumberJid]);
   switch (fetched) {

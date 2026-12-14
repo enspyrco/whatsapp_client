@@ -1,4 +1,4 @@
-// LinkedSession end to end against a fake server: the login, whatsmeow's
+// Session end to end against a fake server: the login, whatsmeow's
 // post-login pre-key top-up and active mark, refills on the server's
 // count notification, and the ways each can go wrong.
 import 'dart:async';
@@ -11,14 +11,14 @@ import 'package:is_whatsapp_linked_device/src/connection/connection.dart'
 import 'package:is_whatsapp_linked_device/src/connection/info_queries.dart';
 import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/account.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
 import 'package:is_whatsapp_linked_device/src/session/incoming_receipt.dart';
-import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
+import 'package:is_whatsapp_linked_device/src/session/session.dart';
 import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
 import 'package:is_whatsapp_linked_device/src/session/pre_key_bundle_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
@@ -41,7 +41,7 @@ import 'support/sender_key_sender.dart';
 
 Future<void> _never(Duration _) => Completer<void>().future;
 
-LinkedAccount _account() => LinkedAccount(
+Account _account() => Account(
   phoneNumberJid: DeviceJid('61400000000', JidDomain.whatsapp, 4),
   lid: DeviceJid('100000000000004', JidDomain.lid, 4),
   signedDeviceIdentity: ADVSignedDeviceIdentity()
@@ -98,8 +98,8 @@ void main() {
   late DeviceCredentials credentials;
   late List<DeviceCredentials> saved;
   late StreamIterator<SessionEvent> events;
-  LinkedSession? started;
-  LinkedSession session() => started!;
+  Session? started;
+  Session session() => started!;
 
   setUp(() async {
     whatsApp = FakeWhatsApp(await IdentityKeyPair.generate());
@@ -130,7 +130,7 @@ void main() {
     DateTime Function()? clock,
   }) async {
     final keys = credentials.keys;
-    final starting = LinkedSession.start(
+    final starting = Session.start(
       credentials: credentials,
       save: save ?? (c) async => saved.add(c),
       receiver: receiver,
@@ -475,7 +475,7 @@ void main() {
 
   test('a refused login ends the session', () async {
     final keys = credentials.keys;
-    final starting = LinkedSession.start(
+    final starting = Session.start(
       credentials: credentials,
       save: (c) async => saved.add(c),
       open: (payload) => whatsApp.open(keys.noiseKey, payload),
@@ -497,7 +497,7 @@ void main() {
 
   test('will not start without a linked account', () async {
     expect(
-      LinkedSession.start(
+      Session.start(
         credentials: DeviceCredentials(credentials.keys),
         save: (_) async {},
       ),

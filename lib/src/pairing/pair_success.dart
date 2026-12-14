@@ -9,7 +9,7 @@ import '../binary/node.dart';
 import '../crypto/xeddsa.dart';
 import '../proto/waAdv/WAAdv.pb.dart';
 import '../registration/registration.dart';
-import 'linked_account.dart';
+import 'account.dart';
 import 'pairing_stanzas.dart';
 
 const _accountSignaturePrefix = [6, 0];
@@ -28,7 +28,7 @@ sealed class PairSuccessAnswer {
 final class PairingAccepted extends PairSuccessAnswer {
   const PairingAccepted(super.reply, this.account);
 
-  final LinkedAccount account;
+  final Account account;
 }
 
 /// The statement did not check out; [reply] tells the server why.
@@ -103,7 +103,7 @@ Future<PairSuccessAnswer> answerPairSuccess(
     ...accountKey,
   ]);
   final fullySigned = signed.deepCopy()..deviceSignature = deviceSignature;
-  final account = LinkedAccount(
+  final account = Account(
     phoneNumberJid: success.phoneNumberJid,
     lid: success.lid,
     signedDeviceIdentity: fullySigned,

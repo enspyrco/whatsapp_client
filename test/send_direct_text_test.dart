@@ -1,4 +1,4 @@
-// LinkedSession.sendText against a fake server: the device lookup, the
+// Session.sendText against a fake server: the device lookup, the
 // pre-key bundles for devices with no session, one part per device that
 // each device's own Signal receiver opens, sessions saved before the
 // stanza goes out, and every way the server's ack can answer. Also the
@@ -11,13 +11,13 @@ import 'dart:typed_data';
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
 import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/device_credentials.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/account.dart';
 import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
 import 'package:is_whatsapp_linked_device/src/session/incoming_message.dart';
-import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
+import 'package:is_whatsapp_linked_device/src/session/session.dart';
 import 'package:is_whatsapp_linked_device/src/session/message_plaintext.dart';
 import 'package:is_whatsapp_linked_device/src/session/part_decryption.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
@@ -41,7 +41,7 @@ const _chat = UserAtServerJid('100000000000009', JidServer.lid);
 const _ownLid = UserAtServerJid('100000000000004', JidServer.lid);
 final _thisDevice = DeviceJid(_ownLid.user, JidDomain.lid, 4);
 
-LinkedAccount _account() => LinkedAccount(
+Account _account() => Account(
   phoneNumberJid: DeviceJid('61400000000', JidDomain.whatsapp, 4),
   lid: _thisDevice,
   signedDeviceIdentity: ADVSignedDeviceIdentity()
@@ -212,8 +212,8 @@ void main() {
   late _Device theirPhone;
   late _Device theirLaptop;
   late _Device ourPhone;
-  LinkedSession? started;
-  LinkedSession session() => started!;
+  Session? started;
+  Session session() => started!;
 
   setUp(() async {
     whatsApp = FakeWhatsApp(await IdentityKeyPair.generate());
@@ -255,7 +255,7 @@ void main() {
     bool askPhoneToResend = false,
   }) async {
     final keys = credentials.keys;
-    final starting = LinkedSession.start(
+    final starting = Session.start(
       credentials: credentials,
       save: (_) async {},
       receiver: (

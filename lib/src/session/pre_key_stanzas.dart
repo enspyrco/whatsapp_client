@@ -5,7 +5,7 @@
 import 'dart:typed_data';
 
 import '../binary/node.dart';
-import '../pairing/linked_account.dart';
+import '../pairing/account.dart';
 import '../pairing/pairing_stanzas.dart';
 import '../registration/registration.dart';
 import '../signal/one_time_pre_keys.dart';
@@ -71,7 +71,7 @@ Future<List<Node>> preKeyUpload(
 Future<Node> retryReceiptKeys(
   DeviceKeys keys,
   OneTimePreKey key,
-  LinkedAccount account,
+  Account account,
 ) async => Node(
   'keys',
   content: ChildrenContent([

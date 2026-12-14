@@ -8,7 +8,7 @@ import '../connection/connection.dart';
 import '../proto/waWa6/WAWebProtobufsWa6.pb.dart';
 import '../registration/registration.dart';
 import 'device_credentials.dart';
-import 'linked_account.dart';
+import 'account.dart';
 import 'pair_success.dart';
 import 'pairing_stanzas.dart';
 
@@ -52,7 +52,7 @@ final class QrCodeReady extends PairingEvent {
 final class DeviceLinked extends PairingEvent {
   const DeviceLinked(this.account);
 
-  final LinkedAccount account;
+  final Account account;
 }
 
 /// Linking stopped; nothing more follows.
@@ -79,7 +79,7 @@ final class PairingConnectionLost extends PairingFailed {
   const PairingConnectionLost(this.end, {this.account});
 
   final ConnectionEnd end;
-  final LinkedAccount? account;
+  final Account? account;
 }
 
 /// The server refused the first login with the new credentials.
@@ -140,7 +140,7 @@ final class _DevicePairing {
 
   Future<void> run() async {
     final connection = await _open(await _keys.registrationPayload());
-    final LinkedAccount? account;
+    final Account? account;
     try {
       account = await _pair(connection);
     } finally {
@@ -164,8 +164,8 @@ final class _DevicePairing {
 
   /// Reads the registration connection until it ends, answering the pairing
   /// requests on it, and gives back the account if the phone linked one.
-  Future<LinkedAccount?> _pair(WhatsAppConnection connection) async {
-    LinkedAccount? account;
+  Future<Account?> _pair(WhatsAppConnection connection) async {
+    Account? account;
     await for (final node in connection.nodes) {
       switch (PairingRequest.parse(node)) {
         case PairDeviceRequest(:final id, :final refs):
@@ -200,10 +200,7 @@ final class _DevicePairing {
 
   /// After the link the server asks for a fresh connection (stream error
   /// 515); the device logs in on it as itself for the first time.
-  Future<void> _logIn(
-    WhatsAppConnection connection,
-    LinkedAccount account,
-  ) async {
+  Future<void> _logIn(WhatsAppConnection connection, Account account) async {
     await for (final node in connection.nodes) {
       switch (LoginAnswer.parse(node)) {
         case LoginAccepted():

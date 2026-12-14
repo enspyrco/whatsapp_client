@@ -138,7 +138,7 @@ Future<String> _decrypt(
     case EncryptionKind.senderKeyMessage:
       return 'a group sender-key message: not read yet';
   }
-  // Through JSON text and back, as LinkedSession's session files are, so a
+  // Through JSON text and back, as Session's session files are, so a
   // field the round trip loses breaks the next message here.
   sessions[sender] = await SessionRecord.fromJson(
     JsonObject.decode(jsonEncode(decrypted.session.toJson())),

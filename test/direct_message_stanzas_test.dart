@@ -12,7 +12,7 @@ import 'package:checked_json/checked_json.dart';
 import 'package:is_whatsapp_linked_device/src/binary/binary_node_codec.dart';
 import 'package:is_whatsapp_linked_device/src/binary/jid.dart';
 import 'package:is_whatsapp_linked_device/src/binary/node.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/linked_account.dart';
+import 'package:is_whatsapp_linked_device/src/pairing/account.dart';
 import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:is_whatsapp_linked_device/src/session/direct_message_stanzas.dart';
 import 'package:is_whatsapp_linked_device/src/session/message_plaintext.dart';
@@ -75,7 +75,7 @@ void main() {
   );
   final whatsmeowNode = decodeBinaryNode(_hex(vectors.string('node')));
   final chat = UserAtServerJid('200000000000002', JidServer.lid);
-  final account = LinkedAccount(
+  final account = Account(
     phoneNumberJid: DeviceJid('61400000001', JidDomain.whatsapp, 7),
     lid: _lidDevice(vectors.string('ownLid')),
     signedDeviceIdentity: ADVSignedDeviceIdentity.fromBuffer(
