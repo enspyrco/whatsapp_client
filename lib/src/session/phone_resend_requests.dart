@@ -2,6 +2,8 @@
 // device could not read, and the stanza it travels in. Ported from
 // whatsmeow c9d56b9 send.go (BuildUnavailableMessageRequest,
 // BuildMessageKey, SendPeerMessage, preparePeerMessageNode).
+import '../entries/message_id.dart';
+
 import 'dart:typed_data';
 
 import '../binary/jid.dart';
@@ -45,7 +47,7 @@ common.MessageKey messageKeyOf(IncomingMessage message, LinkedAccount account) {
   final key = common.MessageKey(
     remoteJID: UserAtServerJid(chat.user, chat.server).toString(),
     fromMe: true,
-    iD: message.id,
+    iD: message.id.value,
   );
   final ours =
       sender.user == account.phoneNumberJid.user ||
@@ -66,14 +68,14 @@ common.MessageKey messageKeyOf(IncomingMessage message, LinkedAccount account) {
 /// device. A pre-key message brings [account]'s signed device identity,
 /// as a direct message's does.
 Node peerMessageStanza({
-  required String id,
+  required MessageId id,
   required Uint8List ciphertext,
   required bool isPreKeyMessage,
   required LinkedAccount account,
 }) => Node(
   'message',
   attributes: {
-    'id': TextValue(id),
+    'id': TextValue(id.value),
     'type': const TextValue('text'),
     'category': const TextValue('peer'),
     'to': JidValue(

@@ -3,6 +3,8 @@
 // active, and stay connected. Ported from whatsmeow 19d6135
 // connectionevents.go (handleConnectSuccess), prekeys.go, notification.go
 // and keepalive.go.
+import '../entries/message_id.dart';
+
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
@@ -97,7 +99,7 @@ final class MessageReceipted extends SessionEvent {
     this.neverReadable = 0,
   });
 
-  final String id;
+  final MessageId id;
 
   /// How each of its parts was encrypted, in order: a pre-key message
   /// started a Signal session, a plain message used one already kept.
@@ -121,7 +123,7 @@ final class MessageReceipted extends SessionEvent {
 final class SenderKeyKept extends SessionEvent {
   const SenderKeyKept(this.id, this.group, this.keyId);
 
-  final String id;
+  final MessageId id;
   final SenderKeyName group;
   final int keyId;
 }
@@ -131,7 +133,7 @@ final class SenderKeyKept extends SessionEvent {
 final class OneTimePreKeyUsed extends SessionEvent {
   const OneTimePreKeyUsed(this.id, this.preKey);
 
-  final String id;
+  final MessageId id;
   final PreKeyId preKey;
 }
 
@@ -149,7 +151,7 @@ final class RetryReceiptSent extends SessionEvent {
     required this.withKeys,
   });
 
-  final String id;
+  final MessageId id;
   final int tries;
   final SignalDecryptException error;
   final bool withKeys;
@@ -170,7 +172,7 @@ final class GivenPreKeysRetired extends SessionEvent {
 final class MessageAbandoned extends SessionEvent {
   const MessageAbandoned(this.id, this.retries, this.error);
 
-  final String id;
+  final MessageId id;
   final int retries;
   final SignalDecryptException error;
 }
@@ -181,7 +183,7 @@ final class MessageAbandoned extends SessionEvent {
 final class MessageUnavailable extends SessionEvent {
   const MessageUnavailable(this.id, this.kind);
 
-  final String id;
+  final MessageId id;
   final UnavailableKind kind;
 }
 
@@ -191,8 +193,8 @@ final class MessageUnavailable extends SessionEvent {
 final class PhoneAskedToResend extends SessionEvent {
   const PhoneAskedToResend(this.id, this.request);
 
-  final String id;
-  final String request;
+  final MessageId id;
+  final MessageId request;
 }
 
 /// The server has sent everything it held while this device was offline:
@@ -223,7 +225,7 @@ enum NotReadReason {
 final class MessageNotRead extends SessionEvent {
   const MessageNotRead(this.id, this.reason, [this.detail = '']);
 
-  final String id;
+  final MessageId id;
   final NotReadReason reason;
   final String detail;
 }
@@ -233,7 +235,7 @@ final class MessageNotRead extends SessionEvent {
 final class MessageRefused extends SessionEvent {
   const MessageRefused(this.id, this.detail);
 
-  final String id;
+  final MessageId id;
   final String detail;
 }
 
@@ -279,7 +281,7 @@ final class SessionTrouble extends SessionEvent {
 final class DeliverFailed extends SessionEvent {
   const DeliverFailed(this.id, this.part, this.error, this.stack);
 
-  final String id;
+  final MessageId id;
   final int part;
 
   /// An [Exception] or an [Error]: whatever `deliver` threw.
@@ -305,7 +307,7 @@ final class SessionEnded extends SessionEvent {
 
 /// What the server said when it took a sent message.
 typedef SentMessage = ({
-  String id,
+  MessageId id,
 
   /// When the server took it, when the ack said.
   DateTime? at,
@@ -342,7 +344,7 @@ enum SendFailure {
 final class MessageNotSent implements Exception {
   const MessageNotSent(this.id, this.failure, [this.detail = '']);
 
-  final String id;
+  final MessageId id;
   final SendFailure failure;
   final String detail;
 
@@ -402,10 +404,10 @@ final class LinkedSession {
 
   /// How many retry receipts each message id has had on this connection:
   /// whatsmeow's messageRetries.
-  final Map<String, int> _retries = {};
+  final Map<MessageId, int> _retries = {};
 
   /// Sent messages waiting for their ack, by id.
-  final Map<String, Completer<MessageSendAck>> _awaitingAcks = {};
+  final Map<MessageId, Completer<MessageSendAck>> _awaitingAcks = {};
 
   /// Everything that happens, in order, ending with [SessionEnded].
   Stream<SessionEvent> get events => _events.stream;
@@ -658,7 +660,7 @@ final class LinkedSession {
   /// can fail [acked] before its sender listens, so it is marked handled
   /// here: the failure still reaches whoever awaits it later.
   Future<void> _sendAwaitingAck(
-    String id,
+    MessageId id,
     Completer<MessageSendAck> acked,
     Node stanza,
   ) async {
@@ -676,7 +678,7 @@ final class LinkedSession {
   /// [MessageNotSent] when it carries an error code or doesn't come within
   /// [infoQueryTimeout].
   Future<MessageSendAck> _acceptance(
-    String id,
+    MessageId id,
     Completer<MessageSendAck> acked,
   ) async {
     final MessageSendAck ack;
@@ -1130,7 +1132,7 @@ final class LinkedSession {
 
   Future<void> _keepSenderKey(
     MessageReceiver receiver,
-    String id,
+    MessageId id,
     SenderKeyName group,
     e2e.Message carried,
   ) async {

@@ -2,6 +2,7 @@
 // happened to them, and on which device. Read from binary nodes here and
 // nowhere else. Ported from whatsmeow 19d6135 receipt.go (parseReceipt)
 // and types/presence.go (ReceiptType).
+import '../entries/message_id.dart';
 import '../binary/jid.dart';
 import '../binary/node.dart';
 
@@ -61,7 +62,7 @@ final class IncomingReceipt {
   final ReceiptKind kind;
 
   /// The `id`, then each `<list><item id>`, in the order sent.
-  final List<String> messageIds;
+  final List<MessageId> messageIds;
 
   /// The chat: the device that sent it for a direct chat, the group in a
   /// group.
@@ -80,13 +81,14 @@ final class IncomingReceipt {
   /// The device the receipt came from.
   Jid get device => participant ?? from;
 
-  /// The receipt [node] is, or null when it is not a `<receipt>` with an id
-  /// and a sender, is a retry receipt, is of a kind not known here, or is
-  /// a grouped receipt (a group's `<participants>` with no `participant`).
+  /// The receipt [node] is, or null when it is not a `<receipt>` with a
+  /// well-formed id and a sender, is a retry receipt, is of a kind not
+  /// known here, or is a grouped receipt (a group's `<participants>`
+  /// with no `participant`).
   static IncomingReceipt? parse(Node node) {
     // wire-ok: the stanza tag, read where the node arrives
     if (node.tag != 'receipt') return null;
-    final id = _text(node.attributes['id']);
+    final id = MessageId.parse(_text(node.attributes['id']) ?? '');
     final from = _jid(node.attributes['from']);
     final kind = ReceiptKind.parse(_text(node.attributes['type']) ?? '');
     if (id == null || from == null || kind == null) return null;
@@ -111,14 +113,16 @@ final class IncomingReceipt {
 
   /// The ids in a `<list>` that is the receipt's only child, as whatsmeow
   /// reads them.
-  static Iterable<String> _listed(Node node) sync* {
+  static Iterable<MessageId> _listed(Node node) sync* {
     final children = node.children;
     // wire-ok: the child tags, read where the node arrives
     if (children.length != 1 || children.single.tag != 'list') return;
     for (final item in children.single.children) {
       // wire-ok: the child tag, read where the node arrives
       if (item.tag != 'item') continue;
-      if (_text(item.attributes['id']) case final id?) yield id;
+      if (MessageId.parse(_text(item.attributes['id']) ?? '') case final id?) {
+        yield id;
+      }
     }
   }
 

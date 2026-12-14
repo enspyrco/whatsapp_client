@@ -1,6 +1,7 @@
 // What a received message becomes for a reader: a LinkedEntry, or the
 // reason it is none. Wrappers are
 // taken off as whatsmeow c9d56b9 events.go UnwrapRaw does.
+import '../entries/message_id.dart';
 import '../entries/linked_entry.dart';
 import '../entries/whatsapp_jid.dart';
 
@@ -60,8 +61,7 @@ LinkedEntryWriting linkedEntryOf(
   if (chat == null) {
     return EntryNotWritten('no LID or group for the chat ${message.chat}');
   }
-  final id = LinkedMessageId.parse(message.id);
-  if (id == null) return EntryNotWritten('a malformed id ${message.id}');
+  final id = message.id;
   final sender = _sender(message.sender, message.senderInOtherForm);
   if (sender == null) {
     return EntryNotWritten('no LID or phone number for ${message.sender}');
@@ -243,7 +243,7 @@ final class _BadReply extends _ReplyReading {
 /// whether the author is this account (one of [ownUsers]), and its text.
 _ReplyReading _replyTo(e2e.ContextInfo? context, Set<String> ownUsers) {
   if (context == null || !context.hasStanzaID()) return const _NoReply();
-  final id = LinkedMessageId.parse(context.stanzaID);
+  final id = MessageId.parse(context.stanzaID);
   if (id == null) return _BadReply('a malformed quoted id ${context.stanzaID}');
   final author = _person(context.participant);
   final sender = switch (author?.server) {

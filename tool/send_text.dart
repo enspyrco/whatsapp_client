@@ -15,6 +15,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
+import 'package:is_whatsapp_linked_device/src/entries/message_id.dart';
 import 'package:is_whatsapp_linked_device/src/session/linked_session.dart';
 import 'package:is_whatsapp_linked_device/src/session/user_sync_stanzas.dart';
 
@@ -101,7 +102,7 @@ Future<void> main(List<String> arguments) async {
 final class _LeftOnServer implements Exception {
   const _LeftOnServer(this.id);
 
-  final String id;
+  final MessageId id;
 
   @override
   String toString() => 'left $id on the server';

@@ -3,10 +3,11 @@ import 'dart:convert';
 import 'package:checked_json/checked_json.dart';
 import 'package:is_whatsapp_linked_device/src/entries/linked_entry.dart';
 import 'package:is_whatsapp_linked_device/src/entries/whatsapp_jid.dart';
+import 'package:is_whatsapp_linked_device/src/entries/message_id.dart';
 import 'package:test/test.dart';
 
 WhatsAppJid _jid(String s) => WhatsAppJid.parse(s)!;
-LinkedMessageId _id(String s) => LinkedMessageId.parse(s)!;
+MessageId _id(String s) => MessageId.parse(s)!;
 
 /// [entry] written as text and read back, as a relay and its reader do.
 LinkedEntry _roundTrip(LinkedEntry entry) =>

@@ -25,7 +25,10 @@ void main() {
         }),
       )!;
       expect(receipt.kind, ReceiptKind.delivered);
-      expect(receipt.messageIds, ['3EB019085AD2014AE94A7B']);
+      expect(
+        [for (final id in receipt.messageIds) id.value],
+        ['3EB019085AD2014AE94A7B'],
+      );
       expect(receipt.device, _laptop);
       expect(receipt.participant, isNull);
       expect(receipt.at, DateTime.utc(2025, 11, 28, 9, 30, 59));
@@ -52,7 +55,7 @@ void main() {
         ),
       )!;
       expect(receipt.kind, ReceiptKind.read);
-      expect(receipt.messageIds, ['a', 'b', 'c']);
+      expect([for (final id in receipt.messageIds) id.value], ['a', 'b', 'c']);
       expect(receipt.at, isNull);
     });
 
@@ -71,7 +74,7 @@ void main() {
           ],
         ),
       )!;
-      expect(receipt.messageIds, ['a']);
+      expect([for (final id in receipt.messageIds) id.value], ['a']);
     });
 
     test('in a group, the participant is the device', () {

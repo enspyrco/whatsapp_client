@@ -20,6 +20,7 @@ import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
 import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
 import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
+import 'package:is_whatsapp_linked_device/src/entries/message_id.dart';
 import 'package:test/test.dart';
 
 Uint8List _hex(String text) => Uint8List.fromList([
@@ -153,7 +154,7 @@ void main() {
 
   test('the stanza is the one whatsmeow built from the same parts', () {
     final stanza = directTextMessageStanza(
-      id: vectors.string('id'),
+      id: MessageId.parse(vectors.string('id'))!,
       chat: chat,
       phoneNumber: UserAtServerJid('61400000002', JidServer.user),
       account: account,
@@ -178,7 +179,7 @@ void main() {
 
   test('no device identity once every part is a plain message', () {
     final stanza = directTextMessageStanza(
-      id: 'x',
+      id: MessageId.parse('x')!,
       chat: chat,
       account: account,
       parts: [
@@ -197,7 +198,7 @@ void main() {
 
   test('the device identity comes once any part is a pre-key message', () {
     final stanza = directTextMessageStanza(
-      id: 'x',
+      id: MessageId.parse('x')!,
       chat: chat,
       account: account,
       parts: [
@@ -222,7 +223,7 @@ void main() {
   test('a phone number is never the chat', () {
     expect(
       () => directTextMessageStanza(
-        id: 'x',
+        id: MessageId.parse('x')!,
         chat: UserAtServerJid('61400000002', JidServer.user),
         account: account,
         parts: const [],

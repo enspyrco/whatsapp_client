@@ -57,7 +57,7 @@ Node peerProtocolReceipt(IncomingMessage message, LinkedAccount account) =>
     Node(
       'receipt',
       attributes: {
-        'id': TextValue(message.id),
+        'id': TextValue(message.id.value),
         'type': TextValue(ReceiptType.peerMessage.wire),
         'to': JidValue(
           UserAtServerJid(account.phoneNumberJid.user, JidServer.user),
@@ -94,7 +94,7 @@ Node retryReceipt(
         'retry',
         attributes: {
           'count': TextValue('$count'),
-          'id': TextValue(message.id),
+          'id': TextValue(message.id.value),
           't': ?message.node.attributes['t'],
           'v': const TextValue('1'),
         },
@@ -113,7 +113,7 @@ Node negativeAck(IncomingMessage message, NackReason reason) => Node(
   'ack',
   attributes: {
     'class': const TextValue('message'),
-    'id': TextValue(message.id),
+    'id': TextValue(message.id.value),
     'to': JidValue(message.from),
     if (message.participant case final participant?)
       'participant': JidValue(participant),
@@ -124,7 +124,7 @@ Node negativeAck(IncomingMessage message, NackReason reason) => Node(
 );
 
 Map<String, NodeValue> _base(IncomingMessage message) => {
-  'id': TextValue(message.id),
+  'id': TextValue(message.id.value),
   'to': JidValue(message.from),
   if (message.recipient case final recipient?) 'recipient': JidValue(recipient),
   if (message.participant case final participant?)
