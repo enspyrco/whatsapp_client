@@ -3,7 +3,7 @@
 // and signatures made here were accepted by libsignal's VerifySignature.
 import 'dart:typed_data';
 
-import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
+import 'package:whatsapp_client/src/crypto/xeddsa.dart';
 import 'package:test/test.dart';
 
 Uint8List _hex(String hex) => Uint8List.fromList([

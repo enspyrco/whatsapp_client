@@ -1,5 +1,5 @@
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/session/incoming_receipt.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/session/incoming_receipt.dart';
 import 'package:test/test.dart';
 
 final _phone = DeviceJid('138633004744783', JidDomain.lid, 0);

@@ -3,8 +3,8 @@
 // fails here rather than in front of a phone.
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/src/pairing/device_pairing.dart';
-import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
+import 'package:whatsapp_client/src/pairing/device_pairing.dart';
+import 'package:whatsapp_client/src/registration/registration.dart';
 import 'package:test/test.dart';
 
 import '../tool/terminal_qr_code.dart';

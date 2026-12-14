@@ -8,8 +8,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/session/pre_key_bundle_stanzas.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/session/pre_key_bundle_stanzas.dart';
 import 'package:test/test.dart';
 
 Uint8List _hex(String text) => Uint8List.fromList([

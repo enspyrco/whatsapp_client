@@ -6,12 +6,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
-import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
-import 'package:is_whatsapp_linked_device/src/noise/frames.dart';
-import 'package:is_whatsapp_linked_device/src/noise/noise.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waWa6/WAWebProtobufsWa6.pb.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/connection/connection.dart';
+import 'package:whatsapp_client/src/crypto/xeddsa.dart';
+import 'package:whatsapp_client/src/noise/frames.dart';
+import 'package:whatsapp_client/src/noise/noise.dart';
+import 'package:whatsapp_client/src/proto/waWa6/WAWebProtobufsWa6.pb.dart';
 import 'package:test/test.dart';
 
 import 'test_certificate_chain.dart';

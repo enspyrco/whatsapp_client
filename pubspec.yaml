@@ -1,9 +1,9 @@
-name: is_whatsapp_linked_device
+name: whatsapp_client
 description: >-
-  A Dart client of WhatsApp's multi-device protocol: a linked device that is
-  an ordinary member of real groups, holding its own session keys.
+  A Dart client of WhatsApp's multi-device protocol. It links to a phone as
+  one of its devices and holds its own session keys.
 version: 0.0.1
-repository: https://github.com/intersyntactic/whatsapp_linked_device
+repository: https://github.com/enspyrco/whatsapp_client
 publish_to: none
 
 environment:

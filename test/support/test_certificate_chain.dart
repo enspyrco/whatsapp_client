@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
-import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waCert/WACert.pb.dart';
+import 'package:whatsapp_client/src/crypto/xeddsa.dart';
+import 'package:whatsapp_client/src/proto/waCert/WACert.pb.dart';
 
 /// A noise certificate chain signed by [root], certifying [leafKey], valid
 /// for an hour either side of [now]. The serials default to a valid chain;

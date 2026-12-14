@@ -1,11 +1,11 @@
 // answerPairSuccess against whatsmeow's pair-success; see the fixture.
 import 'dart:typed_data';
 
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/pair_success.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/crypto/xeddsa.dart';
+import 'package:whatsapp_client/src/pairing/pair_success.dart';
+import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
+import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:test/test.dart';
 
 import 'support/pair_success_fixture.dart';

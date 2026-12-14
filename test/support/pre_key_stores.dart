@@ -1,5 +1,5 @@
 // One-time pre-key stores built the way a session builds them.
-import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
+import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
 
 /// [held] with [count] more keys made and accepted by the server.
 Future<OneTimePreKeys> withUploaded(OneTimePreKeys held, int count) async {

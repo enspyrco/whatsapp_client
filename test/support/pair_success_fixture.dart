@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
+import 'package:whatsapp_client/src/registration/registration.dart';
 
 Uint8List hex(String hex) => Uint8List.fromList([
   for (var i = 0; i < hex.length; i += 2)

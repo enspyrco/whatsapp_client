@@ -3,7 +3,7 @@
 // whatsmeow writes attributes in Go map order.
 import 'dart:typed_data';
 
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:test/test.dart';
 
 Node _to(Jid jid) => Node('iq', attributes: {'to': JidValue(jid)});

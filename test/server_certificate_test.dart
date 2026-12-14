@@ -2,8 +2,8 @@
 // 365, intermediate serial 3), checked as whatsmeow's verifyServerCert does.
 import 'dart:typed_data';
 
-import 'package:is_whatsapp_linked_device/src/noise/server_certificate.dart';
-import 'package:is_whatsapp_linked_device/src/crypto/xeddsa.dart';
+import 'package:whatsapp_client/src/noise/server_certificate.dart';
+import 'package:whatsapp_client/src/crypto/xeddsa.dart';
 import 'package:test/test.dart';
 
 import 'support/test_certificate_chain.dart';

@@ -1,4 +1,4 @@
-# is_whatsapp_linked_device
+# whatsapp_client
 
 A Dart client of WhatsApp's multi-device protocol. It links to a phone as one of its devices, the way WhatsApp Web does, and holds its own keys, so it can read and send messages in real chats and groups. It's ported from [whatsmeow](https://github.com/tulir/whatsmeow) at the commit pinned in `upstream.json`, and is checked against whatsmeow, [Baileys](https://github.com/WhiskeySockets/Baileys) and Go libsignal.
 

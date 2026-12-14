@@ -9,18 +9,18 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
-import 'package:is_whatsapp_linked_device/src/binary/binary_node_codec.dart';
-import 'package:is_whatsapp_linked_device/src/binary/jid.dart';
-import 'package:is_whatsapp_linked_device/src/binary/node.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/account.dart';
-import 'package:is_whatsapp_linked_device/src/proto/waAdv/WAAdv.pb.dart';
-import 'package:is_whatsapp_linked_device/src/session/direct_message_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/session/message_plaintext.dart';
-import 'package:is_whatsapp_linked_device/src/signal/key_agreement.dart';
-import 'package:is_whatsapp_linked_device/src/signal/one_time_pre_keys.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_decrypter.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_wire.dart';
-import 'package:is_whatsapp_linked_device/src/session/message_ids.dart';
+import 'package:whatsapp_client/src/binary/binary_node_codec.dart';
+import 'package:whatsapp_client/src/binary/jid.dart';
+import 'package:whatsapp_client/src/binary/node.dart';
+import 'package:whatsapp_client/src/pairing/account.dart';
+import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
+import 'package:whatsapp_client/src/session/direct_message_stanzas.dart';
+import 'package:whatsapp_client/src/session/message_plaintext.dart';
+import 'package:whatsapp_client/src/signal/key_agreement.dart';
+import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
+import 'package:whatsapp_client/src/signal/signal_decrypter.dart';
+import 'package:whatsapp_client/src/signal/signal_wire.dart';
+import 'package:whatsapp_client/src/session/message_ids.dart';
 import 'package:test/test.dart';
 
 Uint8List _hex(String text) => Uint8List.fromList([

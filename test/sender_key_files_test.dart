@@ -1,10 +1,10 @@
 // Which chats hold sender keys, and the files they are kept in.
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
-import 'package:is_whatsapp_linked_device/src/signal/sender_key_files.dart';
-import 'package:is_whatsapp_linked_device/src/signal/sender_keys.dart';
-import 'package:is_whatsapp_linked_device/src/signal/signal_address.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
+import 'package:whatsapp_client/src/signal/sender_key_files.dart';
+import 'package:whatsapp_client/src/signal/sender_keys.dart';
+import 'package:whatsapp_client/src/signal/signal_address.dart';
 import 'package:test/test.dart';
 
 import 'support/sender_key_sender.dart';

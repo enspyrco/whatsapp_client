@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:is_whatsapp_linked_device/src/noise/frames.dart';
+import 'package:whatsapp_client/src/noise/frames.dart';
 import 'package:test/test.dart';
 
 void main() {

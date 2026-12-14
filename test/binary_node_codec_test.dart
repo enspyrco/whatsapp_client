@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:is_whatsapp_linked_device/is_whatsapp_linked_device.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:test/test.dart';
 
 // Byte vectors worked out by hand from the wire format: a flags byte, then a

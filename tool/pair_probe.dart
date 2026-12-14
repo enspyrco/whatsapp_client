@@ -7,10 +7,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:is_whatsapp_linked_device/src/connection/connection.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/device_pairing.dart';
-import 'package:is_whatsapp_linked_device/src/pairing/pairing_stanzas.dart';
-import 'package:is_whatsapp_linked_device/src/registration/registration.dart';
+import 'package:whatsapp_client/src/connection/connection.dart';
+import 'package:whatsapp_client/src/pairing/device_pairing.dart';
+import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
+import 'package:whatsapp_client/src/registration/registration.dart';
 
 Future<void> main() async {
   final keys = await DeviceKeys.generate();

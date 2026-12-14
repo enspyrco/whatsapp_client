@@ -2,7 +2,7 @@
 
 Task 123. Three design-temper rounds (docs/TEMPER-reusable-pre-key-ids.md)
 and two cage-match rounds on
-https://github.com/intersyntactic/whatsapp_linked_device/pull/46 shaped a
+https://github.com/enspyrco/whatsapp_client/pull/46 shaped a
 larger design: ids that come back, plus limits on keys given per sender and
 for the device, with copies refused a key deferred in memory and answered
 when one freed. Every defect both cage-match rounds found was in the
