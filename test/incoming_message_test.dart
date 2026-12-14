@@ -42,7 +42,7 @@ void main() {
     final message = IncomingMessage.parse(
       _message([_enc('pkmsg'), Node('meta'), _enc('msg', v: '3')]),
     )!;
-    expect(message.id, '3EB0ABC');
+    expect(message.id.value, '3EB0ABC');
     expect(message.sender, _phone);
     expect(message.participant, isNull);
     expect(

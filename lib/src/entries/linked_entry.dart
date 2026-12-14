@@ -3,6 +3,7 @@ library;
 
 import 'package:checked_json/checked_json.dart';
 
+import 'message_id.dart';
 import 'whatsapp_jid.dart';
 
 /// Which kind of entry a JSON object's `kind` names.
@@ -24,7 +25,7 @@ enum LinkedEntryKind {
 
 /// What a reader dedupes on: delivery is at least once, so the same event
 /// can be reported twice, always with the same chat and message id.
-typedef LinkedEntryKey = ({LinkedChat chat, LinkedMessageId id});
+typedef LinkedEntryKey = ({LinkedChat chat, MessageId id});
 
 /// One event a linked device received.
 ///
@@ -65,7 +66,7 @@ sealed class KnownLinkedEntry extends LinkedEntry {
   final LinkedChat chat;
 
   /// The message's id within [chat], the stanza's `id`.
-  final LinkedMessageId id;
+  final MessageId id;
 
   final LinkedSender sender;
 
@@ -150,7 +151,7 @@ final class LinkedReply {
   });
 
   /// The quoted message's id, in the same chat.
-  final LinkedMessageId id;
+  final MessageId id;
 
   final LinkedSender author;
 
@@ -198,7 +199,7 @@ final class LinkedPollVote extends KnownLinkedEntry {
   });
 
   /// The id of the [LinkedPoll] message voted in, in the same [chat].
-  final LinkedMessageId poll;
+  final MessageId poll;
 
   /// The names of the options the voter now has selected, as the poll
   /// wrote them. A later vote from the same voter replaces this one; an
@@ -390,7 +391,7 @@ final class UnknownLinkedContent extends LinkedMessageContent {
 
 typedef _Common = ({
   LinkedChat chat,
-  LinkedMessageId id,
+  MessageId id,
   LinkedSender sender,
   DateTime sentAt,
   bool fromThisAccount,
@@ -416,5 +417,5 @@ DateTime? _utcTime(String s) => switch (DateTime.tryParse(s)) {
   _ => null,
 };
 
-LinkedMessageId _messageId(RecordingJsonReader r, String field) =>
-    r.parsed(field, LinkedMessageId.parse, 'a WhatsApp message id');
+MessageId _messageId(RecordingJsonReader r, String field) =>
+    r.parsed(field, MessageId.parse, 'a WhatsApp message id');

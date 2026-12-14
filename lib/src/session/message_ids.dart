@@ -5,13 +5,12 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-/// What WhatsApp Web starts its message ids with: WebMessageIDPrefix.
-const String webMessageIdPrefix = '3EB0';
+import '../entries/message_id.dart';
 
 /// `3EB0` and 18 capital hex digits: the first nine bytes of a SHA-256
 /// over [now] in whole seconds (eight bytes, big-endian), [ownUser] (the
 /// account's phone number) with `@c.us`, and 16 bytes from [random].
-String newMessageId({
+MessageId newMessageId({
   required DateTime now,
   required String ownUser,
   required Random random,
@@ -22,9 +21,5 @@ String newMessageId({
     ...'$ownUser@c.us'.codeUnits,
     for (var i = 0; i < 16; i++) random.nextInt(256),
   ]);
-  final hex = [
-    for (final byte in digest.bytes.sublist(0, 9))
-      byte.toRadixString(16).padLeft(2, '0'),
-  ].join();
-  return '$webMessageIdPrefix${hex.toUpperCase()}';
+  return MessageId.web(digest.bytes);
 }

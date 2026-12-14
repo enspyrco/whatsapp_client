@@ -376,7 +376,7 @@ void main() {
 
     await server.send(_ack(id, phash: expectedHash()));
     final sent = await sending;
-    expect(sent.id, id);
+    expect(sent.id.value, id);
     expect(sent.at, DateTime.utc(2026, 11, 23, 14, 6, 40));
     expect(sent.reached, [theirPhone.jid, theirLaptop.jid, ourPhone.jid]);
     expect(sent.missed, isEmpty);
@@ -703,8 +703,8 @@ void main() {
       expect(
         await next(),
         isA<PhoneAskedToResend>()
-            .having((e) => e.id, 'id', 'in1')
-            .having((e) => e.request, 'request', request),
+            .having((e) => e.id.value, 'id', 'in1')
+            .having((e) => e.request.value, 'request', request),
       );
 
       final receipt = await server.receive();

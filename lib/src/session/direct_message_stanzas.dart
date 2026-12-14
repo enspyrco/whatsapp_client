@@ -3,6 +3,8 @@
 // of them gets. Written to binary nodes here and nowhere else. Ported from
 // whatsmeow 19d6135 send.go (SendMessage, sendDM, prepareMessageNode,
 // marshalMessage, encryptMessageForDevices, getMessageContent).
+import '../entries/message_id.dart';
+
 import 'dart:typed_data';
 
 import '../binary/jid.dart';
@@ -70,7 +72,7 @@ typedef DirectMessagePart = ({
 /// person's phone number, when the message was addressed to it and sent
 /// to their LID instead.
 Node directTextMessageStanza({
-  required String id,
+  required MessageId id,
   required UserAtServerJid chat,
   required List<DirectMessagePart> parts,
   required LinkedAccount account,
@@ -85,7 +87,7 @@ Node directTextMessageStanza({
   return Node(
     'message',
     attributes: {
-      'id': TextValue(id),
+      'id': TextValue(id.value),
       'type': const TextValue('text'),
       'to': JidValue(chat),
       'peer_recipient_pn': ?_jidValue(phoneNumber),

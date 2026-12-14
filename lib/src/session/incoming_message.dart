@@ -2,6 +2,8 @@
 // encrypted copy it carries. Read from binary nodes here and nowhere else.
 // Ported from whatsmeow 19d6135 message.go (parseMessageInfo,
 // decryptMessages).
+import '../entries/message_id.dart';
+
 import 'dart:typed_data';
 
 import '../binary/jid.dart';
@@ -135,7 +137,7 @@ final class IncomingMessage {
   final bool peerMessageType;
 
   final Node node;
-  final String id;
+  final MessageId id;
 
   /// The chat: the sender's device for a direct message, the group for a
   /// group message.
@@ -166,13 +168,13 @@ final class IncomingMessage {
     (null, null) => senderInOtherForm,
   };
 
-  /// The message [node] is, or null when it is not a `<message>` with an
-  /// id and a sender.
+  /// The message [node] is, or null when it is not a `<message>` with a
+  /// well-formed id and a sender.
   static IncomingMessage? parse(Node node) {
     // wire-ok: the stanza tag, read where the node arrives
     if (node.tag != 'message') return null;
     final id = switch (node.attributes['id']) {
-      TextValue(:final text) => text,
+      TextValue(:final text) => MessageId.parse(text),
       JidValue() || null => null,
     };
     final from = _jid(node.attributes['from']);

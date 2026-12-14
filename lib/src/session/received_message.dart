@@ -1,5 +1,7 @@
 // A message once it is decrypted: what the receiver of a linked session
 // is handed, and must store before the session moves on.
+import '../entries/message_id.dart';
+
 import 'dart:typed_data';
 
 import '../binary/jid.dart';
@@ -51,7 +53,7 @@ final class ReceivedMessage {
   /// The stanza's id. The same message can be handed over twice, after a
   /// crash between handing it over and saving the session: the receiver
   /// tells the two apart by [id] and [part].
-  final String id;
+  final MessageId id;
 
   /// Where it was sent: the other person, a group, or for a message this
   /// account sent from another device, its recipient.

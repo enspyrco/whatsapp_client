@@ -35,7 +35,7 @@ void main() {
       // printf <be64 1795852800> '61400000000@c.us' <16 zero bytes>
       //   | shasum -a 256, first 18 hex digits
       expect(
-        newMessageId(now: now, ownUser: '61400000000', random: _Zeros()),
+        newMessageId(now: now, ownUser: '61400000000', random: _Zeros()).value,
         '3EB03DDADBA41D0F9E1DBA',
       );
     });
@@ -44,7 +44,7 @@ void main() {
       final random = Random(1);
       final ids = {
         for (var i = 0; i < 20; i++)
-          newMessageId(now: now, ownUser: '61400000000', random: random),
+          newMessageId(now: now, ownUser: '61400000000', random: random).value,
       };
       expect(ids, hasLength(20));
       expect(ids, everyElement(matches(RegExp(r'^3EB0[0-9A-F]{18}$'))));
@@ -62,7 +62,7 @@ void main() {
           'phash': '2:abc',
         }),
       )!;
-      expect(ack.id, '3EB0AA');
+      expect(ack.id.value, '3EB0AA');
       expect(ack.at, DateTime.utc(2026, 11, 28, 8));
       expect(ack.error, 479);
       expect(ack.phash, '2:abc');

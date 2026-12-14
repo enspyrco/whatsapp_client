@@ -1,11 +1,12 @@
 // The server's ack for a message this device sent: `<ack class="message">`
 // under the message's id. Read from binary nodes here and nowhere else.
 // Ported from whatsmeow 19d6135 send.go (SendMessage, after waitResponse).
+import '../entries/message_id.dart';
 import '../binary/node.dart';
 
 /// What the server said about a sent message.
 typedef MessageSendAck = ({
-  String id,
+  MessageId id,
 
   /// When the server took it, from `t`, or null when it gave none.
   DateTime? at,
@@ -19,12 +20,13 @@ typedef MessageSendAck = ({
   String? phash,
 });
 
-/// The ack in [node], or null when [node] is not a message ack with an id.
+/// The ack in [node], or null when [node] is not a message ack with a well-formed
+/// id.
 MessageSendAck? messageSendAckOf(Node node) {
   // wire-ok: the stanza tag, read where the node arrives
   if (node.tag != 'ack') return null;
   if (node.attributes['class'] != const TextValue('message')) return null;
-  final id = _text(node, 'id');
+  final id = MessageId.parse(_text(node, 'id') ?? '');
   if (id == null) return null;
   final seconds = int.tryParse(_text(node, 't') ?? '');
   final error = int.tryParse(_text(node, 'error') ?? '');

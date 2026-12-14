@@ -1,5 +1,4 @@
-/// The addresses a linked device names chats and people by, and the ids it
-/// names messages by.
+/// The addresses a linked device names chats and people by.
 library;
 
 /// Which server a [WhatsAppJid] is on, which says what it names.
@@ -101,31 +100,6 @@ final class LinkedChat {
 
   @override
   int get hashCode => jid.hashCode;
-
-  @override
-  String toString() => value;
-}
-
-/// A message's id within its chat, as the stanza's `id` carries it, such
-/// as `3EB0C127D4A5B2F1A8E9`. Only [parse] makes one.
-final class LinkedMessageId {
-  const LinkedMessageId._(this.value);
-
-  final String value;
-
-  /// [s] as a message id; null unless it is 1 to 128 letters, digits, or
-  /// `.`, `_`, `:` and `-`.
-  static LinkedMessageId? parse(String s) =>
-      _id.hasMatch(s) ? LinkedMessageId._(s) : null;
-
-  static final _id = RegExp(r'^[A-Za-z0-9._:-]{1,128}$');
-
-  @override
-  bool operator ==(Object other) =>
-      other is LinkedMessageId && other.value == value;
-
-  @override
-  int get hashCode => value.hashCode;
 
   @override
   String toString() => value;

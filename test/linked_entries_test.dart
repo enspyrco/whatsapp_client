@@ -8,6 +8,7 @@ import 'package:is_whatsapp_linked_device/src/proto/waE2E/WAWebProtobufsE2E.pb.d
 import 'package:is_whatsapp_linked_device/src/session/linked_entries.dart';
 import 'package:is_whatsapp_linked_device/src/session/received_message.dart';
 import 'package:is_whatsapp_linked_device/src/entries/linked_entry.dart';
+import 'package:is_whatsapp_linked_device/src/entries/message_id.dart';
 import 'package:test/test.dart';
 
 const _ownLid = '100000000000004';
@@ -38,7 +39,7 @@ ReceivedMessage _received(
   DateTime? sentAt,
   bool noSentAt = false,
 }) => ReceivedMessage(
-  id: '3EB0ABC',
+  id: MessageId.parse('3EB0ABC')!,
   chat: chat,
   sender: sender ?? DeviceJid(_friendLid, JidDomain.lid, 2),
   fromThisAccount: fromThisAccount,
@@ -421,7 +422,7 @@ void main() {
 
     test('an Armadillo payload', () {
       final received = ReceivedMessage(
-        id: '3EB0ABC',
+        id: MessageId.parse('3EB0ABC')!,
         chat: _group,
         sender: DeviceJid(_friendLid, JidDomain.lid, 2),
         fromThisAccount: false,

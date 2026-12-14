@@ -576,13 +576,13 @@ void main() {
       expect(
         await next(),
         isA<OneTimePreKeyUsed>()
-            .having((e) => e.id, 'id', 'm1')
+            .having((e) => e.id.value, 'id', 'm1')
             .having((e) => e.preKey, 'preKey', PreKeyId.parse(7)),
       );
       expect(
         await next(),
         isA<MessageReceipted>()
-            .having((e) => e.id, 'id', 'm1')
+            .having((e) => e.id.value, 'id', 'm1')
             .having((e) => e.kinds, 'kinds', [EncryptionKind.preKeyMessage])
             .having((e) => e.parts, 'parts', 1)
             .having((e) => e.again, 'again', 0),
@@ -686,7 +686,7 @@ void main() {
     group('a message that will not decrypt', () {
       TypeMatcher<RetryReceiptSent> retried(String id, int tries) =>
           isA<RetryReceiptSent>()
-              .having((e) => e.id, 'id', id)
+              .having((e) => e.id.value, 'id', id)
               .having((e) => e.tries, 'tries', tries);
 
       /// The retry receipt and the ack after it, checked to be those.
@@ -901,7 +901,7 @@ void main() {
         expect(
           await next(),
           isA<MessageAbandoned>()
-              .having((e) => e.id, 'id', 'm5')
+              .having((e) => e.id.value, 'id', 'm5')
               .having((e) => e.retries, 'retries', 4)
               .having((e) => e.error.failure, 'failure', DecryptFailure.badMac),
         );
@@ -1118,7 +1118,7 @@ void main() {
         expect(
           await next(),
           isA<DeliverFailed>()
-              .having((e) => e.id, 'id', 'm9')
+              .having((e) => e.id.value, 'id', 'm9')
               .having((e) => e.part, 'part', 0)
               .having((e) => e.error, 'error', isA<FileSystemException>()),
         );
@@ -1157,7 +1157,7 @@ void main() {
         expect(
           await next(),
           isA<DeliverFailed>()
-              .having((e) => e.id, 'id', 'm9e')
+              .having((e) => e.id.value, 'id', 'm9e')
               .having((e) => e.error, 'error', isA<StateError>()),
         );
         expect(saved, isEmpty);
@@ -1252,7 +1252,7 @@ void main() {
       expect(
         await next(),
         isA<MessageUnavailable>()
-            .having((e) => e.id, 'id', 'm30')
+            .having((e) => e.id.value, 'id', 'm30')
             .having((e) => e.kind, 'kind', UnavailableKind.viewOnce),
       );
       final ack = await nextSent(server);
@@ -1284,7 +1284,11 @@ void main() {
         await next(),
         isA<ReceiptArrived>()
             .having((e) => e.receipt.kind, 'kind', ReceiptKind.read)
-            .having((e) => e.receipt.messageIds, 'ids', ['r1'])
+            .having(
+              (e) => [for (final id in e.receipt.messageIds) id.value],
+              'ids',
+              ['r1'],
+            )
             .having((e) => e.receipt.device, 'device', _contact),
       );
       final ack = await nextSent(server);
@@ -1323,7 +1327,7 @@ void main() {
         int parts = 1,
         int again = 0,
       }) => isA<MessageReceipted>()
-          .having((e) => e.id, 'id', id)
+          .having((e) => e.id.value, 'id', id)
           .having((e) => e.parts, 'parts', parts)
           .having((e) => e.again, 'again', again);
 
@@ -1346,7 +1350,7 @@ void main() {
         expect(
           await next(),
           isA<SenderKeyKept>()
-              .having((e) => e.id, 'id', 'g1')
+              .having((e) => e.id.value, 'id', 'g1')
               .having((e) => e.keyId, 'keyId', 9)
               .having((e) => e.group.group, 'group', _group),
         );
