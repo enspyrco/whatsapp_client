@@ -37,6 +37,7 @@ import 'message_plaintext.dart';
 import 'message_receipts.dart';
 import 'message_send_acks.dart';
 import 'part_decryption.dart';
+import 'phone_resend_answers.dart';
 import 'phone_resend_requests.dart';
 import 'pre_key_bundle_stanzas.dart';
 import 'pre_key_stanzas.dart';
@@ -188,7 +189,8 @@ final class MessageUnavailable extends ClientEvent {
 
 /// The account's phone was asked, in the peer message [request], to send
 /// the message [id] that this device could not read: whatsmeow's
-/// immediateRequestMessageFromPhone. Its answer is not read yet.
+/// immediateRequestMessageFromPhone. Its answer is handed over as a
+/// [ReceivedMessage] whose `phoneRequest` is [request].
 final class PhoneAskedToResend extends ClientEvent {
   const PhoneAskedToResend(this.id, this.request);
 
@@ -1015,6 +1017,14 @@ final class Client {
           if (content case E2EContent(:final message)) {
             protocolFromPeer |= message.hasProtocolMessage();
           }
+          if (content case E2EContent(message: final carried)
+              when fromUs && address.device == 0) {
+            final answer = phoneResendAnswerIn(carried);
+            if (answer != null &&
+                !await _deliverAnswer(receiver, message.id, index, answer)) {
+              return;
+            }
+          }
           try {
             await receiver.deliver(
               ReceivedMessage(
@@ -1069,6 +1079,40 @@ final class Client {
         neverReadable: neverReadable,
       ),
     );
+  }
+
+  /// whatsmeow's handlePlaceholderResendResponse: hands over each message
+  /// in [answer], which the account's phone sent in part [part] of message
+  /// [id]. One that can't be read is reported and skipped. False when
+  /// `deliver` threw, so the phone's message must be left on the server.
+  Future<bool> _deliverAnswer(
+    MessageReceiver receiver,
+    MessageId id,
+    int part,
+    e2e.PeerDataOperationRequestResponseMessage answer,
+  ) async {
+    for (final result in answer.peerDataOperationResult) {
+      final ReceivedMessage message;
+      try {
+        message = messageFromPhone(
+          result,
+          request:
+              MessageId.parse(answer.stanzaID) ??
+              (throw const FormatException('no readable request id')),
+          account: account,
+        );
+      } on FormatException catch (error) {
+        _emit(ClientTrouble("reading the phone's answer $id", error));
+        continue;
+      }
+      try {
+        await receiver.deliver(message);
+      } on Object catch (error, stack) {
+        _emit(DeliverFailed(id, part, error, stack));
+        return false;
+      }
+    }
+    return true;
   }
 
   /// whatsmeow's sendRetryReceipt, then the ack, so the server drops the

@@ -43,6 +43,13 @@ String describeMessage(e2e.Message message) {
         details.add(_describeInline(sync.initialHistBootstrapInlinePayload));
       }
     }
+    if (protocol.hasPeerDataOperationRequestResponseMessage()) {
+      final answer = protocol.peerDataOperationRequestResponseMessage;
+      details.add(
+        '${answer.peerDataOperationRequestType.name} answer to '
+        '${answer.stanzaID}, ${answer.peerDataOperationResult.length} results',
+      );
+    }
     if (protocol.hasAppStateSyncKeyShare()) {
       details.add(
         '${protocol.appStateSyncKeyShare.keys.length} app-state keys',
