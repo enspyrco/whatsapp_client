@@ -7,7 +7,7 @@ again, then an ack, so the server drops the copy.
 
 ## The count
 
-`Session` counts tries per message id in memory, for the life of
+`Client` counts tries per message id in memory, for the life of
 one connection, as whatsmeow's `messageRetries` map does:
 
 - Each copy that won't decrypt is the next try: 1, 2, 3 and so on.

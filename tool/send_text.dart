@@ -15,9 +15,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/session/message_ids.dart';
-import 'package:whatsapp_client/src/session/session.dart';
-import 'package:whatsapp_client/src/session/user_sync_stanzas.dart';
+import 'package:whatsapp_client/src/client/message_ids.dart';
+import 'package:whatsapp_client/src/client/client.dart';
+import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 
 import 'this_machines_device_folder.dart';
 
@@ -40,7 +40,7 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln('No linked device in ${file.file.path}.');
     exit(1);
   }
-  final session = await Session.start(
+  final client = await Client.start(
     credentials: saved!,
     save: (credentials) => saveOwnerOnly(file, credentials),
     receiver: (
@@ -49,18 +49,18 @@ Future<void> main(List<String> arguments) async {
       deliver: (message) async => throw _LeftOnServer(message.id),
     ),
   );
-  final giveUp = Timer(const Duration(minutes: 2), session.close);
+  final giveUp = Timer(const Duration(minutes: 2), client.close);
   exitCode = 1;
-  await for (final event in session.events) {
+  await for (final event in client.events) {
     switch (event) {
       case LoggedIn():
-        stdout.writeln('logged in as ${session.account.phoneNumberJid}');
-        unawaited(_send(session, phone, text));
+        stdout.writeln('logged in as ${client.account.phoneNumberJid}');
+        unawaited(_send(client, phone, text));
       case LoginRefused(:final answer):
         stdout.writeln('login refused ($answer)');
       case IdentityChanged(:final device):
         stdout.writeln('identity key changed, now trusted: $device');
-      case SessionTrouble(:final doing, :final error):
+      case ClientTrouble(:final doing, :final error):
         stdout.writeln('trouble $doing: $error');
       case ReceiptArrived(:final receipt):
         stdout.writeln(
@@ -71,9 +71,9 @@ Future<void> main(List<String> arguments) async {
         break;
       case DeliverFailed(:final id, :final error):
         stdout.writeln('handing over $id failed: $error');
-      case SessionFailed(:final error, :final stack):
+      case ClientFailed(:final error, :final stack):
         stdout.writeln('reading stopped: $error\n$stack');
-      case SessionEnded(:final end):
+      case ClientEnded(:final end):
         stdout.writeln('ended: $end');
       case PreKeysCounted() ||
           PreKeysUploaded() ||
@@ -108,16 +108,16 @@ final class _LeftOnServer implements Exception {
   String toString() => 'left $id on the server';
 }
 
-Future<void> _send(Session session, UserAtServerJid phone, String text) async {
+Future<void> _send(Client client, UserAtServerJid phone, String text) async {
   try {
-    final info = await session.lookUpUsers(UserSyncLookup.userInfo, [phone]);
+    final info = await client.lookUpUsers(UserSyncLookup.userInfo, [phone]);
     final lid = info.where((user) => user.user == phone).firstOrNull?.lid;
     if (lid == null) {
       stdout.writeln('the server names no LID for $phone');
       return;
     }
     stdout.writeln('$phone is $lid');
-    final sent = await session.sendText(lid, text);
+    final sent = await client.sendText(lid, text);
     stdout.writeln('sent ${sent.id}, taken at ${sent.at}');
     stdout.writeln('  reached: ${sent.reached.join(', ')}');
     for (final (:device, :why) in sent.missed) {
@@ -130,6 +130,6 @@ Future<void> _send(Session session, UserAtServerJid phone, String text) async {
   } on Object catch (error) {
     stdout.writeln('send failed: $error');
   } finally {
-    await session.close();
+    await client.close();
   }
 }

@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/session/incoming_message.dart';
+import 'package:whatsapp_client/src/client/incoming_message.dart';
 import 'package:test/test.dart';
 
 final _phone = DeviceJid('100000000000004', JidDomain.lid, 0);

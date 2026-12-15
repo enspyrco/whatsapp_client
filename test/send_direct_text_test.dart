@@ -1,4 +1,4 @@
-// Session.sendText against a fake server: the device lookup, the
+// Client.sendText against a fake server: the device lookup, the
 // pre-key bundles for devices with no session, one part per device that
 // each device's own Signal receiver opens, sessions saved before the
 // stanza goes out, and every way the server's ack can answer. Also the
@@ -16,11 +16,11 @@ import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
 import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
-import 'package:whatsapp_client/src/session/incoming_message.dart';
-import 'package:whatsapp_client/src/session/session.dart';
-import 'package:whatsapp_client/src/session/message_plaintext.dart';
-import 'package:whatsapp_client/src/session/part_decryption.dart';
-import 'package:whatsapp_client/src/session/user_sync_stanzas.dart';
+import 'package:whatsapp_client/src/client/incoming_message.dart';
+import 'package:whatsapp_client/src/client/client.dart';
+import 'package:whatsapp_client/src/client/message_plaintext.dart';
+import 'package:whatsapp_client/src/client/part_decryption.dart';
+import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 import 'package:whatsapp_client/src/signal/key_agreement.dart';
 import 'package:whatsapp_client/src/signal/sender_key_files.dart';
 import 'package:whatsapp_client/src/signal/sender_keys.dart';
@@ -208,12 +208,12 @@ void main() {
   late DeviceCredentials credentials;
   late List<String> log;
   late _Sessions sessions;
-  late StreamIterator<SessionEvent> events;
+  late StreamIterator<ClientEvent> events;
   late _Device theirPhone;
   late _Device theirLaptop;
   late _Device ourPhone;
-  Session? started;
-  Session session() => started!;
+  Client? started;
+  Client client() => started!;
 
   setUp(() async {
     whatsApp = FakeWhatsApp(await IdentityKeyPair.generate());
@@ -229,14 +229,14 @@ void main() {
   });
 
   tearDown(() async {
-    if (started case final session?) {
-      await session.close();
+    if (started case final client?) {
+      await client.close();
       await events.cancel();
     }
     started = null;
   });
 
-  Future<SessionEvent> next() async {
+  Future<ClientEvent> next() async {
     expect(await events.moveNext(), isTrue);
     return events.current;
   }
@@ -249,13 +249,13 @@ void main() {
     return node;
   }
 
-  /// A stocked, active session whose post-login iqs are answered.
+  /// A stocked, active client whose post-login iqs are answered.
   Future<ServerSide> loggedIn({
     PartDecrypter? decrypt,
     bool askPhoneToResend = false,
   }) async {
     final keys = credentials.keys;
-    final starting = Session.start(
+    final starting = Client.start(
       credentials: credentials,
       save: (_) async {},
       receiver: (
@@ -272,7 +272,7 @@ void main() {
     );
     final server = await whatsApp.nextServer();
     started = await starting;
-    events = StreamIterator(session().events);
+    events = StreamIterator(client().events);
     await server.send(Node('success', attributes: {'t': const TextValue('1')}));
     expect(await next(), isA<LoggedIn>());
     final count = await expectIq(server, 'encrypt', 'get');
@@ -348,7 +348,7 @@ void main() {
   test('a first message starts a session with every other device, saves '
       'them, and each device opens its part', () async {
     final server = await loggedIn();
-    final sending = session().sendText(_chat, 'hello');
+    final sending = client().sendText(_chat, 'hello');
     await answerLookup(server);
     await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
 
@@ -386,7 +386,7 @@ void main() {
   test('a second message reuses the saved sessions and fetches no '
       'bundles', () async {
     final server = await loggedIn();
-    final first = session().sendText(_chat, 'one');
+    final first = client().sendText(_chat, 'one');
     await answerLookup(server);
     await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
     final one = await server.receive();
@@ -396,7 +396,7 @@ void main() {
     await server.send(_ack(_text(one, 'id')!));
     await first;
 
-    final second = session().sendText(_chat, 'two');
+    final second = client().sendText(_chat, 'two');
     await answerLookup(server);
     final two = await server.receive();
     expect(two.tag, 'message', reason: 'no bundle fetch in between');
@@ -412,7 +412,7 @@ void main() {
   test('a device whose bundle is refused is left out, the rest are '
       'sent to', () async {
     final server = await loggedIn();
-    final sending = session().sendText(_chat, 'hello');
+    final sending = client().sendText(_chat, 'hello');
     await answerLookup(server);
     final request = await expectIq(server, 'encrypt', 'get');
     await server.send(
@@ -438,7 +438,7 @@ void main() {
     'a refused bundle fetch leaves out every device that needed one',
     () async {
       final server = await loggedIn();
-      final sending = session().sendText(_chat, 'hello');
+      final sending = client().sendText(_chat, 'hello');
       await answerLookup(server);
       final request = await expectIq(server, 'encrypt', 'get');
       await server.send(
@@ -453,7 +453,7 @@ void main() {
       );
       expect(
         await next(),
-        isA<SessionTrouble>().having(
+        isA<ClientTrouble>().having(
           (e) => e.doing,
           'doing',
           contains('bundle'),
@@ -475,7 +475,7 @@ void main() {
 
   test('an ack with an error code is a refusal', () async {
     final server = await loggedIn();
-    final sending = session().sendText(_chat, 'hello');
+    final sending = client().sendText(_chat, 'hello');
     await answerLookup(server);
     await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
     final stanza = await server.receive();
@@ -493,7 +493,7 @@ void main() {
   test('an ack with another participant hash says the device list is '
       'stale', () async {
     final server = await loggedIn();
-    final sending = session().sendText(_chat, 'hello');
+    final sending = client().sendText(_chat, 'hello');
     await answerLookup(server);
     await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
     final stanza = await server.receive();
@@ -503,7 +503,7 @@ void main() {
 
   test('an ack for another id is not taken as this one', () async {
     final server = await loggedIn();
-    final sending = session().sendText(_chat, 'hello');
+    final sending = client().sendText(_chat, 'hello');
     await answerLookup(server);
     await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
     final stanza = await server.receive();
@@ -515,7 +515,7 @@ void main() {
 
   test('a connection that ends before the ack fails the send', () async {
     final server = await loggedIn();
-    final sending = session().sendText(_chat, 'hello');
+    final sending = client().sendText(_chat, 'hello');
     await answerLookup(server);
     await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
     await server.receive();
@@ -544,7 +544,7 @@ void main() {
         usedPreKey: null,
       ),
     );
-    final sending = session().sendText(_chat, 'hello');
+    final sending = client().sendText(_chat, 'hello');
     await answerLookup(server);
     sessions.holdSaves = Completer();
     await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
@@ -593,7 +593,7 @@ void main() {
   test('only a LID is a chat', () async {
     await loggedIn();
     expect(
-      () => session().sendText(
+      () => client().sendText(
         const UserAtServerJid('61400000001', JidServer.user),
         'hello',
       ),
@@ -738,7 +738,7 @@ void main() {
       await server.send(incoming('in1'));
       expect(
         await next(),
-        isA<SessionTrouble>()
+        isA<ClientTrouble>()
             .having((e) => e.doing, 'doing', 'asking the phone for in1')
             .having(
               (e) => e.error,
@@ -766,7 +766,7 @@ void main() {
       await server.send(_ack(request, error: '479'));
       expect(
         await next(),
-        isA<SessionTrouble>().having(
+        isA<ClientTrouble>().having(
           (e) => e.error,
           'error',
           isA<MessageNotSent>().having(
@@ -778,7 +778,7 @@ void main() {
       );
     });
 
-    test('a session that ends before the request is acked ends cleanly, '
+    test('a client that ends before the request is acked ends cleanly, '
         'with no trouble reported', () async {
       await holdSessionWithOurPhone();
       final server = await loggedIn(decrypt: badMac, askPhoneToResend: true);
@@ -789,7 +789,7 @@ void main() {
       await server.receive();
       expect(await next(), isA<RetryReceiptSent>());
       await server.socket.close();
-      expect(await next(), isA<SessionEnded>());
+      expect(await next(), isA<ClientEnded>());
       expect(await events.moveNext(), isFalse);
     });
 

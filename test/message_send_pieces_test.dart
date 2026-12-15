@@ -3,8 +3,8 @@
 import 'dart:math';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/session/message_ids.dart';
-import 'package:whatsapp_client/src/session/message_send_acks.dart';
+import 'package:whatsapp_client/src/client/message_ids.dart';
+import 'package:whatsapp_client/src/client/message_send_acks.dart';
 import 'package:test/test.dart';
 
 /// A Random that only ever draws 0.

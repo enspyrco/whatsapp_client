@@ -10,7 +10,7 @@ WhatsApp encrypts every message with the Signal Protocol, the scheme the Signal 
 - A sender uses a bundle to **start a session** with a device. Its first messages are pre-key messages (`pkmsg`) that carry what the receiver needs to arrive at the same secret.
 - From then on, both sides **ratchet** the keys forward with every message (`msg`). In groups, each member sends the others a **sender key** and encrypts each group message once with it (`skmsg`).
 
-WhatsApp's own layer sits on top of the encryption: message stanzas, device lists and privacy tokens. That code lives in `lib/src/session/`.
+WhatsApp's own layer sits on top of the encryption: message stanzas, device lists and privacy tokens. That code lives in `lib/src/client/`.
 
 ## Where things are
 
@@ -21,7 +21,7 @@ WhatsApp's own layer sits on top of the encryption: message stanzas, device list
 | `lib/src/connection/` | The socket, and request/response queries |
 | `lib/src/registration/`, `lib/src/pairing/` | Logging in, and linking to the phone by QR code |
 | `lib/src/signal/` | The Signal Protocol: sessions, pre-keys, sender keys |
-| `lib/src/session/` | A logged-in session: keep-alives, and messages as they arrive (decrypting each part, receipts, acknowledgements) |
+| `lib/src/client/` | `Client`, a logged-in device: keep-alives, and messages as they arrive (decrypting each part, receipts, acknowledgements) |
 | `lib/src/storage/` | Owner-only files for keys and sessions |
 | `tool/` | `log_in.dart` (run a linked device), plus code generators and probes |
 

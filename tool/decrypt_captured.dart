@@ -12,8 +12,8 @@ import 'dart:io';
 import 'package:checked_json/checked_json.dart';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/session/incoming_message.dart';
-import 'package:whatsapp_client/src/session/message_plaintext.dart';
+import 'package:whatsapp_client/src/client/incoming_message.dart';
+import 'package:whatsapp_client/src/client/message_plaintext.dart';
 import 'package:whatsapp_client/src/signal/key_agreement.dart';
 import 'package:whatsapp_client/src/signal/signal_decrypter.dart';
 import 'package:whatsapp_client/src/signal/signal_session.dart';
@@ -138,7 +138,7 @@ Future<String> _decrypt(
     case EncryptionKind.senderKeyMessage:
       return 'a group sender-key message: not read yet';
   }
-  // Through JSON text and back, as Session's session files are, so a
+  // Through JSON text and back, as Client's session files are, so a
   // field the round trip loses breaks the next message here.
   sessions[sender] = await SessionRecord.fromJson(
     JsonObject.decode(jsonEncode(decrypted.session.toJson())),

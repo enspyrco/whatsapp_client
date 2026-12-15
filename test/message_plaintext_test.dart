@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:whatsapp_client/src/session/message_plaintext.dart';
+import 'package:whatsapp_client/src/client/message_plaintext.dart';
 import 'package:test/test.dart';
 
 void main() {
