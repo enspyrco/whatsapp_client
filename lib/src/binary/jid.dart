@@ -80,6 +80,28 @@ enum JidDomain {
 sealed class Jid {
   const Jid();
 
+  /// [text] as a JID: `user@server`, or `user:device@server` on a server
+  /// whose users have devices. Null when it is neither. whatsmeow's
+  /// ParseJID, without its `user.agent` form.
+  static Jid? parse(String text) {
+    final match = _text.firstMatch(text);
+    if (match == null) return null;
+    final user = match.group(1)!;
+    final server = JidServer.parse(match.group(3)!);
+    if (server == null) return null;
+    final deviceText = match.group(2);
+    if (deviceText == null) return UserAtServerJid(user, server);
+    final device = int.parse(deviceText);
+    for (final domain in JidDomain.values) {
+      if (domain.server == server && device <= 0xff) {
+        return DeviceJid(user, domain, device);
+      }
+    }
+    return null;
+  }
+
+  static final _text = RegExp(r'^([^@:.]+)(?::(\d{1,5}))?@([^@]+)$');
+
   String get user;
   JidServer get server;
 }

@@ -3,7 +3,8 @@
 // each device's own Signal receiver opens, sessions saved before the
 // stanza goes out, and every way the server's ack can answer. Also the
 // peer message that asks this account's phone for a message this device
-// could not read, opened by the phone's own Signal receiver.
+// could not read, opened by the phone's own Signal receiver, and the
+// phone's answer to it.
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
@@ -14,12 +15,15 @@ import 'package:whatsapp_client/src/pairing/device_credentials.dart';
 import 'package:whatsapp_client/src/pairing/account.dart';
 import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
 import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
+import 'package:whatsapp_client/src/proto/waCommon/WACommon.pb.dart';
 import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
+import 'package:whatsapp_client/src/proto/waWeb/WAWebProtobufsWeb.pb.dart';
 import 'package:whatsapp_client/src/client/incoming_message.dart';
 import 'package:whatsapp_client/src/client/client.dart';
 import 'package:whatsapp_client/src/client/message_plaintext.dart';
 import 'package:whatsapp_client/src/client/part_decryption.dart';
+import 'package:whatsapp_client/src/client/received_message.dart';
 import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 import 'package:whatsapp_client/src/signal/key_agreement.dart';
 import 'package:whatsapp_client/src/signal/sender_key_files.dart';
@@ -207,6 +211,10 @@ void main() {
   late FakeWhatsApp whatsApp;
   late DeviceCredentials credentials;
   late List<String> log;
+  late List<ReceivedMessage> delivered;
+
+  /// Thrown by `deliver`, once, when set.
+  Exception? deliverFails;
   late _Sessions sessions;
   late StreamIterator<ClientEvent> events;
   late _Device theirPhone;
@@ -222,6 +230,8 @@ void main() {
       account: _account(),
     ).withOneTimePreKeys(await uploadedKeys(10));
     log = [];
+    delivered = [];
+    deliverFails = null;
     sessions = _Sessions(log);
     theirPhone = await _Device.make(_chat.user, 0);
     theirLaptop = await _Device.make(_chat.user, 9);
@@ -261,7 +271,14 @@ void main() {
       receiver: (
         sessions: sessions,
         senderKeys: _NoSenderKeys(),
-        deliver: (message) async => log.add('deliver ${message.id}'),
+        deliver: (message) async {
+          if (deliverFails case final failure?) {
+            deliverFails = null;
+            throw failure;
+          }
+          log.add('deliver ${message.id}');
+          delivered.add(message);
+        },
       ),
       decrypt: decrypt,
       open: (payload) => whatsApp.open(keys.noiseKey, payload),
@@ -820,6 +837,167 @@ void main() {
       final ack = await server.receive();
       expect(ack.tag, 'ack');
       expect(_text(ack, 'id'), 'u1');
+    });
+
+    /// Opens a part of [peerFrom] to [answer]; one of [incoming] will not
+    /// decrypt.
+    PartDecrypter opening(e2e.Message Function() answer) => (_, part) async {
+      if (part.ciphertext.first == 0) {
+        throw const SignalDecryptException(DecryptFailure.badMac);
+      }
+      return (
+        plaintext: padPlaintext(answer().writeToBuffer(), Random(1)),
+        session: sessions.held[SignalAddress.of(ourPhone.jid)]!,
+        usedPreKey: null,
+      );
+    };
+
+    /// The phone's answer to [request]: [stored], one result each.
+    e2e.Message answerTo(
+      String request,
+      List<WebMessageInfo> stored,
+    ) => e2e.Message(
+      protocolMessage: e2e.ProtocolMessage(
+        type: e2e
+            .ProtocolMessage_Type
+            .PEER_DATA_OPERATION_REQUEST_RESPONSE_MESSAGE,
+        peerDataOperationRequestResponseMessage:
+            e2e.PeerDataOperationRequestResponseMessage(
+              peerDataOperationRequestType:
+                  e2e.PeerDataOperationRequestType.PLACEHOLDER_MESSAGE_RESEND,
+              stanzaID: request,
+              peerDataOperationResult: [
+                for (final message in stored)
+                  e2e.PeerDataOperationRequestResponseMessage_PeerDataOperationResult(
+                    placeholderMessageResendResponse:
+                        e2e.PeerDataOperationRequestResponseMessage_PeerDataOperationResult_PlaceholderMessageResendResponse(
+                          webMessageInfoBytes: message.writeToBuffer(),
+                        ),
+                  ),
+              ],
+            ),
+      ),
+    );
+
+    WebMessageInfo storedCopy(String id) => WebMessageInfo(
+      key: MessageKey(remoteJID: '${_chat.user}@lid', fromMe: false, iD: id),
+      message: e2e.Message(conversation: 'hello again'),
+    );
+
+    /// A peer message from [from] that [opening] opens.
+    Node peerFrom(Jid from, String id) => Node(
+      'message',
+      attributes: {
+        'from': JidValue(from),
+        'type': const TextValue('text'),
+        'category': const TextValue('peer'),
+        'id': TextValue(id),
+      },
+      content: ChildrenContent([
+        Node(
+          'enc',
+          attributes: {
+            'v': const TextValue('2'),
+            'type': const TextValue('msg'),
+          },
+          content: BytesContent(Uint8List.fromList([1])),
+        ),
+      ]),
+    );
+
+    test("the phone's answer is handed over as the message asked for, before "
+        'the answer itself is receipted', () async {
+      await holdSessionWithOurPhone();
+      late String request;
+      final server = await loggedIn(
+        decrypt: opening(() => answerTo(request, [storedCopy('in1')])),
+        askPhoneToResend: true,
+      );
+      await server.send(incoming('in1'));
+      request = _text(await server.receive(), 'id')!;
+      expect(await next(), isA<PhoneAskedToResend>());
+      expect((await server.receive()).tag, 'receipt');
+      expect((await server.receive()).tag, 'ack');
+      expect(await next(), isA<RetryReceiptSent>());
+      await server.send(_ack(request));
+
+      await server.send(peerFrom(ourPhone.jid.addressed, 'peer1'));
+      final peerReceipt = await server.receive();
+      expect(_text(peerReceipt, 'type'), 'peer_msg');
+      expect(_text(peerReceipt, 'id'), 'peer1');
+      expect((await server.receive()).tag, 'receipt');
+      expect(await next(), isA<MessageReceipted>());
+
+      final [message, carrier] = delivered;
+      expect(message.id.value, 'in1');
+      expect(message.phoneRequest?.value, request);
+      expect(message.chat, _chat);
+      expect(message.sender, _chat);
+      expect(
+        message.content,
+        isA<E2EContent>().having(
+          (c) => c.message.conversation,
+          'conversation',
+          'hello again',
+        ),
+      );
+      expect(carrier.id.value, 'peer1');
+      expect(carrier.phoneRequest, isNull);
+    });
+
+    test('an answer from anyone but our phone hands nothing over', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(
+        decrypt: opening(() => answerTo('3EB0AA', [storedCopy('forged')])),
+      );
+      final ourLaptop = DeviceJid(_ownLid.user, JidDomain.lid, 9);
+      for (final from in [theirPhone.jid.addressed, ourLaptop]) {
+        await server.send(peerFrom(from, 'peer1'));
+        expect(await next(), isA<MessageReceipted>());
+      }
+      expect(delivered.map((m) => m.id.value), ['peer1', 'peer1']);
+    });
+
+    test('a result that cannot be read is reported, and the rest are still '
+        'handed over', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(
+        decrypt: opening(
+          () => answerTo('3EB0AA', [
+            storedCopy('in1')..clearMessage(),
+            storedCopy('in2'),
+          ]),
+        ),
+      );
+      await server.send(peerFrom(ourPhone.jid.addressed, 'peer1'));
+      expect(
+        await next(),
+        isA<ClientTrouble>().having(
+          (e) => e.doing,
+          'doing',
+          "reading the phone's answer peer1",
+        ),
+      );
+      expect(await next(), isA<MessageReceipted>());
+      expect(delivered.map((m) => m.id.value), ['in2', 'peer1']);
+    });
+
+    test('when deliver throws for it, the answer is left on the server and '
+        'read again when it comes back', () async {
+      await holdSessionWithOurPhone();
+      final server = await loggedIn(
+        decrypt: opening(() => answerTo('3EB0AA', [storedCopy('in1')])),
+      );
+      deliverFails = const FormatException('disk full');
+      await server.send(peerFrom(ourPhone.jid.addressed, 'peer1'));
+      expect(
+        await next(),
+        isA<DeliverFailed>().having((e) => e.id.value, 'id', 'peer1'),
+      );
+      expect(log, isEmpty, reason: 'neither delivered nor kept');
+      await server.send(peerFrom(ourPhone.jid.addressed, 'peer1'));
+      expect(await next(), isA<MessageReceipted>());
+      expect(delivered.map((m) => m.id.value), ['in1', 'peer1']);
     });
   });
 }

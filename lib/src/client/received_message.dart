@@ -37,10 +37,31 @@ final class ReceivedMessage {
     required this.sentAt,
     required this.chatInOtherForm,
     required this.senderInOtherForm,
-  });
+  }) : phoneRequest = null;
 
-  /// When the sender's device sent it, from the stanza's `t`, in UTC and to
-  /// the second; null when the stanza had no readable `t`.
+  /// A message the account's phone sent from its own store, in answer to
+  /// [request]. It was no part of a stanza, and the phone gives each
+  /// address in one form.
+  const ReceivedMessage.fromPhone({
+    required MessageId request,
+    required this.id,
+    required this.chat,
+    required this.sender,
+    required this.fromThisAccount,
+    required this.content,
+    required this.sentAt,
+  }) : phoneRequest = request,
+       part = null,
+       chatInOtherForm = null,
+       senderInOtherForm = null;
+
+  /// The request this answers, when the account's phone sent the message
+  /// because this device could not read it: whatsmeow's
+  /// UnavailableRequestID. Null for a message read here.
+  final MessageId? phoneRequest;
+
+  /// When the sender's device sent it, in UTC and to the second; null when
+  /// the stanza, or the phone's copy, did not say.
   final DateTime? sentAt;
 
   /// [chat] in its other form (a LID for a phone number, or the other way
@@ -50,23 +71,26 @@ final class ReceivedMessage {
   /// [sender] in its other form, when the stanza gave it.
   final Jid? senderInOtherForm;
 
-  /// The stanza's id. The same message can be handed over twice, after a
+  /// The message's id. The same message can be handed over twice, after a
   /// crash between handing it over and saving the session: the receiver
-  /// tells the two apart by [id] and [part].
+  /// knows the second by its [id] and [part]. One that would not decrypt
+  /// can come both from its sender, encrypted again, and from the account's
+  /// phone, in either order: those share only the [id].
   final MessageId id;
 
   /// Where it was sent: the other person, a group, or for a message this
   /// account sent from another device, its recipient.
   final Jid chat;
 
-  /// The device that encrypted it.
+  /// The device that encrypted it, or from the phone, its user.
   final Jid sender;
 
   /// Sent from one of this account's own devices.
   final bool fromThisAccount;
 
-  /// Which `<enc>` of the stanza this was, counting from 0.
-  final int part;
+  /// Which `<enc>` of the stanza this was, counting from 0; null from the
+  /// phone.
+  final int? part;
 
   final ReceivedContent content;
 }

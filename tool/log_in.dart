@@ -242,9 +242,13 @@ Future<void> _print(ReceivedMessage message) async {
     ArmadilloContent(:final payload) => '${payload.length} bytes of Armadillo',
   };
   final ours = message.fromThisAccount ? ' (this account)' : '';
+  final how = switch (message.phoneRequest) {
+    final request? => "from the phone's answer to $request",
+    null => 'part ${message.part}',
+  };
   stdout.writeln(
-    '$now received ${message.id} part ${message.part} '
-    'from ${message.sender}$ours: $what',
+    '$now received ${message.id} $how, '
+    'sent by ${message.sender}$ours: $what',
   );
 }
 
