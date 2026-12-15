@@ -16,9 +16,9 @@ import 'dart:io';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/pairing/account.dart';
-import 'package:whatsapp_client/src/session/session.dart';
-import 'package:whatsapp_client/src/session/pre_key_bundle_stanzas.dart';
-import 'package:whatsapp_client/src/session/user_sync_stanzas.dart';
+import 'package:whatsapp_client/src/client/client.dart';
+import 'package:whatsapp_client/src/client/pre_key_bundle_stanzas.dart';
+import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 
 import 'this_machines_device_folder.dart';
 
@@ -34,28 +34,28 @@ Future<void> main() async {
   final phone = UserAtServerJid(account.phoneNumberJid.user, JidServer.user);
   final lid = UserAtServerJid(account.lid.user, JidServer.lid);
 
-  final session = await Session.start(
+  final client = await Client.start(
     credentials: saved,
     save: (credentials) => saveOwnerOnly(file, credentials),
   );
-  final giveUp = Timer(const Duration(minutes: 2), session.close);
-  await for (final event in session.events) {
+  final giveUp = Timer(const Duration(minutes: 2), client.close);
+  await for (final event in client.events) {
     switch (event) {
       case LoggedIn():
         stdout.writeln('logged in as ${account.phoneNumberJid}');
-        unawaited(_lookUp(session, account, phone, lid));
+        unawaited(_lookUp(client, account, phone, lid));
       case LoginRefused(:final answer):
         stdout.writeln('login refused ($answer)');
         exitCode = 1;
-      case SessionTrouble(:final doing, :final error):
+      case ClientTrouble(:final doing, :final error):
         stdout.writeln('trouble $doing: $error');
       case ReceiptArrived():
         break;
       case DeliverFailed(:final id, :final error):
         stdout.writeln('handing over $id failed: $error');
-      case SessionFailed(:final error, :final stack):
+      case ClientFailed(:final error, :final stack):
         stdout.writeln('reading stopped: $error\n$stack');
-      case SessionEnded(:final end):
+      case ClientEnded(:final end):
         stdout.writeln('ended: $end');
       case PreKeysCounted() ||
           PreKeysUploaded() ||
@@ -81,13 +81,13 @@ Future<void> main() async {
 }
 
 Future<void> _lookUp(
-  Session session,
+  Client client,
   Account account,
   UserAtServerJid phone,
   UserAtServerJid lid,
 ) async {
   try {
-    final info = await session.lookUpUsers(UserSyncLookup.userInfo, [phone]);
+    final info = await client.lookUpUsers(UserSyncLookup.userInfo, [phone]);
     for (final user in info) {
       stdout.writeln('user info: ${user.user} has LID ${user.lid}');
       stdout.writeln('  devices: ${user.devices.join(', ')}');
@@ -103,7 +103,7 @@ Future<void> _lookUp(
     // for the phone number.
     final devices = [
       for (final user in [phone, lid])
-        ...await session.lookUpUsers(UserSyncLookup.devices, [user]),
+        ...await client.lookUpUsers(UserSyncLookup.devices, [user]),
     ];
     for (final user in devices) {
       stdout.writeln('devices of ${user.user}: ${user.devices.join(', ')}');
@@ -116,21 +116,21 @@ Future<void> _lookUp(
         exitCode = 1;
       }
     }
-    await _fetchOwnBundle(session, account);
+    await _fetchOwnBundle(client, account);
   } on Object catch (error) {
     stdout.writeln('lookup failed: $error');
     exitCode = 1;
   } finally {
-    await session.close();
+    await client.close();
   }
 }
 
 /// Fetches this device's own pre-key bundle, which uses up one of its own
 /// one-time pre-keys on the server, and checks the server hands back the
 /// keys this device uploaded.
-Future<void> _fetchOwnBundle(Session session, Account account) async {
-  final keys = session.credentials.keys;
-  final [fetched] = await session.fetchPreKeyBundles([account.phoneNumberJid]);
+Future<void> _fetchOwnBundle(Client client, Account account) async {
+  final keys = client.credentials.keys;
+  final [fetched] = await client.fetchPreKeyBundles([account.phoneNumberJid]);
   switch (fetched) {
     case PreKeyBundleRefused(:final problem, :final detail):
       stdout.writeln('own bundle refused: ${problem.name} $detail');

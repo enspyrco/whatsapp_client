@@ -1,4 +1,4 @@
-// One-time pre-key stores built the way a session builds them.
+// One-time pre-key stores built the way a client builds them.
 import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
 
 /// [held] with [count] more keys made and accepted by the server.

@@ -1,7 +1,7 @@
 // The one line of work that loads and saves Signal sessions and pre-keys.
 import '../connection/connection.dart' show ConnectionClosed;
 
-/// Runs work one piece after another, for as long as its session lives.
+/// Runs work one piece after another, for as long as its client lives.
 final class SessionStrand {
   Future<void> _last = Future.value();
   bool _closed = false;

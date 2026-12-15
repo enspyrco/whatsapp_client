@@ -21,7 +21,7 @@ trusts the stanza's `count` on a message's first copy
 A retry receipt from the second try on (or at the first, for a group part
 whose sender key never came) carries a one-time pre-key made for that one
 sender (`OneTimePreKeys.giveDirectly`, called from
-`Session._answerUndecryptable`). Each call took the next `PreKeyId`.
+`Client._answerUndecryptable`). Each call took the next `PreKeyId`.
 Ids run 1 to 0xffffff and were never reused; `PreKeyId.next` threw once
 they were spent, after which this device could make no key, given or
 uploaded, and had to re-link.
@@ -83,13 +83,13 @@ In `OneTimePreKeys`:
   `uploaded` flag and each given key's `givenAt`, and throws on the old
   form. The credentials file goes to format 3, the only format read.
 
-In `Session._answerUndecryptable`: a `NewAttempt` that needs a key
+In `Client._answerUndecryptable`: a `NewAttempt` that needs a key
 when every id is held asks nothing and acks nothing, so the try does not
 advance and the server keeps the copy for the next login, and emits
 `MessageNotRead` with `preKeyIdsFull`.
 
 In `_uploadBatch`: a null from `nextUpload` sends no upload, emits
-`SessionTrouble` (`PreKeyIdsFull`), and login goes on to mark the device
+`ClientTrouble` (`PreKeyIdsFull`), and login goes on to mark the device
 active. Before, an empty batch reached `batch.last`, threw a `StateError`,
 and escaped `_trying`, which catches only `Exception`. `PreKeysUploaded`
 carries the ids, not a first-to-last range, which a wrap makes false.
@@ -118,7 +118,7 @@ carries the ids, not a first-to-last range, which a wrap makes false.
   an existing session never looks the pre-key up.
 - The reader refuses a key without `uploaded`, a given key without
   `givenAt`, an id held twice, and any format but 3.
-- Session: with every id held, the upload is skipped with `SessionTrouble`
+- Client: with every id held, the upload is skipped with `ClientTrouble`
   and the device is still marked active; a copy whose try needs a key gets
   neither a receipt nor an ack, and its next copy, after a key is used,
   takes the freed id.

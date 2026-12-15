@@ -45,19 +45,19 @@ import 'session_strand.dart';
 import 'stanza_acknowledgements.dart';
 import 'user_sync_stanzas.dart';
 
-/// Something that happened on a linked session.
-sealed class SessionEvent {
-  const SessionEvent();
+/// Something that happened to a [Client].
+sealed class ClientEvent {
+  const ClientEvent();
 }
 
 /// The server accepted the login.
-final class LoggedIn extends SessionEvent {
+final class LoggedIn extends ClientEvent {
   const LoggedIn();
 }
 
 /// The server refused the login. Reason 401 means the phone removed this
 /// device.
-final class LoginRefused extends SessionEvent {
+final class LoginRefused extends ClientEvent {
   const LoginRefused(this.answer);
 
   final LoginRejected answer;
@@ -65,7 +65,7 @@ final class LoginRefused extends SessionEvent {
 
 /// The server said how many pre-keys it holds; [heldHere] is how many this
 /// device has uploaded and still holds the private halves of.
-final class PreKeysCounted extends SessionEvent {
+final class PreKeysCounted extends ClientEvent {
   const PreKeysCounted({required this.onServer, required this.heldHere});
 
   final int onServer;
@@ -74,7 +74,7 @@ final class PreKeysCounted extends SessionEvent {
 
 /// The server accepted the pre-keys numbered [ids], never none. Ids wrap,
 /// so they need not rise.
-final class PreKeysUploaded extends SessionEvent {
+final class PreKeysUploaded extends ClientEvent {
   PreKeysUploaded(Iterable<PreKeyId> ids) : ids = List.unmodifiable(ids);
 
   final List<PreKeyId> ids;
@@ -83,13 +83,13 @@ final class PreKeysUploaded extends SessionEvent {
 }
 
 /// The server accepted that this device is active.
-final class MarkedActive extends SessionEvent {
+final class MarkedActive extends ClientEvent {
   const MarkedActive();
 }
 
 /// Every part of the message [id] was handed over (or had been before) and
 /// its receipt sent: the server may now delete it.
-final class MessageReceipted extends SessionEvent {
+final class MessageReceipted extends ClientEvent {
   const MessageReceipted(
     this.id, {
     required this.kinds,
@@ -119,7 +119,7 @@ final class MessageReceipted extends SessionEvent {
 
 /// The message [id] carried [group]'s sender key [keyId], now kept, so
 /// group messages under it can be read.
-final class SenderKeyKept extends SessionEvent {
+final class SenderKeyKept extends ClientEvent {
   const SenderKeyKept(this.id, this.group, this.keyId);
 
   final MessageId id;
@@ -129,7 +129,7 @@ final class SenderKeyKept extends SessionEvent {
 
 /// The message [id] started a Signal session with the one-time pre-key
 /// [preKey], which is now deleted here: the server gives each one out once.
-final class OneTimePreKeyUsed extends SessionEvent {
+final class OneTimePreKeyUsed extends ClientEvent {
   const OneTimePreKeyUsed(this.id, this.preKey);
 
   final MessageId id;
@@ -142,7 +142,7 @@ final class OneTimePreKeyUsed extends SessionEvent {
 /// is [MessageAbandoned] instead. [withKeys] when the receipt carried a
 /// pre-key for a new Signal session. The copy that failed is acked after
 /// it, so the server drops it. [error] says why it failed.
-final class RetryReceiptSent extends SessionEvent {
+final class RetryReceiptSent extends ClientEvent {
   const RetryReceiptSent(
     this.id,
     this.tries,
@@ -158,7 +158,7 @@ final class RetryReceiptSent extends SessionEvent {
 
 /// The one-time pre-keys [preKeys], given directly in retry receipts, were
 /// held for [givenKeyLife] unused and are now deleted here.
-final class GivenPreKeysRetired extends SessionEvent {
+final class GivenPreKeysRetired extends ClientEvent {
   const GivenPreKeysRetired(this.preKeys);
 
   final List<PreKeyId> preKeys;
@@ -168,7 +168,7 @@ final class GivenPreKeysRetired extends SessionEvent {
 /// receipts, so no more are sent: it is acked unread and the server drops
 /// it. Each copy past the limit is reported. [error] says why this copy
 /// failed.
-final class MessageAbandoned extends SessionEvent {
+final class MessageAbandoned extends ClientEvent {
   const MessageAbandoned(this.id, this.retries, this.error);
 
   final MessageId id;
@@ -179,7 +179,7 @@ final class MessageAbandoned extends SessionEvent {
 /// The sender's device sent this device no copy of the message [id], for
 /// the reason [kind], so it was acked with nothing to read: whatsmeow's
 /// UndecryptableMessage with IsUnavailable.
-final class MessageUnavailable extends SessionEvent {
+final class MessageUnavailable extends ClientEvent {
   const MessageUnavailable(this.id, this.kind);
 
   final MessageId id;
@@ -189,7 +189,7 @@ final class MessageUnavailable extends SessionEvent {
 /// The account's phone was asked, in the peer message [request], to send
 /// the message [id] that this device could not read: whatsmeow's
 /// immediateRequestMessageFromPhone. Its answer is not read yet.
-final class PhoneAskedToResend extends SessionEvent {
+final class PhoneAskedToResend extends ClientEvent {
   const PhoneAskedToResend(this.id, this.request);
 
   final MessageId id;
@@ -198,7 +198,7 @@ final class PhoneAskedToResend extends SessionEvent {
 
 /// The server has sent everything it held while this device was offline:
 /// [count] stanzas. whatsmeow's OfflineSyncCompleted.
-final class OfflineQueueSent extends SessionEvent {
+final class OfflineQueueSent extends ClientEvent {
   const OfflineQueueSent(this.count);
 
   final int count;
@@ -206,7 +206,7 @@ final class OfflineQueueSent extends SessionEvent {
 
 /// Why a message was left on the server unreceipted.
 enum NotReadReason {
-  /// The sender is not a device this session keeps Signal sessions with.
+  /// The sender is not a device this client keeps Signal sessions with.
   noSignalAddress,
 
   /// It has no part, or a part of a kind this device does not read.
@@ -221,7 +221,7 @@ enum NotReadReason {
 
 /// The message [id] was not read, so it stays on the server and comes
 /// again at the next login. [detail] says why in words.
-final class MessageNotRead extends SessionEvent {
+final class MessageNotRead extends ClientEvent {
   const MessageNotRead(this.id, this.reason, [this.detail = '']);
 
   final MessageId id;
@@ -231,7 +231,7 @@ final class MessageNotRead extends SessionEvent {
 
 /// The message [id] decrypted to something that is not a waE2E.Message,
 /// and was refused with a negative ack: the server drops it.
-final class MessageRefused extends SessionEvent {
+final class MessageRefused extends ClientEvent {
   const MessageRefused(this.id, this.detail);
 
   final MessageId id;
@@ -243,7 +243,7 @@ final class MessageRefused extends SessionEvent {
 /// IdentityChange with AutoTrustIdentity. Usually the person reinstalled
 /// WhatsApp; it is also what a key swapped in transit looks like, which
 /// is why it is reported every time.
-final class IdentityChanged extends SessionEvent {
+final class IdentityChanged extends ClientEvent {
   const IdentityChanged(this.device);
 
   final Jid device;
@@ -251,23 +251,23 @@ final class IdentityChanged extends SessionEvent {
 
 /// A receipt for one or more messages, already acknowledged: one of ours
 /// delivered or read, or one of this account's own devices reporting.
-final class ReceiptArrived extends SessionEvent {
+final class ReceiptArrived extends ClientEvent {
   const ReceiptArrived(this.receipt);
 
   final IncomingReceipt receipt;
 }
 
-/// A node this session does not handle yet, already acknowledged when it
+/// A node this client does not handle yet, already acknowledged when it
 /// was a notification or a receipt.
-final class NodeUnhandled extends SessionEvent {
+final class NodeUnhandled extends ClientEvent {
   const NodeUnhandled(this.node);
 
   final Node node;
 }
 
-/// Something the session does for itself failed; the connection stays up.
-final class SessionTrouble extends SessionEvent {
-  const SessionTrouble(this.doing, this.error);
+/// Something the client does for itself failed; the connection stays up.
+final class ClientTrouble extends ClientEvent {
+  const ClientTrouble(this.doing, this.error);
 
   /// What it was doing, in words.
   final String doing;
@@ -277,7 +277,7 @@ final class SessionTrouble extends SessionEvent {
 /// The receiver's `deliver` threw for part [part] of message [id]. Nothing
 /// of that part is kept and no receipt is sent, so the server delivers the
 /// message again at the next login.
-final class DeliverFailed extends SessionEvent {
+final class DeliverFailed extends ClientEvent {
   const DeliverFailed(this.id, this.part, this.error, this.stack);
 
   final MessageId id;
@@ -289,17 +289,17 @@ final class DeliverFailed extends SessionEvent {
 }
 
 /// Reading stopped on something thrown that nothing else catches: a bug,
-/// here or in a store passed in. [SessionEnded] follows.
-final class SessionFailed extends SessionEvent {
-  const SessionFailed(this.error, this.stack);
+/// here or in a store passed in. [ClientEnded] follows.
+final class ClientFailed extends ClientEvent {
+  const ClientFailed(this.error, this.stack);
 
   final Object error;
   final StackTrace stack;
 }
 
 /// The connection ended; nothing more follows.
-final class SessionEnded extends SessionEvent {
-  const SessionEnded(this.end);
+final class ClientEnded extends ClientEvent {
+  const ClientEnded(this.end);
 
   final ConnectionEnd end;
 }
@@ -351,12 +351,12 @@ final class MessageNotSent implements Exception {
   String toString() => 'message $id not sent (${failure.name}) $detail';
 }
 
-/// Where a session's decrypted messages go, and where the Signal sessions
+/// Where a client's decrypted messages go, and where the Signal sessions
 /// and group sender keys they were decrypted with are kept.
 ///
 /// A message is decrypted, delivered and its session saved while sends
 /// wait, so the two never step the same session at once. So `deliver`
-/// must not wait for a [Session.sendText]: that send would wait for
+/// must not wait for a [Client.sendText]: that send would wait for
 /// `deliver` to finish, and neither would.
 typedef MessageReceiver = ({
   SignalSessionStore sessions,
@@ -365,8 +365,8 @@ typedef MessageReceiver = ({
 });
 
 /// A linked device logged in with its saved credentials.
-final class Session {
-  Session._(
+final class Client {
+  Client._(
     this._credentials,
     this._save,
     this._receiver,
@@ -387,7 +387,7 @@ final class Session {
   final bool _askPhoneToResend;
   late final PartDecrypter _decrypt;
 
-  final StreamController<SessionEvent> _events = StreamController();
+  final StreamController<ClientEvent> _events = StreamController();
   late final WhatsAppConnection _connection;
   late final InfoQueries _queries;
   Future<void>? _uploading;
@@ -408,8 +408,8 @@ final class Session {
   /// Sent messages waiting for their ack, by id.
   final Map<MessageId, Completer<MessageSendAck>> _awaitingAcks = {};
 
-  /// Everything that happens, in order, ending with [SessionEnded].
-  Stream<SessionEvent> get events => _events.stream;
+  /// Everything that happens, in order, ending with [ClientEnded].
+  Stream<ClientEvent> get events => _events.stream;
 
   /// Logs in as [credentials]' account, which must be set, saving changed
   /// credentials (new pre-keys) with [save] before the server learns of
@@ -434,7 +434,7 @@ final class Session {
   /// sender sent this device no copy of, also gets a peer message asking
   /// the account's phone to send it, at its first retry receipt: whatsmeow's
   /// AutomaticMessageRerequestFromPhone, off by default as there.
-  static Future<Session> start({
+  static Future<Client> start({
     required DeviceCredentials credentials,
     required Future<void> Function(DeviceCredentials credentials) save,
     MessageReceiver? receiver,
@@ -457,7 +457,7 @@ final class Session {
           payload: payload,
         );
     final source = random ?? Random.secure();
-    final session = Session._(
+    final client = Client._(
       credentials,
       save,
       receiver,
@@ -471,23 +471,23 @@ final class Session {
       ),
       askPhoneToResend,
     );
-    session._decrypt =
-        decrypt ?? await signalPartDecrypter(() => session._credentials);
+    client._decrypt =
+        decrypt ?? await signalPartDecrypter(() => client._credentials);
     final connection = await opener(loginPayload(account));
-    session
+    client
       .._connection = connection
       .._queries = InfoQueries(connection.send, random: source);
-    unawaited(session._read());
-    return session;
+    unawaited(client._read());
+    return client;
   }
 
-  /// The account this session is logged in as.
+  /// The account this client is logged in as.
   Account get account => _credentials.account!; // checked in start
 
   /// The credentials as last saved.
   DeviceCredentials get credentials => _credentials;
 
-  /// Closes the connection; [events] ends with [SessionEnded].
+  /// Closes the connection; [events] ends with [ClientEnded].
   Future<void> close() async {
     _closed = true;
     await _connection.close();
@@ -534,7 +534,7 @@ final class Session {
   ///
   /// Needs a receiver, whose sessions it shares. Throws [MessageNotSent],
   /// [InfoQueryError] when the device lookup is refused, or
-  /// [ConnectionClosed] when the session ended before the message went
+  /// [ConnectionClosed] when the client ended before the message went
   /// out, in which case no session was stepped for it.
   Future<SentMessage> sendText(UserAtServerJid chat, String text) async {
     if (chat.server != JidServer.lid) {
@@ -648,14 +648,14 @@ final class Session {
           ?SignalAddress.of(fetched.device): fetched,
       };
     } on InfoQueryError catch (error) {
-      _emit(SessionTrouble('fetching pre-key bundles', error));
+      _emit(ClientTrouble('fetching pre-key bundles', error));
       return const {};
     }
   }
 
   /// Sends [stanza], the message [id], with [acked] waiting for its ack.
   /// It waits from before the send, since the ack can come back before the
-  /// send returns, and stops waiting if the send throws. The session's end
+  /// send returns, and stops waiting if the send throws. The client's end
   /// can fail [acked] before its sender listens, so it is marked handled
   /// here: the failure still reaches whoever awaits it later.
   Future<void> _sendAwaitingAck(
@@ -702,8 +702,8 @@ final class Session {
   /// with the phone and fetches no bundle; with none, or when anything
   /// fails, the trouble is reported and the caller goes on. The server's
   /// ack is awaited off the strand, since the read loop that brings it is
-  /// waiting for the strand; one that never comes because the session
-  /// ended is not reported, as [SessionEnded] says so.
+  /// waiting for the strand; one that never comes because the client
+  /// ended is not reported, as [ClientEnded] says so.
   Future<void> _askPhone(
     MessageReceiver receiver,
     IncomingMessage message,
@@ -753,12 +753,12 @@ final class Session {
           await _acceptance(id, acked);
         } on MessageNotSent catch (error) {
           if (error.failure != SendFailure.connectionEnded) {
-            _emit(SessionTrouble(doing, error));
+            _emit(ClientTrouble(doing, error));
           }
         }
       }());
     } on Exception catch (error) {
-      _emit(SessionTrouble(doing, error));
+      _emit(ClientTrouble(doing, error));
     }
   }
 
@@ -772,14 +772,14 @@ final class Session {
     return true;
   }
 
-  /// Ends the session whatever stops [_readNodes]: anything thrown out of
-  /// it is reported as [SessionFailed], and the session still ends with
-  /// [SessionEnded], instead of escaping a loop nobody awaits.
+  /// Ends the client whatever stops [_readNodes]: anything thrown out of
+  /// it is reported as [ClientFailed], and the client still ends with
+  /// [ClientEnded], instead of escaping a loop nobody awaits.
   Future<void> _read() async {
     try {
       await _readNodes();
     } on Object catch (error, stack) {
-      _emit(SessionFailed(error, stack));
+      _emit(ClientFailed(error, stack));
     } finally {
       await _connection.close();
       _closed = true;
@@ -789,11 +789,11 @@ final class Session {
       }
       _awaitingAcks.clear();
       // The strand takes no more work and finishes what it has, so once
-      // SessionEnded is out, nothing of this session writes the stores
+      // ClientEnded is out, nothing of this client writes the stores
       // again: a caller that logs in again after it never has two strands
       // on one Signal session store.
       await _strand.close();
-      _emit(SessionEnded(await _connection.ended));
+      _emit(ClientEnded(await _connection.ended));
       await _events.close();
     }
   }
@@ -1048,7 +1048,7 @@ final class Session {
         }
       }
     } on Exception catch (error) {
-      _emit(SessionTrouble('receiving message ${message.id}', error));
+      _emit(ClientTrouble('receiving message ${message.id}', error));
       return;
     }
     if (refused case final detail?) {
@@ -1105,7 +1105,7 @@ final class Session {
           keys = await retryReceiptKeys(_credentials.keys, given, account);
         case null:
           _emit(
-            SessionTrouble(
+            ClientTrouble(
               'giving a pre-key in the retry receipt for ${message.id}',
               const PreKeyIdsFull(),
             ),
@@ -1144,7 +1144,7 @@ final class Session {
     final distribution = SenderKeyDistribution.parse(bytes);
     if (distribution == null) {
       _emit(
-        SessionTrouble(
+        ClientTrouble(
           'reading the sender key in message $id',
           FormatException('not a sender-key distribution from $group'),
         ),
@@ -1213,7 +1213,7 @@ final class Session {
       return batch;
     });
     if (batch == null) {
-      _emit(const SessionTrouble('uploading pre-keys', PreKeyIdsFull()));
+      _emit(const ClientTrouble('uploading pre-keys', PreKeyIdsFull()));
       return;
     }
     await _queries.request(
@@ -1258,19 +1258,19 @@ final class Session {
   }
 
   /// Work started before the end can finish after it; its events are
-  /// dropped, since [SessionEnded] is last.
-  void _emit(SessionEvent event) {
+  /// dropped, since [ClientEnded] is last.
+  void _emit(ClientEvent event) {
     if (!_events.isClosed) _events.add(event);
   }
 
   /// Sends [node] and says whether it went; false when the connection is
-  /// gone, and the failure is reported as [SessionTrouble].
+  /// gone, and the failure is reported as [ClientTrouble].
   Future<bool> _send(Node node) async {
     try {
       await _connection.send(node);
       return true;
     } on Exception catch (error) {
-      _emit(SessionTrouble('sending ${node.tag}', error));
+      _emit(ClientTrouble('sending ${node.tag}', error));
       return false;
     }
   }
@@ -1279,9 +1279,9 @@ final class Session {
     try {
       await action();
     } on InfoQueryUnanswered {
-      // The connection ended; SessionEnded says so.
+      // The connection ended; ClientEnded says so.
     } on Exception catch (error) {
-      if (!_closed) _emit(SessionTrouble(doing, error));
+      if (!_closed) _emit(ClientTrouble(doing, error));
     }
   }
 }

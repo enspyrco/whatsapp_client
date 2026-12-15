@@ -1,10 +1,10 @@
 // The session strand: one piece of work at a time, for as long as its
-// session lives.
+// client lives.
 import 'dart:async';
 
 import 'package:whatsapp_client/src/connection/connection.dart'
     show ConnectionClosed;
-import 'package:whatsapp_client/src/session/session_strand.dart';
+import 'package:whatsapp_client/src/client/session_strand.dart';
 import 'package:test/test.dart';
 
 void main() {

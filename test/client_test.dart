@@ -1,4 +1,4 @@
-// Session end to end against a fake server: the login, whatsmeow's
+// Client end to end against a fake server: the login, whatsmeow's
 // post-login pre-key top-up and active mark, refills on the server's
 // count notification, and the ways each can go wrong.
 import 'dart:async';
@@ -16,13 +16,13 @@ import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
 import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
-import 'package:whatsapp_client/src/session/incoming_message.dart';
-import 'package:whatsapp_client/src/session/incoming_receipt.dart';
-import 'package:whatsapp_client/src/session/session.dart';
-import 'package:whatsapp_client/src/session/part_decryption.dart';
-import 'package:whatsapp_client/src/session/pre_key_bundle_stanzas.dart';
-import 'package:whatsapp_client/src/session/received_message.dart';
-import 'package:whatsapp_client/src/session/user_sync_stanzas.dart';
+import 'package:whatsapp_client/src/client/incoming_message.dart';
+import 'package:whatsapp_client/src/client/incoming_receipt.dart';
+import 'package:whatsapp_client/src/client/client.dart';
+import 'package:whatsapp_client/src/client/part_decryption.dart';
+import 'package:whatsapp_client/src/client/pre_key_bundle_stanzas.dart';
+import 'package:whatsapp_client/src/client/received_message.dart';
+import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 import 'package:whatsapp_client/src/signal/key_agreement.dart';
 import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
 import 'package:whatsapp_client/src/signal/ratchet_keys.dart';
@@ -97,9 +97,9 @@ void main() {
   late FakeWhatsApp whatsApp;
   late DeviceCredentials credentials;
   late List<DeviceCredentials> saved;
-  late StreamIterator<SessionEvent> events;
-  Session? started;
-  Session session() => started!;
+  late StreamIterator<ClientEvent> events;
+  Client? started;
+  Client client() => started!;
 
   setUp(() async {
     whatsApp = FakeWhatsApp(await IdentityKeyPair.generate());
@@ -108,19 +108,19 @@ void main() {
   });
 
   tearDown(() async {
-    if (started case final session?) {
-      await session.close();
+    if (started case final client?) {
+      await client.close();
       await events.cancel();
     }
     started = null;
   });
 
-  Future<SessionEvent> next() async {
+  Future<ClientEvent> next() async {
     expect(await events.moveNext(), isTrue);
     return events.current;
   }
 
-  /// Starts a session and returns the server side after the login it
+  /// Starts a client and returns the server side after the login it
   /// accepts.
   Future<ServerSide> start({
     Future<void> Function(DeviceCredentials)? save,
@@ -130,7 +130,7 @@ void main() {
     DateTime Function()? clock,
   }) async {
     final keys = credentials.keys;
-    final starting = Session.start(
+    final starting = Client.start(
       credentials: credentials,
       save: save ?? (c) async => saved.add(c),
       receiver: receiver,
@@ -141,7 +141,7 @@ void main() {
     );
     final server = await whatsApp.nextServer();
     started = await starting;
-    events = StreamIterator(session().events);
+    events = StreamIterator(client().events);
     expect(server.payload.passive, isTrue);
     expect(server.payload.device, 4);
     await server.send(Node('success', attributes: {'t': const TextValue('1')}));
@@ -189,7 +189,7 @@ void main() {
         isA<PreKeysUploaded>().having((e) => e.count, 'count', 812),
       );
       expect(saved.last.oneTimePreKeys.uploadedCount, 812);
-      expect(session().credentials.oneTimePreKeys.uploadedCount, 812);
+      expect(client().credentials.oneTimePreKeys.uploadedCount, 812);
 
       final active = await expectIq(server, 'passive', 'set');
       expect(active.children.single.tag, 'active');
@@ -201,7 +201,7 @@ void main() {
   group('looking up users', () {
     const phone = UserAtServerJid('61400000001', JidServer.user);
 
-    /// Starts a stocked session and lets the post-login iqs through.
+    /// Starts a stocked client and lets the post-login iqs through.
     Future<ServerSide> loggedIn() async {
       credentials = credentials.withOneTimePreKeys(await uploadedKeys(10));
       final server = await start();
@@ -215,7 +215,7 @@ void main() {
 
     test('sends a usync and reads the users in its reply', () async {
       final server = await loggedIn();
-      final lookup = session().lookUpUsers(UserSyncLookup.devices, [phone]);
+      final lookup = client().lookUpUsers(UserSyncLookup.devices, [phone]);
       final request = await expectIq(server, 'usync', 'get');
       final usync = request.child('usync')!;
       // whatsmeow draws the sid from the iq id counter just before the id.
@@ -277,7 +277,7 @@ void main() {
 
     test('a reply with no user list is refused', () async {
       final server = await loggedIn();
-      final lookup = session().lookUpUsers(UserSyncLookup.devices, [phone]);
+      final lookup = client().lookUpUsers(UserSyncLookup.devices, [phone]);
       final request = await expectIq(server, 'usync', 'get');
       await server.send(_result(request));
       await expectLater(lookup, throwsA(isA<InfoQueryError>()));
@@ -286,7 +286,7 @@ void main() {
     test('fetches bundles with an encrypt get and reads the reply', () async {
       final server = await loggedIn();
       final device = DeviceJid(phone.user, JidDomain.whatsapp, 4);
-      final fetch = session().fetchPreKeyBundles([device]);
+      final fetch = client().fetchPreKeyBundles([device]);
       final request = await expectIq(server, 'encrypt', 'get');
       expect(
         request.child('key')!.children.single.attributes['jid'],
@@ -319,7 +319,7 @@ void main() {
 
     test('a bundle reply with no list is refused', () async {
       final server = await loggedIn();
-      final fetch = session().fetchPreKeyBundles([
+      final fetch = client().fetchPreKeyBundles([
         DeviceJid(phone.user, JidDomain.whatsapp, 4),
       ]);
       final request = await expectIq(server, 'encrypt', 'get');
@@ -382,14 +382,14 @@ void main() {
       );
       expect(
         await next(),
-        isA<SessionTrouble>().having(
+        isA<ClientTrouble>().having(
           (e) => e.doing,
           'doing',
           'uploading pre-keys',
         ),
       );
       expect(saved, hasLength(1));
-      expect(session().credentials.oneTimePreKeys.uploadedCount, 0);
+      expect(client().credentials.oneTimePreKeys.uploadedCount, 0);
       await expectIq(server, 'passive', 'set');
     },
   );
@@ -405,7 +405,7 @@ void main() {
     expect(await next(), isA<PreKeysCounted>());
     expect(
       await next(),
-      isA<SessionTrouble>()
+      isA<ClientTrouble>()
           .having((e) => e.doing, 'doing', 'uploading pre-keys')
           .having((e) => e.error, 'error', isA<PreKeyIdsFull>()),
     );
@@ -443,7 +443,7 @@ void main() {
   });
 
   test(
-    'the session ends only once work already on its strand is done',
+    'the client ends only once work already on its strand is done',
     () async {
       final saving = Completer<void>();
       final release = Completer<void>();
@@ -462,7 +462,7 @@ void main() {
 
       var ended = false;
       final ending = () async {
-        while (await next() is! SessionEnded) {}
+        while (await next() is! ClientEnded) {}
         ended = true;
       }();
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -473,9 +473,9 @@ void main() {
     },
   );
 
-  test('a refused login ends the session', () async {
+  test('a refused login ends the client', () async {
     final keys = credentials.keys;
-    final starting = Session.start(
+    final starting = Client.start(
       credentials: credentials,
       save: (c) async => saved.add(c),
       open: (payload) => whatsApp.open(keys.noiseKey, payload),
@@ -483,7 +483,7 @@ void main() {
     );
     final server = await whatsApp.nextServer();
     started = await starting;
-    events = StreamIterator(session().events);
+    events = StreamIterator(client().events);
     await server.send(
       Node('failure', attributes: {'reason': const TextValue('401')}),
     );
@@ -491,13 +491,13 @@ void main() {
       await next(),
       isA<LoginRefused>().having((e) => e.answer.code, 'code', 401),
     );
-    expect(await next(), isA<SessionEnded>());
+    expect(await next(), isA<ClientEnded>());
     expect(await events.moveNext(), isFalse);
   });
 
   test('will not start without a linked account', () async {
     expect(
-      Session.start(
+      Client.start(
         credentials: DeviceCredentials(credentials.keys),
         save: (_) async {},
       ),
@@ -509,7 +509,7 @@ void main() {
     final server = await start();
     await expectIq(server, 'encrypt', 'get');
     await server.socket.close();
-    expect(await next(), isA<SessionEnded>());
+    expect(await next(), isA<ClientEnded>());
     expect(await events.moveNext(), isFalse);
   });
 
@@ -877,7 +877,7 @@ void main() {
 
         await server.send(_result(upload, const []));
         expect(await next(), isA<PreKeysUploaded>());
-        final held = session().credentials.oneTimePreKeys;
+        final held = client().credentials.oneTimePreKeys;
         expect(held[given], isNotNull, reason: 'the upload must not erase it');
         expect(saved.last.oneTimePreKeys[given], isNotNull);
         expect(held.uploadedCount, 60);
@@ -944,7 +944,7 @@ void main() {
         );
         expect(
           await next(),
-          isA<SessionTrouble>().having(
+          isA<ClientTrouble>().having(
             (e) => e.error,
             'error',
             isA<PreKeyIdsFull>(),
@@ -968,7 +968,7 @@ void main() {
         await expectIq(server, 'encrypt', 'get');
         server.socket.failNextSend = const SocketClosed();
         await server.send(refused);
-        while (await next() is! SessionEnded) {}
+        while (await next() is! ClientEnded) {}
         expect(
           log,
           isEmpty,
@@ -977,7 +977,7 @@ void main() {
               'which is receipted as delivered',
         );
 
-        credentials = session().credentials;
+        credentials = client().credentials;
         server = await startReceiving();
         await expectIq(server, 'encrypt', 'get');
         await server.send(refused);
@@ -1043,7 +1043,7 @@ void main() {
             old.id,
           ]),
         );
-        var held = session().credentials.oneTimePreKeys;
+        var held = client().credentials.oneTimePreKeys;
         expect(held[old.id], isNull);
         expect(held[young.id], isNotNull);
         expect(saved.last.oneTimePreKeys[old.id], isNull);
@@ -1056,7 +1056,7 @@ void main() {
             young.id,
           ]),
         );
-        held = session().credentials.oneTimePreKeys;
+        held = client().credentials.oneTimePreKeys;
         expect(held[young.id], isNull);
         expect(saved.last.oneTimePreKeys[young.id], isNull);
         await napping.cancel();
@@ -1168,7 +1168,7 @@ void main() {
       },
     );
 
-    test('an Error from a store ends the session, reported first', () async {
+    test('an Error from a store ends the client, reported first', () async {
       final server = await startReceiving(
         using: (
           sessions: _BrokenSessions(),
@@ -1179,9 +1179,9 @@ void main() {
       await server.send(_message('m9s', _ownPhone, [_Fake.preKey]));
       expect(
         await next(),
-        isA<SessionFailed>().having((e) => e.error, 'error', isA<StateError>()),
+        isA<ClientFailed>().having((e) => e.error, 'error', isA<StateError>()),
       );
-      expect(await next(), isA<SessionEnded>());
+      expect(await next(), isA<ClientEnded>());
       expect(await events.moveNext(), isFalse);
     });
 
@@ -1540,7 +1540,7 @@ void main() {
         await server.send(_groupMessage('g9', _friend, [_senderKeyPart()]));
         expect(
           await next(),
-          isA<SessionTrouble>().having(
+          isA<ClientTrouble>().having(
             (e) => e.doing,
             'doing',
             'reading the sender key in message g9',

@@ -29,11 +29,11 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/connection/connection.dart';
-import 'package:whatsapp_client/src/session/incoming_message.dart';
+import 'package:whatsapp_client/src/client/incoming_message.dart';
 import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
 import 'package:whatsapp_client/src/registration/registration.dart';
-import 'package:whatsapp_client/src/session/session.dart';
-import 'package:whatsapp_client/src/session/received_message.dart';
+import 'package:whatsapp_client/src/client/client.dart';
+import 'package:whatsapp_client/src/client/received_message.dart';
 
 import 'describe_message.dart';
 import 'this_machines_device_folder.dart';
@@ -89,7 +89,7 @@ Future<void> main(List<String> arguments) async {
     'Logging in as ${account.phoneNumberJid} '
     '(${saved.oneTimePreKeys.uploadedCount} pre-keys uploaded before).',
   );
-  final session = await Session.start(
+  final client = await Client.start(
     credentials: saved,
     save: (credentials) => saveOwnerOnly(file, credentials),
     receiver: receive
@@ -101,14 +101,14 @@ Future<void> main(List<String> arguments) async {
         : null,
     askPhoneToResend: true,
   );
-  final stop = Timer(Duration(minutes: minutes), session.close);
+  final stop = Timer(Duration(minutes: minutes), client.close);
   final interrupted = ProcessSignal.sigint.watch().listen((_) {
     stdout.writeln('Closing.');
-    unawaited(session.close());
+    unawaited(client.close());
   });
 
   final unhandled = <String, int>{};
-  await for (final event in session.events) {
+  await for (final event in client.events) {
     final now = DateTime.now().toIso8601String().substring(11, 19);
     switch (event) {
       case LoggedIn():
@@ -198,7 +198,7 @@ Future<void> main(List<String> arguments) async {
       case MessageRefused(:final id, :final detail):
         stdout.writeln('$now refused $id: $detail');
         exitCode = 1;
-      case SessionTrouble(:final doing, :final error):
+      case ClientTrouble(:final doing, :final error):
         stdout.writeln('$now trouble $doing: $error');
         exitCode = 1;
       case ReceiptArrived(:final receipt):
@@ -209,10 +209,10 @@ Future<void> main(List<String> arguments) async {
       case DeliverFailed(:final id, :final part, :final error):
         stdout.writeln('$now handing over $id part $part failed: $error');
         exitCode = 1;
-      case SessionFailed(:final error, :final stack):
+      case ClientFailed(:final error, :final stack):
         stdout.writeln('$now reading stopped: $error\n$stack');
         exitCode = 1;
-      case SessionEnded(:final end):
+      case ClientEnded(:final end):
         stdout.writeln('$now ended: $end');
         switch (end) {
           case StreamReplacedEnd():

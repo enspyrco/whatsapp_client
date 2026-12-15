@@ -1,5 +1,5 @@
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/session/stanza_acknowledgements.dart';
+import 'package:whatsapp_client/src/client/stanza_acknowledgements.dart';
 import 'package:test/test.dart';
 
 final _group = UserAtServerJid('120363000000000000', JidServer.group);

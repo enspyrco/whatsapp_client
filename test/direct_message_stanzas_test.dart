@@ -14,13 +14,13 @@ import 'package:whatsapp_client/src/binary/jid.dart';
 import 'package:whatsapp_client/src/binary/node.dart';
 import 'package:whatsapp_client/src/pairing/account.dart';
 import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
-import 'package:whatsapp_client/src/session/direct_message_stanzas.dart';
-import 'package:whatsapp_client/src/session/message_plaintext.dart';
+import 'package:whatsapp_client/src/client/direct_message_stanzas.dart';
+import 'package:whatsapp_client/src/client/message_plaintext.dart';
 import 'package:whatsapp_client/src/signal/key_agreement.dart';
 import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
 import 'package:whatsapp_client/src/signal/signal_decrypter.dart';
 import 'package:whatsapp_client/src/signal/signal_wire.dart';
-import 'package:whatsapp_client/src/session/message_ids.dart';
+import 'package:whatsapp_client/src/client/message_ids.dart';
 import 'package:test/test.dart';
 
 Uint8List _hex(String text) => Uint8List.fromList([
