@@ -2,8 +2,11 @@
 // or a group, prints what the server said, and logs out. A person is named
 // by phone number, whose LID is looked up first.
 //
-//   dart run tool/send_text.dart <phone number, digits only> <text>
-//   dart run tool/send_text.dart <group id>@g.us <text>
+//   dart run tool/send_text.dart <phone number, digits only> <text> [minutes]
+//   dart run tool/send_text.dart <group id>@g.us <text> [minutes]
+//
+// With minutes, it stays logged in that long after sending, printing
+// receipts and sending the message again to any device that asks.
 //
 // Sessions it starts are kept in sessions/ beside the credentials, where
 // log_in --receive keeps them, and this device's sender key for a group in
@@ -25,17 +28,19 @@ import 'group_argument.dart';
 import 'this_machines_device_folder.dart';
 
 Future<void> main(List<String> arguments) async {
-  final (to, text) = switch (arguments) {
-    [final number, final text] when RegExp(r'^\d{6,15}$').hasMatch(number) => (
-      UserAtServerJid(number, JidServer.user),
+  final (to, text, minutes) = switch (arguments) {
+    [final to, final text] => (_recipientNamed(to), text, 0),
+    [final to, final text, final minutes] => (
+      _recipientNamed(to),
       text,
+      int.tryParse(minutes),
     ),
-    [final group, final text] => (groupNamed(group), text),
-    _ => (null, ''),
+    _ => (null, '', null),
   };
-  if (to == null || text.isEmpty) {
+  if (to == null || text.isEmpty || minutes == null || minutes < 0) {
     stderr.writeln(
-      'usage: send_text <phone number, digits only | group id@g.us> <text>',
+      'usage: send_text <phone number, digits only | group id@g.us> <text> '
+      '[minutes]',
     );
     exit(64);
   }
@@ -56,13 +61,13 @@ Future<void> main(List<String> arguments) async {
       deliver: (message) async => throw _LeftOnServer(message.id),
     ),
   );
-  final giveUp = Timer(const Duration(minutes: 2), client.close);
+  final giveUp = Timer(Duration(minutes: 2 + minutes), client.close);
   exitCode = 1;
   await for (final event in client.events) {
     switch (event) {
       case LoggedIn():
         stdout.writeln('logged in as ${client.account.phoneNumberJid}');
-        unawaited(_send(client, to, text));
+        unawaited(_send(client, to, text, Duration(minutes: minutes)));
       case LoginRefused(:final answer):
         stdout.writeln('login refused ($answer)');
       case IdentityChanged(:final device):
@@ -117,7 +122,18 @@ final class _LeftOnServer implements Exception {
   String toString() => 'left $id on the server';
 }
 
-Future<void> _send(Client client, UserAtServerJid to, String text) async {
+UserAtServerJid? _recipientNamed(String text) =>
+    RegExp(r'^\d{6,15}$').hasMatch(text)
+    ? UserAtServerJid(text, JidServer.user)
+    : groupNamed(text);
+
+/// Sends [text] to [to], waits [stay], and ends [client].
+Future<void> _send(
+  Client client,
+  UserAtServerJid to,
+  String text,
+  Duration stay,
+) async {
   try {
     final SentMessage sent;
     if (to.server == JidServer.group) {
@@ -141,6 +157,7 @@ Future<void> _send(Client client, UserAtServerJid to, String text) async {
       stdout.writeln('  the server knows devices the lookup did not list');
     }
     exitCode = 0;
+    await Future<void>.delayed(stay);
   } on Object catch (error) {
     stdout.writeln('send failed: $error');
   } finally {

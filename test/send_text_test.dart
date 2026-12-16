@@ -6,6 +6,7 @@
 // could not read, opened by the phone's own Signal receiver, and the
 // phone's answer to it.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -920,6 +921,64 @@ void main() {
         ),
       );
       expect(await next(), resent(reinstalled, newSession: true, tries: 2));
+    });
+
+    test('a session that has gone wrong here is replaced, so the device '
+        'reads the message in the end', () async {
+      final server = await loggedIn();
+      await sendHello(server);
+      final address = SignalAddress.of(theirLaptop.jid)!;
+      final held = sessions.held[address]!.toJson();
+      final current = held.object('current');
+      sessions.held[address] = await SessionRecord.fromJson(
+        held.withFields({
+          'current': current.withFields({
+            'senderChain': current.object('senderChain').withFields({
+              'key': base64.encode(List.filled(32, 7)),
+            }),
+          }),
+        }),
+      );
+      final unreadable = throwsA(
+        isA<SignalDecryptException>().having(
+          (e) => e.failure,
+          'failure',
+          DecryptFailure.badMac,
+        ),
+      );
+
+      final sending = client().sendText(_chat, 'again');
+      await answerLookup(server);
+      final stanza = await server.receive();
+      final id = _text(stanza, 'id')!;
+      await server.send(_ack(id));
+      await sending;
+      await expectLater(
+        theirLaptop.open(encFor(stanza, theirLaptop)),
+        unreadable,
+      );
+      expect(
+        (await theirPhone.open(encFor(stanza, theirPhone))).conversation,
+        'again',
+      );
+
+      await server.send(await retry(id, from: theirLaptop.jid));
+      final first = await server.receive();
+      await expectLater(
+        theirLaptop.open(first.child('enc')!),
+        unreadable,
+        reason: 'no keys came, so it went in the same session',
+      );
+      await expectAck(server, id);
+      await server.send(
+        await retry(id, from: theirLaptop.jid, count: 2, keysOf: theirLaptop),
+      );
+      final second = await server.receive();
+      expect(
+        (await theirLaptop.open(second.child('enc')!)).conversation,
+        'again',
+      );
+      await expectAck(server, id);
     });
 
     test('our own phone gets it wrapped with where it went', () async {
