@@ -36,6 +36,7 @@ import 'package:whatsapp_client/src/signal/signal_session_files.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_whatsapp_server.dart';
+import 'support/own_sender_keys_in_memory.dart';
 import 'support/pair_success_fixture.dart';
 import 'support/pre_key_stores.dart';
 import 'support/sender_key_sender.dart';
@@ -584,6 +585,7 @@ void main() {
       receiver = (
         sessions: sessions,
         senderKeys: senderKeys,
+        ownSenderKeys: OwnSenderKeysInMemory([]),
         deliver: (message) async {
           log.add('deliver ${message.id}/${message.part}');
           delivered.add(message);
@@ -1157,6 +1159,7 @@ void main() {
           using: (
             sessions: sessions,
             senderKeys: senderKeys,
+            ownSenderKeys: OwnSenderKeysInMemory([]),
             deliver: (message) async {
               if (fail) {
                 fail = false;
@@ -1196,6 +1199,7 @@ void main() {
           using: (
             sessions: sessions,
             senderKeys: senderKeys,
+            ownSenderKeys: OwnSenderKeysInMemory([]),
             deliver: (message) async {
               if (fail) {
                 fail = false;
@@ -1225,6 +1229,7 @@ void main() {
         using: (
           sessions: _BrokenSessions(),
           senderKeys: senderKeys,
+          ownSenderKeys: OwnSenderKeysInMemory([]),
           deliver: (message) async {},
         ),
       );
@@ -1538,6 +1543,7 @@ void main() {
           using: (
             sessions: sessions,
             senderKeys: senderKeys,
+            ownSenderKeys: OwnSenderKeysInMemory([]),
             deliver: (message) async {
               if (message.part == 1 && fail) {
                 fail = false;

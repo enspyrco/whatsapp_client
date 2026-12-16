@@ -96,6 +96,7 @@ Future<void> main(List<String> arguments) async {
         ? (
             sessions: device.sessions,
             senderKeys: device.senderKeys,
+            ownSenderKeys: device.ownSenderKeys,
             deliver: _print,
           )
         : null,

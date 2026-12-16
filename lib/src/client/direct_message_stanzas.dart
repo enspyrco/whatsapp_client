@@ -66,11 +66,8 @@ typedef DirectMessagePart = ({
 
 /// The `<message>` that sends text [id] to [chat], a LID, as [parts].
 ///
-/// When any part is a pre-key message, the stanza carries [account]'s
-/// signed device identity, so the device starting the session can check
-/// that the account vouches for this device. [phoneNumber] is the
-/// person's phone number, when the message was addressed to it and sent
-/// to their LID instead.
+/// [phoneNumber] is the person's phone number, when the message was
+/// addressed to it and sent to their LID instead.
 Node directTextMessageStanza({
   required MessageId id,
   required UserAtServerJid chat,
@@ -92,34 +89,40 @@ Node directTextMessageStanza({
       'to': JidValue(chat),
       'peer_recipient_pn': ?_jidValue(phoneNumber),
     },
-    content: ChildrenContent([
-      Node(
-        'participants',
-        content: ChildrenContent([
-          for (final part in parts)
-            Node(
-              'to',
-              attributes: {'jid': JidValue(part.device.addressed)},
-              content: ChildrenContent([
-                Node(
-                  'enc',
-                  attributes: {
-                    'v': const TextValue('2'),
-                    'type': TextValue(part.isPreKeyMessage ? 'pkmsg' : 'msg'),
-                  },
-                  content: BytesContent(part.ciphertext),
-                ),
-              ]),
-            ),
-        ]),
-      ),
-      if (parts.any((part) => part.isPreKeyMessage))
-        Node(
-          'device-identity',
-          content: BytesContent(account.signedDeviceIdentity.writeToBuffer()),
-        ),
-    ]),
+    content: ChildrenContent(deviceParts(parts, account)),
   );
 }
+
+/// The `<participants>` holding each device's part and, when any part is a
+/// pre-key message, [account]'s signed device identity after it, so the
+/// device starting the session can check that the account vouches for this
+/// device.
+List<Node> deviceParts(List<DirectMessagePart> parts, Account account) => [
+  Node(
+    'participants',
+    content: ChildrenContent([
+      for (final part in parts)
+        Node(
+          'to',
+          attributes: {'jid': JidValue(part.device.addressed)},
+          content: ChildrenContent([
+            Node(
+              'enc',
+              attributes: {
+                'v': const TextValue('2'),
+                'type': TextValue(part.isPreKeyMessage ? 'pkmsg' : 'msg'),
+              },
+              content: BytesContent(part.ciphertext),
+            ),
+          ]),
+        ),
+    ]),
+  ),
+  if (parts.any((part) => part.isPreKeyMessage))
+    Node(
+      'device-identity',
+      content: BytesContent(account.signedDeviceIdentity.writeToBuffer()),
+    ),
+];
 
 JidValue? _jidValue(Jid? jid) => jid == null ? null : JidValue(jid);
