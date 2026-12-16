@@ -203,6 +203,16 @@ final class SocketFailedEnd extends ConnectionEnd {
   String toString() => 'socket failed: $error';
 }
 
+/// The server answered no keep-alive ping for too long, so this end closed
+/// the socket: the network can drop a connection without either end being
+/// told.
+final class PingsUnansweredEnd extends ConnectionEnd {
+  const PingsUnansweredEnd();
+
+  @override
+  String toString() => 'no answer to keep-alive pings';
+}
+
 /// A frame could not be decrypted or decoded; the stream cannot continue
 /// past it, because the transport counters no longer line up.
 final class UnreadableFrameEnd extends ConnectionEnd {
@@ -362,6 +372,8 @@ final class WhatsAppConnection {
     }
   }
 
-  /// Closes the socket; [ended] completes with [SocketClosedEnd].
-  Future<void> close() async => _finish(const SocketClosedEnd(null));
+  /// Closes the socket; [ended] completes with [end], unless the connection
+  /// had already ended.
+  Future<void> close([ConnectionEnd end = const SocketClosedEnd(null)]) async =>
+      _finish(end);
 }

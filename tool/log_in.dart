@@ -5,6 +5,7 @@
 //
 //   dart run tool/log_in.dart [minutes] [--save-messages | --receive]
 //
+// When the connection drops it connects again, until the minutes are up.
 // minutes defaults to 2; Ctrl-C ends it early. --save-messages writes each
 // <message> stanza, encoded, into captured/ beside the credentials, one
 // file per message named by its first ciphertext's hash, so a decrypter
@@ -101,6 +102,7 @@ Future<void> main(List<String> arguments) async {
           )
         : null,
     askPhoneToResend: true,
+    reconnect: true,
   );
   final stop = Timer(Duration(minutes: minutes), client.close);
   final interrupted = ProcessSignal.sigint.watch().listen((_) {
@@ -223,6 +225,10 @@ Future<void> main(List<String> arguments) async {
       case ClientFailed(:final error, :final stack):
         stdout.writeln('$now reading stopped: $error\n$stack');
         exitCode = 1;
+      case ConnectionLost(:final end):
+        stdout.writeln('$now connection lost, connecting again: $end');
+      case ReconnectFailed(:final error):
+        stdout.writeln('$now could not connect again yet: $error');
       case ClientEnded(:final end):
         stdout.writeln('$now ended: $end');
         switch (end) {
@@ -234,6 +240,7 @@ Future<void> main(List<String> arguments) async {
             exitCode = 1;
           case SocketClosedEnd() ||
               SocketFailedEnd() ||
+              PingsUnansweredEnd() ||
               UnreadableFrameEnd() ||
               SendFailedEnd():
             break;

@@ -50,7 +50,7 @@ final class InfoQueryError implements Exception {
   String toString() => 'the server refused the request: $reply';
 }
 
-/// The server did not answer within [infoQueryTimeout].
+/// The server did not answer in time.
 final class InfoQueryTimedOut implements Exception {
   const InfoQueryTimedOut(this.id);
 
@@ -94,7 +94,7 @@ final class InfoQueries {
 
   /// Sends an iq of [type] in [namespace] to [to], and gives back the
   /// server's `type="result"` reply. Throws [InfoQueryError] on an error
-  /// reply, [InfoQueryTimedOut] when none comes, and [InfoQueryUnanswered]
+  /// reply, [InfoQueryTimedOut] when none comes within [timeout], and [InfoQueryUnanswered]
   /// when [abandonAll] runs first.
   Future<Node> request(
     InfoQueryNamespace namespace,
@@ -102,6 +102,7 @@ final class InfoQueries {
     UserAtServerJid to = serverJid,
     List<Node> children = const [],
     IqId? id,
+    Duration? timeout,
   }) async {
     final requestId = id ?? nextId();
     final reply = Completer<Node>();
@@ -114,7 +115,7 @@ final class InfoQueries {
         infoQuery(requestId, namespace, type, to: to, children: children),
       );
       final answer = await reply.future.timeout(
-        timeout,
+        timeout ?? this.timeout,
         onTimeout: () => throw InfoQueryTimedOut(requestId),
       );
       // takeReply only passes on type result or error.
