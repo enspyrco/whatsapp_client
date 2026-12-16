@@ -1070,10 +1070,11 @@ final class Client {
       }
       if (receiptAcknowledgement(node) case final ack?) {
         await _send(ack);
-        if (IncomingReceipt.parse(node) case final receipt?) {
+        final receipts = IncomingReceipt.parse(node);
+        for (final receipt in receipts) {
           _emit(ReceiptArrived(receipt));
-          continue;
         }
+        if (receipts.isNotEmpty) continue;
       }
       _emit(NodeUnhandled(node));
     }

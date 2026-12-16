@@ -1376,6 +1376,50 @@ void main() {
       expect(ack.attributes.containsKey('type'), isFalse);
     });
 
+    test('a group\'s receipts sent together are each reported, and acked '
+        'once', () async {
+      const group = UserAtServerJid('120363000000000000', JidServer.group);
+      final server = await start();
+      await server.send(
+        Node(
+          'receipt',
+          attributes: const {
+            'from': JidValue(group),
+            'id': TextValue('g1'),
+            'type': TextValue('read'),
+          },
+          content: ChildrenContent([
+            Node(
+              'participants',
+              attributes: const {'key': TextValue('3EB0AA')},
+              content: ChildrenContent([
+                for (final device in [_friendLid, _contact])
+                  Node(
+                    'user',
+                    attributes: {
+                      'jid': JidValue(device),
+                      't': const TextValue('1795442801'),
+                    },
+                  ),
+              ]),
+            ),
+          ]),
+        ),
+      );
+      for (final device in [_friendLid, _contact]) {
+        expect(
+          await next(),
+          isA<ReceiptArrived>()
+              .having((e) => e.receipt.kind, 'kind', ReceiptKind.read)
+              .having((e) => e.receipt.device, 'device', device),
+        );
+      }
+      expect(_text(await nextSent(server), 'id'), 'g1');
+      await server.send(_receipt('r9'));
+      expect(await next(), isA<ReceiptArrived>());
+      expect(_text(await nextSent(server), 'id'), 'r9', reason: 'one ack');
+    });
+
     group('in a group', () {
       final friendAddress = SignalAddress.of(_friend).toString();
 
