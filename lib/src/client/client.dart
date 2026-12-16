@@ -416,6 +416,12 @@ final class MessageNotResent implements Exception {
 /// first not waiting at all: whatsmeow's autoReconnectDelay.
 const Duration reconnectDelayStep = Duration(seconds: 2);
 
+/// How long a connection has to last after its login for the wait before
+/// reconnecting to start again from nothing. whatsmeow starts it again at
+/// the login itself, so there a login that is accepted and then dropped
+/// every time repeats with no wait at all.
+const Duration steadyConnectionAge = Duration(minutes: 1);
+
 /// How long the server has to answer a keep-alive ping: whatsmeow's
 /// KeepAliveResponseDeadline.
 const Duration pingAnswerDeadline = Duration(seconds: 10);
@@ -495,8 +501,8 @@ final class Client {
   final Completer<void> _closing = Completer();
   bool get _closed => _closing.isCompleted;
 
-  /// Attempts to reconnect since the last login the server accepted:
-  /// whatsmeow's AutoReconnectErrors.
+  /// Attempts to reconnect since a connection last lasted
+  /// [steadyConnectionAge]: whatsmeow's AutoReconnectErrors.
   int _reconnectAttempts = 0;
 
   /// Whether the server has sent everything it held for this device, so a
@@ -1127,16 +1133,15 @@ final class Client {
   /// Reads the connection to its end, and gives back the server's answer
   /// when it refused the login.
   Future<LoginRejected?> _readNodes() async {
-    var loggedIn = false;
+    DateTime? loggedInAt;
     LoginRejected? refused;
     await for (final node in _connection.nodes) {
       if (_queries.takeReply(node)) continue;
       if (_takeAck(node)) continue;
-      if (!loggedIn) {
+      if (loggedInAt == null) {
         switch (LoginAnswer.parse(node)) {
           case LoginAccepted():
-            loggedIn = true;
-            _reconnectAttempts = 0;
+            loggedInAt = _clock();
             _emit(const LoggedIn());
             unawaited(_afterLogin());
             unawaited(_keepAlive());
@@ -1190,6 +1195,10 @@ final class Client {
         if (receipts.isNotEmpty) continue;
       }
       _emit(NodeUnhandled(node));
+    }
+    if (loggedInAt != null &&
+        _clock().difference(loggedInAt) >= steadyConnectionAge) {
+      _reconnectAttempts = 0;
     }
     return refused;
   }

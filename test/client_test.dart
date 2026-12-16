@@ -640,8 +640,8 @@ void main() {
       expect(waits, [Duration.zero]);
     });
 
-    test('each failure waits two seconds longer, and a login starts the '
-        'count again', () async {
+    test('each failure waits two seconds longer, and a connection that lasts '
+        'a minute starts the count again', () async {
       final first = await startReconnecting();
       failuresLeft = 3;
       await first.socket.close();
@@ -656,10 +656,39 @@ void main() {
       expect([for (final wait in waits) wait.inSeconds], [0, 2, 4, 6]);
 
       waits.clear();
+      now = now.add(steadyConnectionAge);
       await second.socket.close();
       expect(await next(), isA<ConnectionLost>());
       await loggedInAgain();
       expect(waits, [Duration.zero]);
+    });
+
+    test('a login accepted and dropped within a minute, every time, waits '
+        'two seconds longer each time', () async {
+      var server = await startReconnecting();
+      for (var i = 0; i < 4; i++) {
+        now = now.add(steadyConnectionAge - const Duration(seconds: 1));
+        await server.socket.close();
+        expect(await next(), isA<ConnectionLost>());
+        server = await loggedInAgain();
+      }
+      expect([for (final wait in waits) wait.inSeconds], [0, 2, 4, 6]);
+    });
+
+    test('time spent failing to log in does not count as a connection that '
+        'lasted', () async {
+      final first = await startReconnecting();
+      await first.socket.close();
+      expect(await next(), isA<ConnectionLost>());
+      final second = await whatsApp.nextServer();
+      now = now.add(steadyConnectionAge);
+      await second.send(
+        Node('failure', attributes: {'reason': const TextValue('503')}),
+      );
+      expect(await next(), isA<LoginRefused>());
+      expect(await next(), isA<ConnectionLost>());
+      await loggedInAgain();
+      expect([for (final wait in waits) wait.inSeconds], [0, 2]);
     });
 
     for (final (code, conflict, end) in [
