@@ -323,7 +323,24 @@ final class ClientFailed extends ClientEvent {
   final StackTrace stack;
 }
 
-/// The connection ended; nothing more follows.
+/// The connection ended and the client is connecting again. Another
+/// [LoggedIn] follows once it has.
+final class ConnectionLost extends ClientEvent {
+  const ConnectionLost(this.end);
+
+  final ConnectionEnd end;
+}
+
+/// An attempt to connect again failed; the client waits longer and tries
+/// again.
+final class ReconnectFailed extends ClientEvent {
+  const ReconnectFailed(this.error);
+
+  final Exception error;
+}
+
+/// The client ended, with how its last connection did; nothing more
+/// follows.
 final class ClientEnded extends ClientEvent {
   const ClientEnded(this.end);
 
@@ -395,6 +412,18 @@ final class MessageNotResent implements Exception {
   String toString() => 'message $id not sent again to $device: $detail';
 }
 
+/// How much longer each attempt to reconnect waits than the one before, the
+/// first not waiting at all: whatsmeow's autoReconnectDelay.
+const Duration reconnectDelayStep = Duration(seconds: 2);
+
+/// How long the server has to answer a keep-alive ping: whatsmeow's
+/// KeepAliveResponseDeadline.
+const Duration pingAnswerDeadline = Duration(seconds: 10);
+
+/// How long pings can go unanswered before the client connects again:
+/// whatsmeow's KeepAliveMaxFailTime.
+const Duration longestWithoutPingAnswer = Duration(minutes: 3);
+
 /// How long after starting a new Signal session with a device, for a retry
 /// receipt without keys, another may be started: whatsmeow's
 /// recreateSessionTimeout.
@@ -441,6 +470,8 @@ final class Client {
     this._clock,
     this._encrypter,
     this._askPhoneToResend,
+    this._open,
+    this._reconnect,
   );
 
   DeviceCredentials _credentials;
@@ -451,13 +482,22 @@ final class Client {
   final DateTime Function() _clock;
   final SignalEncrypter _encrypter;
   final bool _askPhoneToResend;
+  final ConnectionOpener _open;
+  final bool _reconnect;
   late final PartDecrypter _decrypt;
 
   final StreamController<ClientEvent> _events = StreamController();
-  late final WhatsAppConnection _connection;
-  late final InfoQueries _queries;
+  late WhatsAppConnection _connection;
+  late InfoQueries _queries;
   Future<void>? _uploading;
-  bool _closed = false;
+
+  /// Completes when the client is asked to close, or ends by itself.
+  final Completer<void> _closing = Completer();
+  bool get _closed => _closing.isCompleted;
+
+  /// Attempts to reconnect since the last login the server accepted:
+  /// whatsmeow's AutoReconnectErrors.
+  int _reconnectAttempts = 0;
 
   /// Whether the server has sent everything it held for this device, so a
   /// sender's answer with a directly given key can no longer be waiting.
@@ -467,7 +507,7 @@ final class Client {
   /// a time.
   final SessionStrand _strand = SessionStrand();
 
-  /// How many retry receipts each message id has had on this connection:
+  /// How many retry receipts each message id has had from this client:
   /// whatsmeow's messageRetries.
   final Map<MessageId, int> _retries = {};
 
@@ -507,6 +547,13 @@ final class Client {
   /// sender sent this device no copy of, also gets a peer message asking
   /// the account's phone to send it, at its first retry receipt: whatsmeow's
   /// AutomaticMessageRerequestFromPhone, off by default as there.
+  ///
+  /// With [reconnect], a connection that ends is replaced by a new one, as
+  /// whatsmeow's EnableAutoReconnect does, until [close]. Not when another
+  /// connection took over, the phone unlinked this device, or the server
+  /// refused the login for anything but trouble of its own. Off by default,
+  /// unlike there: [LoggedIn] then comes once per connection, so a caller
+  /// that acts on it has to expect it again.
   static Future<Client> start({
     required DeviceCredentials credentials,
     required Future<void> Function(DeviceCredentials credentials) save,
@@ -518,6 +565,7 @@ final class Client {
     DateTime Function() clock = DateTime.now,
     Future<X25519KeyPair> Function()? newKeyPair,
     bool askPhoneToResend = false,
+    bool reconnect = false,
   }) async {
     final account = credentials.account;
     if (account == null) {
@@ -543,15 +591,20 @@ final class Client {
         newKeyPair: newKeyPair,
       ),
       askPhoneToResend,
+      opener,
+      reconnect,
     );
     client._decrypt =
         decrypt ?? await signalPartDecrypter(() => client._credentials);
-    final connection = await opener(loginPayload(account));
-    client
-      .._connection = connection
-      .._queries = InfoQueries(connection.send, random: source);
+    client._use(await opener(loginPayload(account)));
     unawaited(client._read());
     return client;
+  }
+
+  void _use(WhatsAppConnection connection) {
+    _connection = connection;
+    _queries = InfoQueries(connection.send, random: _random);
+    _offlineQueueEnded = false;
   }
 
   /// The account this client is logged in as.
@@ -562,7 +615,7 @@ final class Client {
 
   /// Closes the connection; [events] ends with [ClientEnded].
   Future<void> close() async {
-    _closed = true;
+    if (!_closed) _closing.complete();
     await _connection.close();
   }
 
@@ -990,22 +1043,22 @@ final class Client {
     return true;
   }
 
-  /// Ends the client whatever stops [_readNodes]: anything thrown out of
+  /// Reads one connection after another until there is no next one, and
+  /// ends the client whatever stops [_readNodes]: anything thrown out of
   /// it is reported as [ClientFailed], and the client still ends with
   /// [ClientEnded], instead of escaping a loop nobody awaits.
   Future<void> _read() async {
     try {
-      await _readNodes();
+      var refused = await _readNodes();
+      while (await _reconnected(refused)) {
+        refused = await _readNodes();
+      }
     } on Object catch (error, stack) {
       _emit(ClientFailed(error, stack));
     } finally {
       await _connection.close();
-      _closed = true;
-      _queries.abandonAll();
-      for (final MapEntry(key: id, value: waiting) in _awaitingAcks.entries) {
-        waiting.completeError(MessageNotSent(id, SendFailure.connectionEnded));
-      }
-      _awaitingAcks.clear();
+      if (!_closed) _closing.complete();
+      _failWaiting();
       // The strand takes no more work and finishes what it has, so once
       // ClientEnded is out, nothing of this client writes the stores
       // again: a caller that logs in again after it never has two strands
@@ -1016,8 +1069,66 @@ final class Client {
     }
   }
 
-  Future<void> _readNodes() async {
+  /// Fails the requests and sends whose answers would have come on the
+  /// connection that ended.
+  void _failWaiting() {
+    _queries.abandonAll();
+    for (final MapEntry(key: id, value: waiting) in _awaitingAcks.entries) {
+      waiting.completeError(MessageNotSent(id, SendFailure.connectionEnded));
+    }
+    _awaitingAcks.clear();
+  }
+
+  /// whatsmeow's autoReconnect: connects again, waiting longer after each
+  /// failure, for as long as it takes. False when the client is to end
+  /// instead: it was closed, or the way the connection ended, or the login
+  /// was [refused], says another would fare no better.
+  Future<bool> _reconnected(LoginRejected? refused) async {
+    final end = await _connection.ended;
+    final worthwhile = switch (end) {
+      StreamReplacedEnd() || DeviceRemovedEnd() => false,
+      StreamErrorEnd() ||
+      SocketClosedEnd() ||
+      SocketFailedEnd() ||
+      PingsUnansweredEnd() ||
+      UnreadableFrameEnd() ||
+      SendFailedEnd() => refused == null || (refused.reason?.tryAgain ?? false),
+    };
+    if (!_reconnect || _closed || !worthwhile) return false;
+    _failWaiting();
+    _emit(ConnectionLost(end));
+    // Work begun on the old connection finishes on it: left running, it
+    // would send on the new one before its login.
+    await _strand.run(() async {});
+    while (true) {
+      await Future.any([
+        _sleep(reconnectDelayStep * _reconnectAttempts++),
+        _closing.future,
+      ]);
+      if (_closed) return false;
+      try {
+        final opening = _open(loginPayload(account));
+        final connection = await Future.any<WhatsAppConnection?>([
+          opening,
+          _closing.future.then((_) => null),
+        ]);
+        if (connection == null || _closed) {
+          opening.then((late) => late.close()).ignore();
+          return false;
+        }
+        _use(connection);
+        return true;
+      } on Exception catch (error) {
+        _emit(ReconnectFailed(error));
+      }
+    }
+  }
+
+  /// Reads the connection to its end, and gives back the server's answer
+  /// when it refused the login.
+  Future<LoginRejected?> _readNodes() async {
     var loggedIn = false;
+    LoginRejected? refused;
     await for (final node in _connection.nodes) {
       if (_queries.takeReply(node)) continue;
       if (_takeAck(node)) continue;
@@ -1025,11 +1136,13 @@ final class Client {
         switch (LoginAnswer.parse(node)) {
           case LoginAccepted():
             loggedIn = true;
+            _reconnectAttempts = 0;
             _emit(const LoggedIn());
             unawaited(_afterLogin());
             unawaited(_keepAlive());
             continue;
           case final LoginRejected rejected:
+            refused = rejected;
             _emit(LoginRefused(rejected));
             await _connection.close();
             continue;
@@ -1078,6 +1191,7 @@ final class Client {
       }
       _emit(NodeUnhandled(node));
     }
+    return refused;
   }
 
   /// whatsmeow's decryptMessages, in SynchronousAck's order: each part is
@@ -1627,15 +1741,34 @@ final class Client {
     _credentials = credentials;
   }
 
-  /// whatsmeow's keepAliveLoop: an empty `w:p` iq every 20 to 30 seconds.
+  /// whatsmeow's keepAliveLoop: an empty `w:p` iq every 20 to 30 seconds,
+  /// for as long as this connection is the client's. When reconnecting is
+  /// on, [longestWithoutPingAnswer] ends the connection.
   Future<void> _keepAlive() async {
+    final connection = _connection;
+    var lastAnswer = _clock();
     while (true) {
       await _sleep(Duration(milliseconds: 20000 + _random.nextInt(10000)));
-      if (_closed) return;
+      if (_closed || !identical(connection, _connection)) return;
       await _trying('pinging the server', () async {
-        await _queries.request(InfoQueryNamespace.keepAlive, InfoQueryType.get);
+        try {
+          await _queries.request(
+            InfoQueryNamespace.keepAlive,
+            InfoQueryType.get,
+            timeout: pingAnswerDeadline,
+          );
+        } on InfoQueryError {
+          lastAnswer = _clock(); // refused, but answered
+          rethrow;
+        }
+        lastAnswer = _clock();
         if (_offlineQueueEnded) await _retireGivenKeys(_clock());
       });
+      if (_reconnect &&
+          _clock().difference(lastAnswer) > longestWithoutPingAnswer) {
+        await connection.close(const PingsUnansweredEnd());
+        return;
+      }
     }
   }
 
@@ -1661,7 +1794,9 @@ final class Client {
     try {
       await action();
     } on InfoQueryUnanswered {
-      // The connection ended; ClientEnded says so.
+      // The connection ended; ConnectionLost or ClientEnded says so.
+    } on ConnectionClosed {
+      // As above.
     } on Exception catch (error) {
       if (!_closed) _emit(ClientTrouble(doing, error));
     }

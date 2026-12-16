@@ -6,8 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/connection/connection.dart'
-    show SocketClosed;
+import 'package:whatsapp_client/src/connection/connection.dart';
 import 'package:whatsapp_client/src/connection/info_queries.dart';
 import 'package:whatsapp_client/src/crypto/xeddsa.dart';
 import 'package:whatsapp_client/src/pairing/device_credentials.dart';
@@ -130,6 +129,8 @@ void main() {
     PartDecrypter? decrypt,
     Future<void> Function(Duration)? sleep,
     DateTime Function()? clock,
+    bool reconnect = false,
+    Future<void> Function()? beforeOpening,
   }) async {
     final keys = credentials.keys;
     final starting = Client.start(
@@ -137,9 +138,13 @@ void main() {
       save: save ?? (c) async => saved.add(c),
       receiver: receiver,
       decrypt: decrypt,
-      open: (payload) => whatsApp.open(keys.noiseKey, payload),
+      open: (payload) async {
+        await beforeOpening?.call();
+        return whatsApp.open(keys.noiseKey, payload);
+      },
       sleep: sleep ?? _never,
       clock: clock ?? DateTime.now,
+      reconnect: reconnect,
     );
     final server = await whatsApp.nextServer();
     started = await starting;
@@ -564,6 +569,364 @@ void main() {
     await server.socket.close();
     expect(await next(), isA<ClientEnded>());
     expect(await events.moveNext(), isFalse);
+  });
+
+  group('with reconnecting on', () {
+    const unreachable = SocketException('no route to host');
+    late List<Duration> waits;
+    late List<Completer<void>> pingWaits;
+    late int failuresLeft;
+    late DateTime now;
+
+    setUp(() {
+      waits = [];
+      pingWaits = [];
+      failuresLeft = 0;
+      now = DateTime.utc(2026, 12, 16);
+    });
+
+    /// Each wait between pings joins [pingWaits], for the test to end; the
+    /// waits before reconnecting are noted in [waits] and take no time.
+    Future<void> sleep(Duration duration) async {
+      if (duration >= const Duration(seconds: 20)) {
+        final wait = Completer<void>();
+        pingWaits.add(wait);
+        await wait.future;
+      } else {
+        waits.add(duration);
+      }
+    }
+
+    Future<ServerSide> startReconnecting({
+      bool reconnect = true,
+      Future<void> Function(Duration)? sleeping,
+      Future<void> Function()? beforeOpening,
+    }) => start(
+      reconnect: reconnect,
+      sleep: sleeping ?? sleep,
+      clock: () => now,
+      beforeOpening:
+          beforeOpening ??
+          () async {
+            if (failuresLeft == 0) return;
+            failuresLeft--;
+            throw unreachable;
+          },
+    );
+
+    /// The server side of the next connection, with its login accepted.
+    Future<ServerSide> loggedInAgain() async {
+      final server = await whatsApp.nextServer();
+      await server.send(
+        Node('success', attributes: {'t': const TextValue('1')}),
+      );
+      expect(await next(), isA<LoggedIn>());
+      return server;
+    }
+
+    Matcher lostWith(Matcher end) =>
+        isA<ConnectionLost>().having((e) => e.end, 'end', end);
+
+    test('a dropped connection is replaced, and requests go out on the new '
+        'one', () async {
+      final first = await startReconnecting();
+      await expectIq(first, 'encrypt', 'get');
+      first.socket.toClient.addError(const SocketException('reset'));
+      expect(await next(), lostWith(isA<SocketFailedEnd>()));
+      final second = await loggedInAgain();
+      final count = await expectIq(second, 'encrypt', 'get');
+      await second.send(_result(count, [_count(50)]));
+      expect(await next(), isA<PreKeysCounted>());
+      expect(waits, [Duration.zero]);
+    });
+
+    test('each failure waits two seconds longer, and a login starts the '
+        'count again', () async {
+      final first = await startReconnecting();
+      failuresLeft = 3;
+      await first.socket.close();
+      expect(await next(), isA<ConnectionLost>());
+      for (var i = 0; i < 3; i++) {
+        expect(
+          await next(),
+          isA<ReconnectFailed>().having((e) => e.error, 'error', unreachable),
+        );
+      }
+      final second = await loggedInAgain();
+      expect([for (final wait in waits) wait.inSeconds], [0, 2, 4, 6]);
+
+      waits.clear();
+      await second.socket.close();
+      expect(await next(), isA<ConnectionLost>());
+      await loggedInAgain();
+      expect(waits, [Duration.zero]);
+    });
+
+    for (final (code, conflict, end) in [
+      ('440', 'replaced', isA<StreamReplacedEnd>()),
+      ('401', 'device_removed', isA<DeviceRemovedEnd>()),
+    ]) {
+      test('a stream error of $conflict ends the client', () async {
+        final server = await startReconnecting();
+        await server.send(
+          Node(
+            'stream:error',
+            attributes: {'code': TextValue(code)},
+            content: ChildrenContent([
+              Node('conflict', attributes: {'type': TextValue(conflict)}),
+            ]),
+          ),
+        );
+        expect(
+          await next(),
+          isA<ClientEnded>().having((e) => e.end, 'end', end),
+        );
+        expect(waits, isEmpty);
+      });
+    }
+
+    test('a server restart (503) is reconnected after', () async {
+      final server = await startReconnecting();
+      await server.send(
+        Node('stream:error', attributes: {'code': const TextValue('503')}),
+      );
+      expect(await next(), lostWith(isA<StreamErrorEnd>()));
+      await loggedInAgain();
+    });
+
+    for (final (reason, again) in [
+      (401, false),
+      (402, false),
+      (405, false),
+      (999, false),
+      (500, true),
+      (503, true),
+    ]) {
+      test('a login refused with $reason is '
+          '${again ? 'tried again' : 'the end'}', () async {
+        final first = await startReconnecting();
+        await first.socket.close();
+        expect(await next(), isA<ConnectionLost>());
+        final second = await whatsApp.nextServer();
+        await second.send(
+          Node('failure', attributes: {'reason': TextValue('$reason')}),
+        );
+        expect(await next(), isA<LoginRefused>());
+        if (again) {
+          expect(await next(), isA<ConnectionLost>());
+          await loggedInAgain();
+          expect([for (final wait in waits) wait.inSeconds], [0, 2]);
+        } else {
+          expect(await next(), isA<ClientEnded>());
+        }
+      });
+    }
+
+    test('closing while waiting to reconnect ends the client', () async {
+      final waiting = Completer<void>();
+      final server = await startReconnecting(
+        sleeping: (duration) {
+          if (duration == Duration.zero) waiting.complete();
+          return _never(duration);
+        },
+      );
+      await server.socket.close();
+      expect(await next(), isA<ConnectionLost>());
+      await waiting.future;
+      await client().close();
+      expect(await next(), isA<ClientEnded>());
+    });
+
+    test('closing while connecting ends the client, and the connection that '
+        'opens late is closed', () async {
+      final opening = Completer<void>();
+      final release = Completer<void>();
+      var opened = 0;
+      final server = await startReconnecting(
+        beforeOpening: () async {
+          if (opened++ == 0) return;
+          opening.complete();
+          await release.future;
+        },
+      );
+      await server.socket.close();
+      expect(await next(), isA<ConnectionLost>());
+      await opening.future;
+      await client().close();
+      expect(await next(), isA<ClientEnded>());
+      release.complete();
+      final late = await whatsApp.nextServer();
+      await pumpEventQueue();
+      expect(late.socket.closed, isTrue);
+    });
+
+    test('pings unanswered for over three minutes are a drop', () async {
+      final server = await startReconnecting();
+      await expectIq(server, 'encrypt', 'get');
+      now = now.add(const Duration(minutes: 5));
+      pingWaits.last.complete();
+      await server.send(_result(await expectIq(server, 'w:p', 'get')));
+      await pumpEventQueue();
+      expect(server.socket.closed, isFalse, reason: 'the ping was answered');
+
+      now = now.add(longestWithoutPingAnswer + const Duration(seconds: 1));
+      pingWaits.last.complete();
+      await expectIq(server, 'w:p', 'get');
+      expect(
+        await next(),
+        isA<ClientTrouble>().having(
+          (e) => e.error,
+          'error',
+          isA<InfoQueryTimedOut>(),
+        ),
+      );
+      expect(await next(), lostWith(isA<PingsUnansweredEnd>()));
+      await loggedInAgain();
+    });
+
+    test('a ping the server refuses still counts as answered', () async {
+      final server = await startReconnecting();
+      await expectIq(server, 'encrypt', 'get');
+      now = now.add(const Duration(minutes: 5));
+      pingWaits.last.complete();
+      final ping = await expectIq(server, 'w:p', 'get');
+      await server.send(
+        Node(
+          'iq',
+          attributes: {
+            'id': ping.attributes['id']!,
+            'type': const TextValue('error'),
+          },
+        ),
+      );
+      expect(
+        await next(),
+        isA<ClientTrouble>().having(
+          (e) => e.error,
+          'error',
+          isA<InfoQueryError>(),
+        ),
+      );
+      await pumpEventQueue();
+      expect(server.socket.closed, isFalse);
+    });
+
+    test('after a drop the old connection\'s pings stop', () async {
+      final first = await startReconnecting();
+      await first.socket.close();
+      expect(await next(), isA<ConnectionLost>());
+      final second = await loggedInAgain();
+      await expectIq(second, 'encrypt', 'get');
+      final [old, current] = pingWaits;
+      old.complete();
+      await pumpEventQueue();
+      client().lookUpUsers(UserSyncLookup.devices, [
+        const UserAtServerJid('61400000001', JidServer.user),
+      ]).ignore();
+      await expectIq(second, 'usync', 'get'); // and no ping before it
+      current.complete();
+      await expectIq(second, 'w:p', 'get');
+    });
+
+    test('a request waiting when the connection drops fails then', () async {
+      final server = await startReconnecting();
+      await expectIq(server, 'encrypt', 'get');
+      final lookup = client().lookUpUsers(UserSyncLookup.devices, [
+        const UserAtServerJid('61400000001', JidServer.user),
+      ]);
+      final failed = expectLater(lookup, throwsA(isA<InfoQueryUnanswered>()));
+      await expectIq(server, 'usync', 'get');
+      await server.socket.close();
+      expect(await next(), isA<ConnectionLost>());
+      await failed.timeout(const Duration(seconds: 5));
+    });
+
+    test(
+      'work already on the strand is done before connecting again',
+      () async {
+        final saving = Completer<void>();
+        final release = Completer<void>();
+        var opened = 0;
+        final server = await start(
+          reconnect: true,
+          sleep: sleep,
+          beforeOpening: () async => opened++,
+          save: (c) async {
+            saving.complete();
+            await release.future;
+          },
+        );
+        final count = await expectIq(server, 'encrypt', 'get');
+        await server.send(_result(count, [_count(0)]));
+        expect(await next(), isA<PreKeysCounted>());
+        await saving.future;
+        await server.socket.close();
+        expect(await next(), isA<ConnectionLost>());
+        await pumpEventQueue();
+        expect(opened, 1, reason: 'the upload is still saving its keys');
+        release.complete();
+        await loggedInAgain();
+        expect(opened, 2);
+      },
+    );
+
+    test('given keys are not retired on a new connection before its own '
+        'offline marker', () async {
+      final (held, given) = await giveKey(credentials.oneTimePreKeys, now);
+      credentials = credentials.withOneTimePreKeys(held);
+      final marker = Node(
+        'ib',
+        content: ChildrenContent([
+          Node('offline', attributes: {'count': const TextValue('0')}),
+        ]),
+      );
+      final first = await startReconnecting();
+      await first.send(marker);
+      expect(await next(), isA<OfflineQueueSent>());
+      await first.socket.close();
+      expect(await next(), isA<ConnectionLost>());
+
+      final second = await loggedInAgain();
+      await expectIq(second, 'encrypt', 'get');
+      now = now.add(givenKeyLife);
+      pingWaits.last.complete();
+      await second.send(_result(await expectIq(second, 'w:p', 'get')));
+      await pumpEventQueue();
+      expect(client().credentials.oneTimePreKeys[given.id], isNotNull);
+      await second.send(marker);
+      expect(await next(), isA<OfflineQueueSent>());
+      expect(await next(), isA<GivenPreKeysRetired>());
+    });
+  });
+
+  test(
+    'with reconnecting off, unanswered pings leave the connection be',
+    () async {
+      // Each look at this clock is four minutes after the one before, so even
+      // an answered ping looks long unanswered.
+      var now = DateTime.utc(2026, 12, 16);
+      final pingWaits = <Completer<void>>[];
+      final server = await start(
+        clock: () => now = now.add(const Duration(minutes: 4)),
+        sleep: (_) {
+          pingWaits.add(Completer<void>());
+          return pingWaits.last.future;
+        },
+      );
+      await expectIq(server, 'encrypt', 'get');
+      pingWaits.last.complete();
+      await server.send(_result(await expectIq(server, 'w:p', 'get')));
+      await pumpEventQueue();
+      expect(server.socket.closed, isFalse);
+    },
+  );
+
+  test('with reconnecting off, a drop ends the client', () async {
+    var opened = 0;
+    final server = await start(beforeOpening: () async => opened++);
+    await server.socket.close();
+    expect(await next(), isA<ClientEnded>());
+    expect(opened, 1);
   });
 
   group('receiving', () {

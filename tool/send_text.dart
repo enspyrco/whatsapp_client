@@ -103,6 +103,8 @@ Future<void> main(List<String> arguments) async {
           MessageUnavailable() ||
           PhoneAskedToResend() ||
           OfflineQueueSent() ||
+          ConnectionLost() ||
+          ReconnectFailed() ||
           MessageRefused():
         break;
     }

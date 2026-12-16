@@ -200,16 +200,25 @@ enum LoginRefusalReason {
   clientOutdated(405, 'client is out of date: whatsAppWebVersion is too old'),
   unknownLogout(406, 'logged out for unknown reason', logsOut: true),
   badUserAgent(409, 'client user agent was rejected'),
-  internalServerError(500, 'internal server error'),
-  serviceUnavailable(503, 'service unavailable');
+  internalServerError(500, 'internal server error', tryAgain: true),
+  serviceUnavailable(503, 'service unavailable', tryAgain: true);
 
-  const LoginRefusalReason(this.code, this.description, {this.logsOut = false});
+  const LoginRefusalReason(
+    this.code,
+    this.description, {
+    this.logsOut = false,
+    this.tryAgain = false,
+  });
 
   final int code;
   final String description;
 
   /// Whether the credentials are dead, as whatsmeow's `IsLoggedOut`.
   final bool logsOut;
+
+  /// Whether the trouble is the server's own, so the same login can work
+  /// later: the reasons whatsmeow reconnects after.
+  final bool tryAgain;
 
   /// The reason [code] names, or null for one whatsmeow does not name.
   static LoginRefusalReason? parse(int? code) {
