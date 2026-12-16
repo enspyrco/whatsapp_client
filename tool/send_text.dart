@@ -74,6 +74,8 @@ Future<void> main(List<String> arguments) async {
           'receipt ${receipt.kind.name} from ${receipt.device} for '
           '${receipt.messageIds.join(', ')}',
         );
+      case MessageResent(:final id, :final device):
+        stdout.writeln('sent $id again to $device');
       case DeliverFailed(error: _LeftOnServer()):
         break;
       case DeliverFailed(:final id, :final error):

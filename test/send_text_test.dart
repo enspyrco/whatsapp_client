@@ -24,6 +24,9 @@ import 'package:whatsapp_client/src/client/client.dart';
 import 'package:whatsapp_client/src/client/message_plaintext.dart';
 import 'package:whatsapp_client/src/client/part_decryption.dart';
 import 'package:whatsapp_client/src/client/received_message.dart';
+import 'package:whatsapp_client/src/client/recently_sent.dart';
+import 'package:whatsapp_client/src/client/incoming_retry_receipt.dart';
+import 'package:whatsapp_client/src/client/message_ids.dart';
 import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 import 'package:whatsapp_client/src/signal/key_agreement.dart';
 import 'package:whatsapp_client/src/signal/sender_key_files.dart';
@@ -791,6 +794,328 @@ void main() {
           reason: '$chat',
         );
       }
+    });
+  });
+
+  group('asked for a message again', () {
+    const group = UserAtServerJid('120363000000000000', JidServer.group);
+
+    /// Sends 'hello' to [_chat] and returns its stanza, each device having
+    /// opened its part.
+    Future<Node> sendHello(ServerSide server) async {
+      final sending = client().sendText(_chat, 'hello');
+      await answerLookup(server);
+      await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+      final stanza = await server.receive();
+      await server.send(_ack(_text(stanza, 'id')!));
+      await sending;
+      for (final device in [theirPhone, theirLaptop, ourPhone]) {
+        await device.open(encFor(stanza, device));
+      }
+      return stanza;
+    }
+
+    /// The retry receipt for message [id]: try [count], from [from], with
+    /// [keysOf]'s keys when given.
+    Future<Node> retry(
+      String id, {
+      required Jid from,
+      int count = 1,
+      _Device? keysOf,
+      Map<String, NodeValue> more = const {},
+    }) async {
+      final bundle = (await keysOf?.bundle())?.children ?? const [];
+      return Node(
+        'receipt',
+        attributes: {
+          'from': JidValue(from),
+          'id': TextValue(id),
+          'type': const TextValue('retry'),
+          ...more,
+        },
+        content: ChildrenContent([
+          Node(
+            'retry',
+            attributes: {
+              'count': TextValue('$count'),
+              'id': TextValue(id),
+              't': const TextValue('1795442800'),
+              'v': const TextValue('1'),
+            },
+          ),
+          _bytes('registration', [0, 0, 0x30, 0x39]),
+          if (bundle.isNotEmpty)
+            _children('keys', [
+              for (final child in bundle)
+                if (child.tag != 'registration') child,
+            ]),
+        ]),
+      );
+    }
+
+    Future<void> expectAck(ServerSide server, String id) async {
+      final ack = await server.receive();
+      expect(ack.tag, 'ack');
+      expect(_text(ack, 'class'), 'receipt');
+      expect(_text(ack, 'type'), 'retry');
+      expect(_text(ack, 'id'), id);
+    }
+
+    Matcher resent(_Device device, {required bool newSession, int tries = 1}) =>
+        isA<MessageResent>()
+            .having((e) => e.device, 'device', device.jid)
+            .having((e) => e.tries, 'tries', tries)
+            .having((e) => e.newSession, 'newSession', newSession);
+
+    Matcher notResent(String why) => isA<ClientTrouble>().having(
+      (e) => '${e.error}',
+      'error',
+      contains(why),
+    );
+
+    test('it goes again in the session there is, to that device alone, '
+        'and then the receipt is acked', () async {
+      final server = await loggedIn();
+      final id = _text(await sendHello(server), 'id')!;
+      log.clear();
+      await server.send(await retry(id, from: theirLaptop.jid));
+      final stanza = await server.receive();
+      expect(stanza.tag, 'message');
+      expect(stanza.attributes, {
+        'to': JidValue(theirLaptop.jid),
+        'type': const TextValue('text'),
+        'id': TextValue(id),
+        't': const TextValue('1795442800'),
+        'device_fanout': const TextValue('false'),
+      });
+      expect(log, ['session ${SignalAddress.of(theirLaptop.jid)}']);
+      final enc = stanza.child('enc')!;
+      expect(_text(enc, 'count'), '1');
+      expect((await theirLaptop.open(enc)).conversation, 'hello');
+      await expectAck(server, id);
+      expect(await next(), resent(theirLaptop, newSession: false));
+    });
+
+    test('keys in the receipt start a new session, and a new identity is '
+        'reported', () async {
+      final server = await loggedIn();
+      final id = _text(await sendHello(server), 'id')!;
+      final reinstalled = await _Device.make(_chat.user, 9);
+      await server.send(
+        await retry(id, from: reinstalled.jid, count: 2, keysOf: reinstalled),
+      );
+      final stanza = await server.receive();
+      final enc = stanza.child('enc')!;
+      expect(_text(enc, 'type'), 'pkmsg');
+      expect(_text(enc, 'count'), '2');
+      expect(stanza.child('device-identity'), isNotNull);
+      expect((await reinstalled.open(enc)).conversation, 'hello');
+      await expectAck(server, id);
+      expect(
+        await next(),
+        isA<IdentityChanged>().having(
+          (e) => e.device,
+          'device',
+          theirLaptop.jid,
+        ),
+      );
+      expect(await next(), resent(reinstalled, newSession: true, tries: 2));
+    });
+
+    test('our own phone gets it wrapped with where it went', () async {
+      final server = await loggedIn();
+      final id = _text(await sendHello(server), 'id')!;
+      await server.send(
+        await retry(
+          id,
+          from: ourPhone.jid,
+          more: const {'recipient': JidValue(_chat)},
+        ),
+      );
+      final stanza = await server.receive();
+      expect(stanza.attributes['recipient'], const JidValue(_chat));
+      final sent = (await ourPhone.open(stanza.child('enc')!))
+          .deviceSentMessage;
+      expect(sent.destinationJID, '$_chat');
+      expect(sent.message.conversation, 'hello');
+      await expectAck(server, id);
+    });
+
+    test('in a group it goes directly, with the sender key as it is '
+        'now', () async {
+      final server = await loggedIn();
+      final sending = client().sendGroupText(group, 'hello all');
+      final members = await expectIq(server, 'w:g2', 'get');
+      await server.send(
+        _result(members, [
+          Node(
+            'group',
+            attributes: const {'addressing_mode': TextValue('lid')},
+            content: ChildrenContent([
+              for (final user in [_chat, _ownLid])
+                Node('participant', attributes: {'jid': JidValue(user)}),
+            ]),
+          ),
+        ]),
+      );
+      await answerLookup(server);
+      await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+      final first = await server.receive();
+      final id = _text(first, 'id')!;
+      await server.send(_ack(id));
+      await sending;
+
+      await server.send(
+        await retry(
+          id,
+          from: group,
+          more: {'participant': JidValue(theirLaptop.jid)},
+        ),
+      );
+      final stanza = await server.receive();
+      expect(stanza.attributes, {
+        'to': const JidValue(group),
+        'type': const TextValue('text'),
+        'id': TextValue(id),
+        't': const TextValue('1795442800'),
+        'participant': JidValue(theirLaptop.jid),
+      });
+      final message = await theirLaptop.open(stanza.child('enc')!);
+      expect(message.conversation, 'hello all');
+      final given = message.senderKeyDistributionMessage;
+      expect(given.groupID, '$group');
+      final key = SenderKeyDistribution.parse(
+        given.axolotlSenderKeyDistributionMessage,
+      )!;
+      expect(key.iteration, 1, reason: 'it opens what comes after');
+      await expectAck(server, id);
+    });
+
+    test('a second try without keys fetches a bundle, but not twice in '
+        'an hour', () async {
+      final server = await loggedIn();
+      final id = _text(await sendHello(server), 'id')!;
+      final again = await retry(id, from: theirLaptop.jid, count: 2);
+      await server.send(again);
+      await answerBundles(server, [theirLaptop]);
+      final stanza = await server.receive();
+      expect(
+        (await theirLaptop.open(stanza.child('enc')!)).conversation,
+        'hello',
+      );
+      await expectAck(server, id);
+      expect(await next(), resent(theirLaptop, newSession: true, tries: 2));
+
+      await server.send(again);
+      expect((await server.receive()).tag, 'message', reason: 'no fetch');
+      await expectAck(server, id);
+      expect(await next(), resent(theirLaptop, newSession: false, tries: 2));
+    });
+
+    test(
+      'a device with no session here has a bundle fetched at once',
+      () async {
+        final server = await loggedIn();
+        final id = _text(await sendHello(server), 'id')!;
+        sessions.held.remove(SignalAddress.of(theirLaptop.jid));
+        await server.send(await retry(id, from: theirLaptop.jid));
+        await answerBundles(server, [theirLaptop]);
+        final stanza = await server.receive();
+        expect(
+          (await theirLaptop.open(stanza.child('enc')!)).conversation,
+          'hello',
+        );
+        await expectAck(server, id);
+      },
+    );
+
+    test('someone it was not sent to does not get it', () async {
+      final server = await loggedIn();
+      final id = _text(await sendHello(server), 'id')!;
+      final stranger = await _Device.make('999999999999999', 0);
+      await server.send(await retry(id, from: stranger.jid, keysOf: stranger));
+      await expectAck(server, id);
+      expect(await next(), notResent('not among'));
+      expect(sessions.held[SignalAddress.of(stranger.jid)], isNull);
+    });
+
+    test('a message not sent lately is reported, and acked so it is not '
+        'asked for at every login', () async {
+      final server = await loggedIn();
+      await server.send(await retry('3EB0AA', from: theirPhone.jid));
+      await expectAck(server, '3EB0AA');
+      expect(await next(), notResent('not among'));
+    });
+
+    test('a device is answered nine times, then no more', () async {
+      final server = await loggedIn();
+      final id = _text(await sendHello(server), 'id')!;
+      final again = await retry(id, from: theirLaptop.jid);
+      for (var i = 1; i < resendLimit; i++) {
+        await server.send(again);
+        expect((await server.receive()).tag, 'message', reason: 'time $i');
+        await expectAck(server, id);
+        expect(await next(), isA<MessageResent>());
+      }
+      await server.send(again);
+      await expectAck(server, id);
+      expect(await next(), notResent('too many times'));
+      // Another device is still answered.
+      await server.send(await retry(id, from: theirPhone.jid));
+      expect((await server.receive()).tag, 'message');
+    });
+
+    test('keys that do not check out start no session', () async {
+      final server = await loggedIn();
+      final id = _text(await sendHello(server), 'id')!;
+      log.clear();
+      final other = await _Device.make(_chat.user, 9);
+      final good = await retry(id, from: theirLaptop.jid, keysOf: theirLaptop);
+      final forged = Node(
+        good.tag,
+        attributes: good.attributes,
+        content: ChildrenContent([
+          for (final child in good.children)
+            if (child.tag == 'keys')
+              _children('keys', [
+                _bytes('identity', other.identity.publicKey),
+                child.child('skey')!,
+              ])
+            else
+              child,
+        ]),
+      );
+      await server.send(forged);
+      await expectAck(server, id);
+      expect(await next(), notResent('badSignature'));
+      expect(log, isEmpty);
+    });
+
+    test('a receipt that names no message is reported and acked', () async {
+      final server = await loggedIn();
+      await server.send(
+        Node(
+          'receipt',
+          attributes: {
+            'from': JidValue(theirPhone.jid),
+            'id': const TextValue('r1'),
+            'type': const TextValue('retry'),
+          },
+        ),
+      );
+      await expectAck(server, 'r1');
+      expect(await next(), notResent('malformed'));
+    });
+
+    test('only the latest messages are held', () {
+      final recent = RecentlySent();
+      MessageId id(int i) => MessageId.parse('m$i')!;
+      for (var i = 0; i <= RecentlySent.limit; i++) {
+        recent.add(id(i), SentCopy(_chat, Uint8List(0)));
+      }
+      expect(recent[id(0)], isNull);
+      expect(recent[id(1)], isNotNull);
+      expect(recent[id(RecentlySent.limit)], isNotNull);
     });
   });
 

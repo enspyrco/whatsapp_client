@@ -118,11 +118,13 @@ List<Node> deviceParts(List<DirectMessagePart> parts, Account account) => [
         ),
     ]),
   ),
-  if (parts.any((part) => part.isPreKeyMessage))
-    Node(
-      'device-identity',
-      content: BytesContent(account.signedDeviceIdentity.writeToBuffer()),
-    ),
+  if (parts.any((part) => part.isPreKeyMessage)) deviceIdentity(account),
 ];
+
+/// [account]'s signed statement that this device belongs to it.
+Node deviceIdentity(Account account) => Node(
+  'device-identity',
+  content: BytesContent(account.signedDeviceIdentity.writeToBuffer()),
+);
 
 JidValue? _jidValue(Jid? jid) => jid == null ? null : JidValue(jid);

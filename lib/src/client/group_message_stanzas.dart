@@ -29,11 +29,21 @@ Uint8List groupTextPlaintext(String text) =>
 /// key [distribution] for [group].
 Uint8List senderKeyPlaintext(UserAtServerJid group, Uint8List distribution) =>
     e2e.Message(
-      senderKeyDistributionMessage: e2e.SenderKeyDistributionMessage(
-        groupID: group.toString(),
-        axolotlSenderKeyDistributionMessage: distribution,
+      senderKeyDistributionMessage: senderKeyDistributionIn(
+        group,
+        distribution,
       ),
     ).writeToBuffer();
+
+/// The part of a message that hands over the sender key [distribution] for
+/// [group].
+e2e.SenderKeyDistributionMessage senderKeyDistributionIn(
+  UserAtServerJid group,
+  Uint8List distribution,
+) => e2e.SenderKeyDistributionMessage(
+  groupID: group.toString(),
+  axolotlSenderKeyDistributionMessage: distribution,
+);
 
 /// The `<message>` that sends text [id] to [group], whose members are
 /// addressed by LID. [keyParts] hand the sender key to each device and
