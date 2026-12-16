@@ -232,7 +232,10 @@ Future<void> main(List<String> arguments) async {
             exitCode = deviceRemovedExitCode;
           case StreamErrorEnd():
             exitCode = 1;
-          case SocketClosedEnd() || UnreadableFrameEnd() || SendFailedEnd():
+          case SocketClosedEnd() ||
+              SocketFailedEnd() ||
+              UnreadableFrameEnd() ||
+              SendFailedEnd():
             break;
         }
     }

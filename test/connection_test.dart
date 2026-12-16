@@ -2,9 +2,11 @@
 // the Noise XX handshake over an in-memory socket, with a certificate chain
 // signed by a test root.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/connection/connection.dart';
 import 'package:whatsapp_client/src/crypto/xeddsa.dart';
@@ -193,6 +195,32 @@ void main() {
     expect(await connection.ended, isA<UnreadableFrameEnd>());
   });
 
+  test('a failed read ends the connection with what failed', () async {
+    final (connection, _) = await connect();
+    const reset = SocketException('connection reset');
+    socket.toClient.addError(reset);
+    expect(
+      await connection.ended,
+      isA<SocketFailedEnd>().having((e) => e.error, 'error', reset),
+    );
+    expect(await connection.nodes.toList(), isEmpty);
+    expect(socket.closed, isTrue);
+  });
+
+  test('a read that fails during the handshake is what open throws', () async {
+    const reset = SocketException('connection reset');
+    socket.toClient.addError(reset);
+    await expectLater(
+      WhatsAppConnection.open(
+        noiseKey: keys.noiseKey,
+        payload: await keys.registrationPayload(),
+        connect: (_) async => socket,
+      ),
+      throwsA(reset),
+    );
+    expect(socket.closed, isTrue);
+  });
+
   test('a chain from another root is refused and the socket closed', () async {
     final server = serveHandshake(socket, await IdentityKeyPair.generate());
     unawaited(server.then((_) {}, onError: (Object _) {}));
@@ -248,7 +276,99 @@ void main() {
       await done;
       expect(() => socket.send(Uint8List(1)), throwsA(isA<SocketClosed>()));
     });
+
+    test('a 1002 the server sends is a close, not an error', () async {
+      final socket = await connectWebSocket(uri);
+      final done = socket.messages.drain<void>();
+      await serverSockets.single.close(WebSocketStatus.protocolError);
+      await done;
+      expect(socket.closeCode, WebSocketStatus.protocolError);
+    });
   });
+
+  group('a websocket whose TCP connection', () {
+    late ServerSocket server;
+    late Uri uri;
+    late Future<Socket> upgraded;
+
+    setUp(() async {
+      server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      uri = Uri.parse('ws://127.0.0.1:${server.port}');
+      upgraded = server.first.then(_upgradeToWebSocket);
+    });
+
+    tearDown(() => server.close());
+
+    test('is reset ends its messages with the reset', () async {
+      final socket = await connectWebSocket(uri);
+      final messages = expectLater(
+        socket.messages,
+        emitsInOrder([
+          [7],
+          emitsError(
+            isA<SocketException>().having(
+              (e) => e.osError?.message,
+              'osError.message',
+              'Connection reset by peer',
+            ),
+          ),
+          emitsDone,
+        ]),
+      );
+      final serverEnd = await upgraded;
+      serverEnd.add([0x82, 1, 7]); // a binary frame holding the byte 7
+      await serverEnd.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      _reset(serverEnd);
+      await messages;
+    });
+
+    test('ends with no close frame ends its messages with 1006', () async {
+      final socket = await connectWebSocket(uri);
+      final done = socket.messages.drain<void>();
+      (await upgraded).destroy();
+      await done;
+      expect(socket.closeCode, WebSocketStatus.abnormalClosure);
+    });
+  });
+}
+
+/// Reads the client's upgrade request on [socket] and accepts it, leaving
+/// the raw socket in the test's hands.
+Future<Socket> _upgradeToWebSocket(Socket socket) async {
+  final request = StringBuffer();
+  final read = Completer<void>();
+  socket.listen((bytes) {
+    request.write(String.fromCharCodes(bytes));
+    if (!read.isCompleted && '$request'.contains('\r\n\r\n')) read.complete();
+  }, onError: (Object _) {});
+  await read.future;
+  final key = RegExp(
+    r'sec-websocket-key: *(\S+)',
+    caseSensitive: false,
+  ).firstMatch('$request')!.group(1)!;
+  final accept = base64.encode(
+    sha1.convert('${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11'.codeUnits).bytes,
+  );
+  socket.write(
+    'HTTP/1.1 101 Switching Protocols\r\n'
+    'Connection: Upgrade\r\n'
+    'Upgrade: websocket\r\n'
+    'Sec-WebSocket-Accept: $accept\r\n\r\n',
+  );
+  await socket.flush();
+  return socket;
+}
+
+/// Closes [socket] with a TCP reset: SO_LINGER on, for no time.
+void _reset(Socket socket) {
+  final soLinger = Platform.isMacOS ? 0x80 : 13;
+  final onForNoTime = Int32List.fromList([1, 0]).buffer.asUint8List();
+  socket
+    ..setRawOption(
+      RawSocketOption(RawSocketOption.levelSocket, soLinger, onForNoTime),
+    )
+    ..destroy();
 }
 
 /// A `<stream:error>` with [code], and a `<conflict>` of [conflict] when
