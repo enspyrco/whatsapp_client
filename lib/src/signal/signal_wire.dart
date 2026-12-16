@@ -166,7 +166,7 @@ Uint8List publicKeyToWire(List<int> key) =>
 
 /// The version byte: libsignal writes the version as its decimal digit,
 /// which for 3 happens to equal (3 << 4) | 3.
-const int _versionByte = (signalVersion << 4) | signalVersion;
+const int signalVersionByte = (signalVersion << 4) | signalVersion;
 
 /// A SignalMessage up to its MAC, which covers these bytes; all keys are
 /// 32 bytes.
@@ -181,7 +181,7 @@ Uint8List signalMessageBeforeMac({
     ..counter = counter
     ..previousCounter = previousCounter
     ..ciphertext = ciphertext;
-  return Uint8List.fromList([_versionByte, ...proto.writeToBuffer()]);
+  return Uint8List.fromList([signalVersionByte, ...proto.writeToBuffer()]);
 }
 
 /// A PreKeySignalMessage around the complete SignalMessage [message].
@@ -200,5 +200,5 @@ Uint8List preKeySignalMessageBytes({
     ..registrationId = registrationId
     ..signedPreKeyId = signedPreKeyId;
   if (preKeyId != null) proto.preKeyId = preKeyId.value;
-  return Uint8List.fromList([_versionByte, ...proto.writeToBuffer()]);
+  return Uint8List.fromList([signalVersionByte, ...proto.writeToBuffer()]);
 }

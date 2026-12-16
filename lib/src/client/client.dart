@@ -31,6 +31,7 @@ import '../signal/signal_encrypter.dart';
 import '../signal/signal_session.dart';
 import '../signal/signal_session_files.dart';
 import 'direct_message_stanzas.dart';
+import 'group_member_stanzas.dart';
 import 'incoming_message.dart';
 import 'incoming_receipt.dart';
 import 'message_plaintext.dart';
@@ -508,6 +509,23 @@ final class Client {
       children: userSyncRequest(lookup, users, sessionId: _queries.nextId()),
     );
     return userSyncReplyOf(reply) ?? (throw InfoQueryError(reply));
+  }
+
+  /// Asks the server who is in [group] and how it addresses them:
+  /// whatsmeow's GetGroupInfo. Throws [InfoQueryError] when the server
+  /// refuses, as it does when this account is not a member, or its reply
+  /// has no group.
+  Future<GroupMembers> lookUpGroupMembers(UserAtServerJid group) async {
+    if (group.server != JidServer.group) {
+      throw ArgumentError.value(group, 'group', 'is not a group');
+    }
+    final reply = await _queries.request(
+      InfoQueryNamespace.group,
+      InfoQueryType.get,
+      to: group,
+      children: groupMembersRequest(),
+    );
+    return groupMembersOf(reply) ?? (throw InfoQueryError(reply));
   }
 
   /// Fetches [devices]' pre-key bundles: whatsmeow's fetchPreKeys. Each

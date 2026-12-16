@@ -19,6 +19,7 @@ import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
 import 'package:whatsapp_client/src/client/incoming_message.dart';
 import 'package:whatsapp_client/src/client/incoming_receipt.dart';
 import 'package:whatsapp_client/src/client/client.dart';
+import 'package:whatsapp_client/src/client/group_member_stanzas.dart';
 import 'package:whatsapp_client/src/client/part_decryption.dart';
 import 'package:whatsapp_client/src/client/pre_key_bundle_stanzas.dart';
 import 'package:whatsapp_client/src/client/received_message.dart';
@@ -281,6 +282,57 @@ void main() {
       final request = await expectIq(server, 'usync', 'get');
       await server.send(_result(request));
       await expectLater(lookup, throwsA(isA<InfoQueryError>()));
+    });
+
+    group('lookUpGroupMembers', () {
+      const group = UserAtServerJid('120363000000000000', JidServer.group);
+
+      test('asks the group itself and reads who is in it', () async {
+        final server = await loggedIn();
+        final lookup = client().lookUpGroupMembers(group);
+        final request = await expectIq(server, 'w:g2', 'get');
+        expect(request.attributes['to'], const JidValue(group));
+        expect(request.children, [
+          Node(
+            'query',
+            attributes: const {'request': TextValue('interactive')},
+          ),
+        ]);
+        const member = UserAtServerJid('100000000000009', JidServer.lid);
+        await server.send(
+          _result(request, [
+            Node(
+              'group',
+              attributes: const {'addressing_mode': TextValue('lid')},
+              content: ChildrenContent([
+                Node(
+                  'participant',
+                  attributes: const {'jid': JidValue(member)},
+                ),
+              ]),
+            ),
+          ]),
+        );
+        final answer = await lookup;
+        expect(answer.addressing, GroupAddressing.lid);
+        expect(answer.members, [(user: member, lid: member)]);
+      });
+
+      test('a reply with no group is refused', () async {
+        final server = await loggedIn();
+        final lookup = client().lookUpGroupMembers(group);
+        final request = await expectIq(server, 'w:g2', 'get');
+        await server.send(_result(request));
+        await expectLater(lookup, throwsA(isA<InfoQueryError>()));
+      });
+
+      test('only a group can be asked about', () async {
+        await loggedIn();
+        await expectLater(
+          client().lookUpGroupMembers(phone),
+          throwsArgumentError,
+        );
+      });
     });
 
     test('fetches bundles with an encrypt get and reads the reply', () async {

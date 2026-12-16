@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../binary/jid.dart';
 import '../binary/node.dart';
 import '../pairing/pairing_stanzas.dart';
 
@@ -25,6 +26,7 @@ enum InfoQueryNamespace {
   encrypt('encrypt'),
   passive('passive'),
   userSync('usync'),
+  group('w:g2'),
   keepAlive('w:p');
 
   const InfoQueryNamespace(this.wire);
@@ -90,13 +92,14 @@ final class InfoQueries {
   /// The id the next request gets.
   IqId nextId() => IqId('$_prefix${++_counter}');
 
-  /// Sends an iq of [type] in [namespace] to the server, and gives back the
+  /// Sends an iq of [type] in [namespace] to [to], and gives back the
   /// server's `type="result"` reply. Throws [InfoQueryError] on an error
   /// reply, [InfoQueryTimedOut] when none comes, and [InfoQueryUnanswered]
   /// when [abandonAll] runs first.
   Future<Node> request(
     InfoQueryNamespace namespace,
     InfoQueryType type, {
+    UserAtServerJid to = serverJid,
     List<Node> children = const [],
     IqId? id,
   }) async {
@@ -107,7 +110,9 @@ final class InfoQueries {
     reply.future.ignore();
     _waiting[requestId] = reply;
     try {
-      await _send(infoQuery(requestId, namespace, type, children: children));
+      await _send(
+        infoQuery(requestId, namespace, type, to: to, children: children),
+      );
       final answer = await reply.future.timeout(
         timeout,
         onTimeout: () => throw InfoQueryTimedOut(requestId),
@@ -151,11 +156,13 @@ final class InfoQueries {
 const _result = TextValue('result');
 const _error = TextValue('error');
 
-/// The iq stanza whatsmeow's sendIQ writes, to the server.
+/// The iq stanza whatsmeow's sendIQ writes, to the server itself or to a
+/// group on it.
 Node infoQuery(
   IqId id,
   InfoQueryNamespace namespace,
   InfoQueryType type, {
+  UserAtServerJid to = serverJid,
   List<Node> children = const [],
 }) => Node(
   'iq',
@@ -163,7 +170,7 @@ Node infoQuery(
     'id': TextValue(id.wire),
     'xmlns': TextValue(namespace.wire),
     'type': TextValue(type.wire),
-    'to': const JidValue(serverJid),
+    'to': JidValue(to),
   },
   content: children.isEmpty ? null : ChildrenContent(children),
 );
