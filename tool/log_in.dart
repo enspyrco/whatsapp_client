@@ -207,6 +207,16 @@ Future<void> main(List<String> arguments) async {
           '$now receipt ${receipt.kind.name} from ${receipt.device} for '
           '${receipt.messageIds.join(', ')}',
         );
+      case MessageResent(
+        :final id,
+        :final device,
+        :final tries,
+        :final newSession,
+      ):
+        stdout.writeln(
+          '$now sent $id again to $device (try $tries'
+          '${newSession ? ', new session' : ''})',
+        );
       case DeliverFailed(:final id, :final part, :final error):
         stdout.writeln('$now handing over $id part $part failed: $error');
         exitCode = 1;

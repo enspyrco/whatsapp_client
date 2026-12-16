@@ -37,6 +37,7 @@ import 'group_member_stanzas.dart';
 import 'group_message_stanzas.dart';
 import 'incoming_message.dart';
 import 'incoming_receipt.dart';
+import 'incoming_retry_receipt.dart';
 import 'message_plaintext.dart';
 import 'message_receipts.dart';
 import 'message_send_acks.dart';
@@ -46,6 +47,7 @@ import 'phone_resend_requests.dart';
 import 'pre_key_bundle_stanzas.dart';
 import 'pre_key_stanzas.dart';
 import 'received_message.dart';
+import 'recently_sent.dart';
 import 'session_strand.dart';
 import 'stanza_acknowledgements.dart';
 import 'user_sync_stanzas.dart';
@@ -263,6 +265,24 @@ final class ReceiptArrived extends ClientEvent {
   final IncomingReceipt receipt;
 }
 
+/// [device] could not read the message [id] sent by this client, and has
+/// been sent it again, encrypted to it alone. [tries] is the try its
+/// request named; [newSession] when a new Signal session was started for
+/// it.
+final class MessageResent extends ClientEvent {
+  const MessageResent(
+    this.id,
+    this.device, {
+    required this.tries,
+    required this.newSession,
+  });
+
+  final MessageId id;
+  final DeviceJid device;
+  final int tries;
+  final bool newSession;
+}
+
 /// A node this client does not handle yet, already acknowledged when it
 /// was a notification or a receipt.
 final class NodeUnhandled extends ClientEvent {
@@ -363,6 +383,23 @@ final class MessageNotSent implements Exception {
   String toString() => 'message $id not sent (${failure.name}) $detail';
 }
 
+/// Why a device that asked for a message again was not sent it.
+final class MessageNotResent implements Exception {
+  const MessageNotResent(this.id, this.device, this.detail);
+
+  final MessageId id;
+  final DeviceJid device;
+  final String detail;
+
+  @override
+  String toString() => 'message $id not sent again to $device: $detail';
+}
+
+/// How long after starting a new Signal session with a device, for a retry
+/// receipt without keys, another may be started: whatsmeow's
+/// recreateSessionTimeout.
+const Duration sessionRestartInterval = Duration(hours: 1);
+
 /// Where a client's decrypted messages go, and where its Signal sessions,
 /// the group sender keys it was given, and its own sender keys are kept.
 ///
@@ -433,6 +470,13 @@ final class Client {
   /// How many retry receipts each message id has had on this connection:
   /// whatsmeow's messageRetries.
   final Map<MessageId, int> _retries = {};
+
+  /// What this client sent lately, to answer retry receipts with.
+  final RecentlySent _recentlySent = RecentlySent();
+
+  /// When a retry receipt without keys last had this client start a new
+  /// Signal session with each device: whatsmeow's sessionRecreateHistory.
+  final Map<SignalAddress, DateTime> _sessionsRestarted = {};
 
   /// Sent messages waiting for their ack, by id.
   final Map<MessageId, Completer<MessageSendAck>> _awaitingAcks = {};
@@ -613,6 +657,7 @@ final class Client {
         throw MessageNotSent(id, SendFailure.noDevices);
       }
       await _saveSessions(sessions, encrypted);
+      _recentlySent.add(id, SentCopy(chat, plaintexts.theirs));
       await _sendAwaitingAck(
         id,
         acked,
@@ -680,11 +725,11 @@ final class Client {
       if (encrypted.parts.isEmpty) {
         throw MessageNotSent(id, SendFailure.noDevices);
       }
-      final message = await key.encrypt(
-        padPlaintext(groupTextPlaintext(text), _random),
-      );
+      final plaintext = groupTextPlaintext(text);
+      final message = await key.encrypt(padPlaintext(plaintext, _random));
       await receiver.ownSenderKeys.save(name, message.next);
       await _saveSessions(sessions, encrypted);
+      _recentlySent.add(id, SentCopy(group, plaintext));
       await _sendAwaitingAck(
         id,
         acked,
@@ -1018,6 +1063,11 @@ final class Client {
           continue;
         }
       }
+      if (_receiver case final receiver? when isRetryReceipt(node)) {
+        // Not awaited: it may fetch a bundle, whose reply this loop reads.
+        unawaited(_answerRetryReceipt(receiver, node));
+        continue;
+      }
       if (receiptAcknowledgement(node) case final ack?) {
         await _send(ack);
         if (IncomingReceipt.parse(node) case final receipt?) {
@@ -1337,6 +1387,122 @@ final class Client {
     if (!await _send(receipt)) return;
     _emit(RetryReceiptSent(message.id, tries, error, withKeys: keys != null));
     await _send(ack);
+  }
+
+  /// whatsmeow's tryHandleRetryReceipt: sends the message [node] asks for
+  /// again, then acks [node]. A request that can't be met is reported and
+  /// acked too, since asking again would go no better.
+  Future<void> _answerRetryReceipt(MessageReceiver receiver, Node node) async {
+    await _trying('answering a retry receipt', () => _resend(receiver, node));
+    if (!_closed) await _send(acknowledgementOf(node));
+  }
+
+  /// whatsmeow's handleRetryReceipt. The device gets the message in a
+  /// direct part, even in a group, and the group's sender key with it.
+  Future<void> _resend(MessageReceiver receiver, Node node) async {
+    final receipt =
+        IncomingRetryReceipt.parse(node) ??
+        (throw FormatException('malformed retry receipt', '$node'));
+    final IncomingRetryReceipt(:id, :device, :chat) = receipt;
+    final account = this.account;
+    final ownDevice =
+        device.user == account.lid.user ||
+        device.user == account.phoneNumberJid.user;
+    final copy = _recentlySent[id];
+    // Our own device's receipt comes from itself, not from the chat.
+    if (copy == null || (copy.chat != chat && !ownDevice)) {
+      throw MessageNotResent(id, device, 'not among the messages sent lately');
+    }
+    if (copy.askedBy(device) >= resendLimit) {
+      throw MessageNotResent(id, device, 'it has asked too many times');
+    }
+    final address =
+        SignalAddress.of(device) ??
+        (throw MessageNotResent(id, device, 'no Signal address'));
+    final sessions = receiver.sessions;
+    final bundle = switch (await _bundleToResend(sessions, receipt, address)) {
+      PreKeyBundleFetched(:final bundle) => bundle,
+      PreKeyBundleRefused(:final problem, :final detail) =>
+        throw MessageNotResent(id, device, '${problem.name}: $detail'),
+      null => null,
+    };
+    await _strand.run(() async {
+      final before = await sessions.load(address);
+      final session = bundle == null
+          ? before
+          : await _encrypter.startSession(before, bundle);
+      if (session == null) {
+        throw MessageNotResent(id, device, 'its session is gone');
+      }
+      final encrypted = await _encrypter.encrypt(
+        session,
+        padPlaintext(
+          resendPlaintext(
+            copy.plaintext,
+            chat: copy.chat,
+            ownDevice: ownDevice,
+            distribution: await _ownDistribution(receiver, copy.chat),
+          ),
+          _random,
+        ),
+      );
+      await sessions.save(address, encrypted.session);
+      if (_identityChanged(before, encrypted.session)) {
+        _emit(IdentityChanged(device));
+      }
+      await _connection.send(
+        resendStanza(
+          receipt,
+          ciphertext: encrypted.ciphertext,
+          isPreKeyMessage: encrypted.isPreKeyMessage,
+          account: account,
+        ),
+      );
+    });
+    _emit(
+      MessageResent(
+        id,
+        device,
+        tries: receipt.count,
+        newSession: bundle != null,
+      ),
+    );
+  }
+
+  /// The bundle to start a new session from before answering [receipt]:
+  /// the one it carries, or one fetched when whatsmeow's
+  /// shouldRecreateSession says to, which is when there is no session, or
+  /// from the second try on when none was restarted in the last hour. Null
+  /// to go on in the session there is.
+  Future<FetchedPreKeyBundle?> _bundleToResend(
+    SignalSessionStore sessions,
+    IncomingRetryReceipt receipt,
+    SignalAddress address,
+  ) async {
+    if (receipt.bundle case final carried?) return carried;
+    final now = _clock();
+    if (await sessions.load(address) != null) {
+      if (receipt.count < 2) return null;
+      final last = _sessionsRestarted[address];
+      if (last != null && now.difference(last) <= sessionRestartInterval) {
+        return null;
+      }
+    }
+    _sessionsRestarted[address] = now;
+    return (await fetchPreKeyBundles([receipt.device])).firstOrNull ??
+        (throw MessageNotResent(receipt.id, receipt.device, 'no bundle came'));
+  }
+
+  /// This device's sender key for [chat] as it is now, or null when [chat]
+  /// is not a group or has none.
+  Future<Uint8List?> _ownDistribution(
+    MessageReceiver receiver,
+    UserAtServerJid chat,
+  ) async {
+    final ownAddress = SignalAddress.of(account.lid);
+    final name = ownAddress == null ? null : SenderKeyName.of(chat, ownAddress);
+    if (name == null) return null;
+    return (await receiver.ownSenderKeys.load(name))?.distribution();
   }
 
   /// whatsmeow's processProtocolParts: a sender-key distribution in

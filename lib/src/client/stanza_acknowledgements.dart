@@ -23,8 +23,8 @@ Node acknowledgementOf(Node stanza) {
 }
 
 /// The ack for [node] when it is a receipt this device can let go of now,
-/// or null. A retry receipt asks for a message to be sent again, and
-/// whatsmeow acks it only after resending, so it stays on the server.
+/// or null. A retry receipt asks for a message to be sent again, so it is
+/// acked only once it has been answered.
 Node? receiptAcknowledgement(Node node) {
   final attributes = node.attributes;
   // wire-ok: the stanza tag, read where the node arrives

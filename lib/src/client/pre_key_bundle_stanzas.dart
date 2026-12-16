@@ -71,13 +71,13 @@ Future<List<FetchedPreKeyBundle>?> preKeyBundlesOf(Node reply) async {
     for (final user in list.children)
       // wire-ok: the child tag, read where the reply is parsed
       if (user.tag == 'user')
-        if (_deviceOf(user.attributes['jid']) case final device?)
-          await _bundleOf(device, user),
+        if (deviceIn(user.attributes['jid']) case final device?)
+          await preKeyBundleIn(device, user),
   ];
 }
 
-/// The device a `<user jid>` names; device 0 may come as a plain pair.
-DeviceJid? _deviceOf(NodeValue? value) => switch (value) {
+/// The device [value] names; device 0 may come as a plain pair.
+DeviceJid? deviceIn(NodeValue? value) => switch (value) {
   JidValue(jid: final DeviceJid device) => device,
   JidValue(jid: UserAtServerJid(:final user, server: JidServer.user)) =>
     DeviceJid(user, JidDomain.whatsapp, 0),
@@ -86,7 +86,9 @@ DeviceJid? _deviceOf(NodeValue? value) => switch (value) {
   JidValue() || TextValue() || null => null,
 };
 
-Future<FetchedPreKeyBundle> _bundleOf(DeviceJid device, Node user) async {
+/// [device]'s bundle in [user], a `<user>` in the server's reply or a retry
+/// receipt, which carries the same children.
+Future<FetchedPreKeyBundle> preKeyBundleIn(DeviceJid device, Node user) async {
   PreKeyBundleRefused malformed(String part) =>
       PreKeyBundleRefused(device, PreKeyBundleProblem.malformed, part);
 
