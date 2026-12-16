@@ -10,6 +10,7 @@ import '../noise/client_handshake.dart';
 import '../noise/frames.dart';
 import '../noise/noise.dart';
 import '../proto/waWa6/WAWebProtobufsWa6.pb.dart';
+import 'read_error_recording_socket.dart';
 
 /// WhatsApp's multi-device websocket.
 final Uri whatsAppSocketUri = Uri.parse('wss://web.whatsapp.com/ws/chat');
@@ -19,6 +20,8 @@ const Duration handshakeTimeout = Duration(seconds: 20);
 
 /// A bidirectional stream of websocket binary messages.
 abstract interface class MessageSocket {
+  /// Each message, ending with an [IOException] when reading the socket
+  /// failed.
   Stream<List<int>> get messages;
 
   /// Writes [message]. Throws [SocketClosed] once the socket is closing or
@@ -26,28 +29,70 @@ abstract interface class MessageSocket {
   void send(Uint8List message);
   Future<void> close();
 
-  /// The close code the peer sent, once [messages] is done.
+  /// How the socket closed, once [messages] is done: the code the peer sent,
+  /// 1005 for a close without one, 1006 when the peer went away without a
+  /// close, or Dart's own 1002 for a frame that breaks the protocol.
   int? get closeCode;
 }
 
 /// Opens the real websocket to [uri] with WhatsApp Web's Origin header.
-Future<MessageSocket> connectWebSocket(Uri uri) async => _IoMessageSocket(
-  await WebSocket.connect(
-    uri.toString(),
-    headers: {'Origin': 'https://web.whatsapp.com'},
-  ),
-);
+Future<MessageSocket> connectWebSocket(Uri uri) async {
+  ReadErrorRecordingSocket? recording;
+  final client = HttpClient()
+    ..connectionFactory = (url, proxyHost, proxyPort) async {
+      // Dart sets up TLS over a proxy's socket itself, and only on a socket
+      // of its own, so read errors through a proxy stay unrecorded.
+      if (proxyHost != null && proxyPort != null) {
+        return Socket.startConnect(proxyHost, proxyPort);
+      }
+      // A wss address that names no port arrives here as port 0.
+      final connecting = url.isScheme('https')
+          ? await SecureSocket.startConnect(
+              url.host,
+              url.port == 0 ? HttpClient.defaultHttpsPort : url.port,
+            )
+          : await Socket.startConnect(
+              url.host,
+              url.port == 0 ? HttpClient.defaultHttpPort : url.port,
+            );
+      return ConnectionTask.fromSocket(
+        connecting.socket.then(
+          (socket) => recording = ReadErrorRecordingSocket(socket),
+        ),
+        connecting.cancel,
+      );
+    };
+  try {
+    final socket = await WebSocket.connect(
+      uri.toString(),
+      headers: {'Origin': 'https://web.whatsapp.com'},
+      customClient: client,
+    );
+    return _IoMessageSocket(socket, () => recording?.readError);
+  } finally {
+    client.close();
+  }
+}
 
 final class _IoMessageSocket implements MessageSocket {
-  _IoMessageSocket(this._socket);
+  _IoMessageSocket(this._socket, this._readError);
 
   final WebSocket _socket;
+  final IOException? Function() _readError;
   bool _closing = false;
 
   @override
-  Stream<List<int>> get messages => _socket
-      .where((message) => message is List<int>)
-      .map((message) => message as List<int>); // cast-ok: checked just above
+  Stream<List<int>> get messages => _socket.transform(
+    StreamTransformer.fromHandlers(
+      handleData: (message, sink) {
+        if (message is List<int>) sink.add(message);
+      },
+      handleDone: (sink) {
+        if (_readError() case final error?) sink.addError(error);
+        sink.close();
+      },
+    ),
+  );
 
   /// Checks first, since `add` on a closed sink throws a [StateError];
   /// nothing runs between the check and the write. `readyState` stays
@@ -140,10 +185,22 @@ final class StreamErrorEnd extends ConnectionEnd {
 final class SocketClosedEnd extends ConnectionEnd {
   const SocketClosedEnd(this.closeCode);
 
+  /// [MessageSocket.closeCode], or null when this end closed it.
   final int? closeCode;
 
   @override
   String toString() => 'socket closed (code $closeCode)';
+}
+
+/// Reading the socket failed: the network dropped the connection, or the
+/// other end reset it.
+final class SocketFailedEnd extends ConnectionEnd {
+  const SocketFailedEnd(this.error);
+
+  final IOException error;
+
+  @override
+  String toString() => 'socket failed: $error';
 }
 
 /// A frame could not be decrypted or decoded; the stream cannot continue
@@ -259,6 +316,8 @@ final class WhatsAppConnection {
         _nodes.add(node);
       }
       _finish(SocketClosedEnd(_socket.closeCode));
+    } on IOException catch (error) {
+      _finish(SocketFailedEnd(error));
     } on NoiseDecryptException catch (error) {
       _finish(UnreadableFrameEnd(error));
     } on BinaryNodeFormatException catch (error) {
