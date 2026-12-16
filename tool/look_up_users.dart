@@ -5,7 +5,10 @@
 // unreceipted. The bundle fetch uses up one of this device's own one-time
 // pre-keys on the server.
 //
-//   dart run tool/look_up_users.dart
+//   dart run tool/look_up_users.dart [<group id>@g.us]
+//
+// With a group, it also asks who is in it, and prints how it addresses its
+// members, how many there are, and how many devices they have.
 //
 // The LID the server names is checked against the one saved at linking,
 // this device must be among the devices listed, and the bundle must carry
@@ -20,9 +23,18 @@ import 'package:whatsapp_client/src/client/client.dart';
 import 'package:whatsapp_client/src/client/pre_key_bundle_stanzas.dart';
 import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 
+import 'group_argument.dart';
 import 'this_machines_device_folder.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> arguments) async {
+  final group = switch (arguments) {
+    [final named] => groupNamed(named),
+    _ => null,
+  };
+  if (arguments.isNotEmpty && group == null) {
+    stderr.writeln('usage: look_up_users [<group id>@g.us]');
+    exit(64);
+  }
   final device = await openThisMachinesDeviceFolder(Platform.environment);
   final file = device.credentials;
   final saved = await file.load();
@@ -43,7 +55,7 @@ Future<void> main() async {
     switch (event) {
       case LoggedIn():
         stdout.writeln('logged in as ${account.phoneNumberJid}');
-        unawaited(_lookUp(client, account, phone, lid));
+        unawaited(_lookUp(client, account, phone, lid, group));
       case LoginRefused(:final answer):
         stdout.writeln('login refused ($answer)');
         exitCode = 1;
@@ -85,6 +97,7 @@ Future<void> _lookUp(
   Account account,
   UserAtServerJid phone,
   UserAtServerJid lid,
+  UserAtServerJid? group,
 ) async {
   try {
     final info = await client.lookUpUsers(UserSyncLookup.userInfo, [phone]);
@@ -116,6 +129,7 @@ Future<void> _lookUp(
         exitCode = 1;
       }
     }
+    if (group != null) await _lookUpGroup(client, group);
     await _fetchOwnBundle(client, account);
   } on Object catch (error) {
     stdout.writeln('lookup failed: $error');
@@ -123,6 +137,20 @@ Future<void> _lookUp(
   } finally {
     await client.close();
   }
+}
+
+/// Counts [group]'s members and their devices, naming none of them.
+Future<void> _lookUpGroup(Client client, UserAtServerJid group) async {
+  final found = await client.lookUpGroupMembers(group);
+  final users = await client.lookUpUsers(UserSyncLookup.devices, [
+    for (final member in found.members) member.user,
+  ]);
+  final devices = [for (final user in users) ...user.devices];
+  stdout.writeln(
+    '$group: addressed by ${found.addressing.name}, '
+    '${found.members.length} members, ${users.length} of them answered for, '
+    '${devices.length} devices, phash ${participantListHash(devices)}',
+  );
 }
 
 /// Fetches this device's own pre-key bundle, which uses up one of its own

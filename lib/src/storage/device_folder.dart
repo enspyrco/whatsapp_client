@@ -3,12 +3,13 @@
 import 'dart:io';
 
 import '../pairing/device_credentials.dart';
+import '../signal/own_sender_key_files.dart';
 import '../signal/sender_key_files.dart';
 import '../signal/signal_session_files.dart';
 import 'owner_only_files.dart';
 
 /// A linked device's state folder, held by this process: its credentials,
-/// its Signal sessions and its sender keys. Two sessions writing the same
+/// its Signal sessions, and the sender keys it was given and made. Two sessions writing the same
 /// Signal sessions would each step the ratchets from the same saved state
 /// and overwrite the other's steps, so only [open] makes one, and it
 /// refuses while anyone else holds the folder.
@@ -62,6 +63,9 @@ final class DeviceFolder {
 
   SenderKeyFiles get senderKeys =>
       SenderKeyFiles(Directory('${folder.path}/sender_keys'), run: _run);
+
+  OwnSenderKeyFiles get ownSenderKeys =>
+      OwnSenderKeyFiles(Directory('${folder.path}/own_sender_keys'), run: _run);
 
   /// Lets another session open the folder. Nothing this handed out may be
   /// used after.

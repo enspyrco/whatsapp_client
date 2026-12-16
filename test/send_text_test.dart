@@ -1,4 +1,4 @@
-// Client.sendText against a fake server: the device lookup, the
+// Client.sendText and sendGroupText against a fake server: the device lookup, the
 // pre-key bundles for devices with no session, one part per device that
 // each device's own Signal receiver opens, sessions saved before the
 // stanza goes out, and every way the server's ack can answer. Also the
@@ -38,6 +38,7 @@ import 'package:whatsapp_client/src/signal/signal_wire.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_whatsapp_server.dart';
+import 'support/own_sender_keys_in_memory.dart';
 import 'support/pair_success_fixture.dart';
 import 'support/pre_key_stores.dart';
 
@@ -216,6 +217,7 @@ void main() {
   /// Thrown by `deliver`, once, when set.
   Exception? deliverFails;
   late _Sessions sessions;
+  late OwnSenderKeysInMemory ownSenderKeys;
   late StreamIterator<ClientEvent> events;
   late _Device theirPhone;
   late _Device theirLaptop;
@@ -233,6 +235,7 @@ void main() {
     delivered = [];
     deliverFails = null;
     sessions = _Sessions(log);
+    ownSenderKeys = OwnSenderKeysInMemory(log);
     theirPhone = await _Device.make(_chat.user, 0);
     theirLaptop = await _Device.make(_chat.user, 9);
     ourPhone = await _Device.make(_ownLid.user, 0);
@@ -271,6 +274,7 @@ void main() {
       receiver: (
         sessions: sessions,
         senderKeys: _NoSenderKeys(),
+        ownSenderKeys: ownSenderKeys,
         deliver: (message) async {
           if (deliverFails case final failure?) {
             deliverFails = null;
@@ -616,6 +620,178 @@ void main() {
       ),
       throwsArgumentError,
     );
+  });
+
+  group('to a group', () {
+    const group = UserAtServerJid('120363000000000000', JidServer.group);
+
+    /// Answers the member lookup: the other person and this account.
+    Future<void> answerMembers(
+      ServerSide server, {
+      String addressing = 'lid',
+    }) async {
+      final request = await expectIq(server, 'w:g2', 'get');
+      expect(request.attributes['to'], const JidValue(group));
+      await server.send(
+        _result(request, [
+          Node(
+            'group',
+            attributes: {'addressing_mode': TextValue(addressing)},
+            content: ChildrenContent([
+              for (final user in [_chat, _ownLid])
+                Node('participant', attributes: {'jid': JidValue(user)}),
+            ]),
+          ),
+        ]),
+      );
+    }
+
+    /// The sender key [stanza] hands [device].
+    Future<SenderKeyDistribution> keyFor(Node stanza, _Device device) async {
+      final message = await device.open(encFor(stanza, device));
+      final given = message.senderKeyDistributionMessage;
+      expect(given.groupID, '$group');
+      return SenderKeyDistribution.parse(
+        given.axolotlSenderKeyDistributionMessage,
+      )!;
+    }
+
+    /// The group text in [stanza], read with what [record] holds.
+    Future<String> textIn(Node stanza, SenderKeyRecord record) async {
+      final enc = stanza.child('enc')!;
+      expect(_text(enc, 'type'), 'skmsg');
+      final bytes = (enc.content! as BytesContent).bytes;
+      final read = await record.decrypt(SenderKeyMessage.parse(bytes)!);
+      return e2e.Message.fromBuffer(unpadPlaintext(read.plaintext, 2)!)
+          .conversation;
+    }
+
+    /// Sends [text], with sessions already started, and returns its stanza.
+    Future<Node> sendAgain(ServerSide server, String text) async {
+      final sending = client().sendGroupText(group, text);
+      await answerMembers(server);
+      await answerLookup(server);
+      final stanza = await server.receive();
+      expect(stanza.tag, 'message', reason: 'no bundle fetch in between');
+      await server.send(_ack(_text(stanza, 'id')!));
+      await sending;
+      return stanza;
+    }
+
+    test('a first message makes a key, saves it and every session, and '
+        'each device is handed the key that opens the text', () async {
+      final server = await loggedIn();
+      final sending = client().sendGroupText(group, 'hello all');
+      await answerMembers(server);
+      await answerLookup(server);
+      await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+      final stanza = await server.receive();
+      expect(log, [
+        'own sender key ${SignalAddress.of(_thisDevice)} in $group',
+        'session ${SignalAddress.of(theirPhone.jid)}',
+        'session ${SignalAddress.of(theirLaptop.jid)}',
+        'session ${SignalAddress.of(ourPhone.jid)}',
+      ], reason: 'all saved before the stanza goes out');
+      expect(stanza.attributes['to'], const JidValue(group));
+      expect(_text(stanza, 'addressing_mode'), 'lid');
+      expect(_text(stanza, 'phash'), expectedHash());
+      expect(stanza.child('participants')!.children, hasLength(3));
+      expect(stanza.child('device-identity'), isNotNull);
+      for (final device in [theirPhone, theirLaptop, ourPhone]) {
+        final record = SenderKeyRecord.empty.withDistribution(
+          await keyFor(stanza, device),
+        );
+        expect(await textIn(stanza, record), 'hello all');
+      }
+
+      await server.send(_ack(_text(stanza, 'id')!, phash: expectedHash()));
+      final sent = await sending;
+      expect(sent.id.value, _text(stanza, 'id'));
+      expect(sent.reached, [theirPhone.jid, theirLaptop.jid, ourPhone.jid]);
+      expect(sent.missed, isEmpty);
+      expect(sent.deviceListCurrent, isTrue);
+    });
+
+    test('a second message moves the same key on and hands it out '
+        'again', () async {
+      final server = await loggedIn();
+      final sending = client().sendGroupText(group, 'one');
+      await answerMembers(server);
+      await answerLookup(server);
+      await answerBundles(server, [theirPhone, theirLaptop, ourPhone]);
+      final one = await server.receive();
+      await server.send(_ack(_text(one, 'id')!));
+      await sending;
+      final two = await sendAgain(server, 'two');
+
+      final first = await keyFor(one, theirPhone);
+      final again = await keyFor(two, theirPhone);
+      expect(again.keyId, first.keyId);
+      expect((first.iteration, again.iteration), (0, 1));
+      final held = SenderKeyRecord.empty.withDistribution(first);
+      expect(await textIn(one, held), 'one');
+      expect(await textIn(two, held.withDistribution(again)), 'two');
+      // A device that joined in between reads only what follows.
+      final joined = SenderKeyRecord.empty.withDistribution(again);
+      expect(await textIn(two, joined), 'two');
+      await expectLater(
+        textIn(one, joined),
+        throwsA(isA<SignalDecryptException>()),
+      );
+    });
+
+    test('a group addressed by phone number is refused before anything '
+        'is looked up or saved', () async {
+      final server = await loggedIn();
+      final sending = client().sendGroupText(group, 'hello');
+      await answerMembers(server, addressing: 'pn');
+      await expectLater(
+        sending,
+        throwsA(
+          isA<MessageNotSent>().having(
+            (e) => e.failure,
+            'failure',
+            SendFailure.addressedByPhoneNumber,
+          ),
+        ),
+      );
+      expect(log, isEmpty);
+    });
+
+    test('when no device can be given the key, nothing is sent or '
+        'saved', () async {
+      final server = await loggedIn();
+      final sending = client().sendGroupText(group, 'hello');
+      await answerMembers(server);
+      await answerLookup(server);
+      final request = await expectIq(server, 'encrypt', 'get');
+      await server.send(_result(request, [_children('list', [])]));
+      await expectLater(
+        sending,
+        throwsA(
+          isA<MessageNotSent>().having(
+            (e) => e.failure,
+            'failure',
+            SendFailure.noDevices,
+          ),
+        ),
+      );
+      expect(log, isEmpty);
+    });
+
+    test('only a group is a group', () async {
+      await loggedIn();
+      for (final chat in [
+        _chat,
+        const UserAtServerJid('status', JidServer.broadcast),
+      ]) {
+        await expectLater(
+          client().sendGroupText(chat, 'hello'),
+          throwsArgumentError,
+          reason: '$chat',
+        );
+      }
+    });
   });
 
   group('asking the phone', () {

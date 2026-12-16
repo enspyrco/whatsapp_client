@@ -23,6 +23,8 @@ import '../registration/registration.dart';
 import '../proto/waE2E/WAWebProtobufsE2E.pb.dart' as e2e;
 import '../signal/key_agreement.dart';
 import '../signal/one_time_pre_keys.dart';
+import '../signal/own_sender_key.dart';
+import '../signal/own_sender_key_files.dart';
 import '../signal/sender_key_files.dart';
 import '../signal/sender_keys.dart';
 import '../signal/signal_address.dart';
@@ -32,6 +34,7 @@ import '../signal/signal_session.dart';
 import '../signal/signal_session_files.dart';
 import 'direct_message_stanzas.dart';
 import 'group_member_stanzas.dart';
+import 'group_message_stanzas.dart';
 import 'incoming_message.dart';
 import 'incoming_receipt.dart';
 import 'message_plaintext.dart';
@@ -307,6 +310,11 @@ final class ClientEnded extends ClientEvent {
   final ConnectionEnd end;
 }
 
+/// A device a message could not be encrypted to, and why in words: no
+/// session and no usable pre-key bundle. whatsmeow skips them the same way
+/// and sends to the rest.
+typedef MissedDevice = ({DeviceJid device, String why});
+
 /// What the server said when it took a sent message.
 typedef SentMessage = ({
   MessageId id,
@@ -317,10 +325,7 @@ typedef SentMessage = ({
   /// The devices it was encrypted to.
   List<DeviceJid> reached,
 
-  /// The devices it could not be encrypted to, and why in words: no
-  /// session and no usable pre-key bundle. whatsmeow skips them the same
-  /// way and sends to the rest.
-  List<({DeviceJid device, String why})> missed,
+  List<MissedDevice> missed,
 
   /// False when the server's participant list hash differs from the one
   /// sent: it knows devices the lookup did not list.
@@ -331,6 +336,10 @@ typedef SentMessage = ({
 enum SendFailure {
   /// No device could be encrypted to, so nothing went out.
   noDevices,
+
+  /// The group addresses its members by phone number, which this client
+  /// does not send to yet, so nothing went out.
+  addressedByPhoneNumber,
 
   /// The server's ack carried an error code.
   refused,
@@ -354,17 +363,34 @@ final class MessageNotSent implements Exception {
   String toString() => 'message $id not sent (${failure.name}) $detail';
 }
 
-/// Where a client's decrypted messages go, and where the Signal sessions
-/// and group sender keys they were decrypted with are kept.
+/// Where a client's decrypted messages go, and where its Signal sessions,
+/// the group sender keys it was given, and its own sender keys are kept.
 ///
 /// A message is decrypted, delivered and its session saved while sends
 /// wait, so the two never step the same session at once. So `deliver`
-/// must not wait for a [Client.sendText]: that send would wait for
-/// `deliver` to finish, and neither would.
+/// must not wait for a [Client.sendText] or [Client.sendGroupText]: that
+/// send would wait for `deliver` to finish, and neither would.
 typedef MessageReceiver = ({
   SignalSessionStore sessions,
   SenderKeyStore senderKeys,
+  OwnSenderKeyStore ownSenderKeys,
   Future<void> Function(ReceivedMessage message) deliver,
+});
+
+/// Devices about to be sent to: those with a Signal address, a bundle for
+/// each that had no session, and those with no address.
+typedef _Recipients = ({
+  List<({DeviceJid device, SignalAddress address})> devices,
+  Map<SignalAddress, FetchedPreKeyBundle> bundles,
+  List<MissedDevice> missed,
+});
+
+/// One message encrypted to several devices, and the sessions that stepped,
+/// to save before it is sent.
+typedef _EncryptedParts = ({
+  List<DirectMessagePart> parts,
+  List<({SignalAddress address, SessionRecord session})> stepped,
+  List<MissedDevice> missed,
 });
 
 /// A linked device logged in with its saved credentials.
@@ -560,100 +586,227 @@ final class Client {
     if (chat.server != JidServer.lid) {
       throw ArgumentError.value(chat, 'chat', 'is not a LID');
     }
-    final sessions =
-        _receiver?.sessions ??
-        (throw StateError('sending needs a receiver, whose sessions it uses'));
+    final sessions = _sendingReceiver.sessions;
     final account = this.account;
-    final users = await lookUpUsers(UserSyncLookup.devices, [
+    final devices = await _devicesOf([
       chat,
       UserAtServerJid(account.lid.user, JidServer.lid),
     ]);
-    final devices = [for (final user in users) ...user.devices];
-    final missed = <({DeviceJid device, String why})>[];
-    final recipients = <(DirectMessageRecipient, SignalAddress)>[];
-    for (final recipient in directMessageRecipients(devices, account)) {
-      switch (SignalAddress.of(recipient.device)) {
-        case final address?:
-          recipients.add((recipient, address));
-        case null:
-          missed.add((device: recipient.device, why: 'no Signal address'));
-      }
-    }
-    final bundles = await _bundlesFor([
-      for (final (recipient, address) in recipients)
-        if (await sessions.load(address) == null) recipient.device,
-    ]);
-
-    final id = newMessageId(
-      now: _clock(),
-      ownUser: account.phoneNumberJid.user,
-      random: _random,
-    );
     final plaintexts = directTextPlaintexts(text, chat);
-    final acked = Completer<MessageSendAck>();
-    final reached = <DeviceJid>[];
-    await _strand.run(() async {
-      final parts = <DirectMessagePart>[];
-      final stepped = <(SignalAddress, SessionRecord)>[];
-      for (final (recipient, address) in recipients) {
-        // Loaded again here: a message read since the lookup may have
-        // started a session with this device.
-        var session = await sessions.load(address);
-        if (session == null) {
-          switch (bundles[address]) {
-            case PreKeyBundleFetched(:final bundle):
-              session = await _encrypter.startSession(null, bundle);
-            case PreKeyBundleRefused(:final problem, :final detail):
-              missed.add((
-                device: recipient.device,
-                why: '${problem.name}: $detail',
-              ));
-              continue;
-            case null:
-              missed.add((device: recipient.device, why: 'no bundle came'));
-              continue;
-          }
-        }
-        final plaintext = recipient.ownDevice
+    final plaintextOf = {
+      for (final recipient in directMessageRecipients(devices, account))
+        recipient.device: recipient.ownDevice
             ? plaintexts.ours
-            : plaintexts.theirs;
-        final encrypted = await _encrypter.encrypt(
-          session,
-          padPlaintext(plaintext, _random),
-        );
-        stepped.add((address, encrypted.session));
-        parts.add((
-          device: recipient.device,
-          ciphertext: encrypted.ciphertext,
-          isPreKeyMessage: encrypted.isPreKeyMessage,
-        ));
+            : plaintexts.theirs,
+    };
+    final recipients = await _recipientsAmong(sessions, plaintextOf.keys);
+
+    final id = _newMessageId();
+    final acked = Completer<MessageSendAck>();
+    final encrypted = await _strand.run(() async {
+      final encrypted = await _encryptParts(
+        sessions,
+        recipients,
+        (device) => plaintextOf[device]!, // recipients are among its keys
+      );
+      if (encrypted.parts.isEmpty) {
+        throw MessageNotSent(id, SendFailure.noDevices);
       }
-      if (parts.isEmpty) throw MessageNotSent(id, SendFailure.noDevices);
-      for (final (address, session) in stepped) {
-        await sessions.save(address, session);
-      }
+      await _saveSessions(sessions, encrypted);
       await _sendAwaitingAck(
         id,
         acked,
         directTextMessageStanza(
           id: id,
           chat: chat,
-          parts: parts,
+          parts: encrypted.parts,
           account: account,
         ),
       );
-      reached.addAll([for (final part in parts) part.device]);
+      return encrypted;
     });
-    final ack = await _acceptance(id, acked);
-    final phash = ack.phash;
-    return (
-      id: id,
-      at: ack.at,
-      reached: reached,
-      missed: missed,
-      deviceListCurrent: phash == null || phash == participantListHash(devices),
-    );
+    return _sent(id, await _acceptance(id, acked), encrypted, devices);
   }
+
+  /// Sends [text] to [group] and waits for the server to take it:
+  /// whatsmeow's SendMessage through sendGroup.
+  ///
+  /// It looks up the members and their devices, encrypts the text once
+  /// with this device's sender key for the group, made on the first send,
+  /// and hands every device that key in a direct part each time, as
+  /// whatsmeow does. The moved-on key and every session it steps are saved
+  /// before the message goes out, so a crash never sends twice under one
+  /// key.
+  ///
+  /// Needs a receiver, whose stores it shares. Throws as [sendText] does,
+  /// and [MessageNotSent] for a group that addresses its members by phone
+  /// number.
+  Future<SentMessage> sendGroupText(UserAtServerJid group, String text) async {
+    final account = this.account;
+    final ownAddress = SignalAddress.of(account.lid);
+    final name = ownAddress == null
+        ? null
+        : SenderKeyName.of(group, ownAddress);
+    if (name == null) {
+      throw ArgumentError.value(group, 'group', 'is not a group');
+    }
+    final receiver = _sendingReceiver;
+    final sessions = receiver.sessions;
+    final id = _newMessageId();
+    final found = await lookUpGroupMembers(group);
+    if (found.addressing == GroupAddressing.phoneNumber) {
+      throw MessageNotSent(id, SendFailure.addressedByPhoneNumber);
+    }
+    final devices = groupDevices(
+      await _devicesOf([for (final member in found.members) member.user]),
+    );
+    final recipients = await _recipientsAmong(sessions, [
+      for (final device in devices)
+        if (device != account.lid) device,
+    ]);
+
+    final acked = Completer<MessageSendAck>();
+    final encrypted = await _strand.run(() async {
+      final key =
+          await receiver.ownSenderKeys.load(name) ??
+          await OwnSenderKey.generate();
+      // Taken before the text steps the key, so it opens this message.
+      final keyPlaintext = senderKeyPlaintext(group, key.distribution());
+      final encrypted = await _encryptParts(
+        sessions,
+        recipients,
+        (_) => keyPlaintext,
+      );
+      if (encrypted.parts.isEmpty) {
+        throw MessageNotSent(id, SendFailure.noDevices);
+      }
+      final message = await key.encrypt(
+        padPlaintext(groupTextPlaintext(text), _random),
+      );
+      await receiver.ownSenderKeys.save(name, message.next);
+      await _saveSessions(sessions, encrypted);
+      await _sendAwaitingAck(
+        id,
+        acked,
+        groupTextMessageStanza(
+          id: id,
+          group: group,
+          keyParts: encrypted.parts,
+          ciphertext: message.ciphertext,
+          devices: devices,
+          account: account,
+        ),
+      );
+      return encrypted;
+    });
+    return _sent(id, await _acceptance(id, acked), encrypted, devices);
+  }
+
+  /// The receiver whose stores a send steps and saves.
+  MessageReceiver get _sendingReceiver =>
+      _receiver ??
+      (throw StateError('sending needs a receiver, whose sessions it uses'));
+
+  MessageId _newMessageId() => newMessageId(
+    now: _clock(),
+    ownUser: account.phoneNumberJid.user,
+    random: _random,
+  );
+
+  /// Every device of [users], this one included when they list it.
+  Future<List<DeviceJid>> _devicesOf(List<UserAtServerJid> users) async => [
+    for (final user in await lookUpUsers(UserSyncLookup.devices, users))
+      ...user.devices,
+  ];
+
+  /// [devices] ready to be encrypted to, fetching a bundle for each that
+  /// has no session.
+  Future<_Recipients> _recipientsAmong(
+    SignalSessionStore sessions,
+    Iterable<DeviceJid> devices,
+  ) async {
+    final addressed = <({DeviceJid device, SignalAddress address})>[];
+    final missed = <MissedDevice>[];
+    for (final device in devices) {
+      switch (SignalAddress.of(device)) {
+        case final address?:
+          addressed.add((device: device, address: address));
+        case null:
+          missed.add((device: device, why: 'no Signal address'));
+      }
+    }
+    final bundles = await _bundlesFor([
+      for (final (:device, :address) in addressed)
+        if (await sessions.load(address) == null) device,
+    ]);
+    return (devices: addressed, bundles: bundles, missed: missed);
+  }
+
+  /// Encrypts [plaintextOf] each device to it, padded, starting a session
+  /// from its bundle where there is none. Saves nothing. Runs on
+  /// [_strand].
+  Future<_EncryptedParts> _encryptParts(
+    SignalSessionStore sessions,
+    _Recipients recipients,
+    Uint8List Function(DeviceJid device) plaintextOf,
+  ) async {
+    final parts = <DirectMessagePart>[];
+    final stepped = <({SignalAddress address, SessionRecord session})>[];
+    final missed = [...recipients.missed];
+    for (final (:device, :address) in recipients.devices) {
+      // Loaded again here: a message read since the lookup may have
+      // started a session with this device.
+      var session = await sessions.load(address);
+      if (session == null) {
+        switch (recipients.bundles[address]) {
+          case PreKeyBundleFetched(:final bundle):
+            session = await _encrypter.startSession(null, bundle);
+          case PreKeyBundleRefused(:final problem, :final detail):
+            missed.add((device: device, why: '${problem.name}: $detail'));
+            continue;
+          case null:
+            missed.add((device: device, why: 'no bundle came'));
+            continue;
+        }
+      }
+      final encrypted = await _encrypter.encrypt(
+        session,
+        padPlaintext(plaintextOf(device), _random),
+      );
+      stepped.add((address: address, session: encrypted.session));
+      parts.add((
+        device: device,
+        ciphertext: encrypted.ciphertext,
+        isPreKeyMessage: encrypted.isPreKeyMessage,
+      ));
+    }
+    return (parts: parts, stepped: stepped, missed: missed);
+  }
+
+  Future<void> _saveSessions(
+    SignalSessionStore sessions,
+    _EncryptedParts encrypted,
+  ) async {
+    for (final (:address, :session) in encrypted.stepped) {
+      await sessions.save(address, session);
+    }
+  }
+
+  /// What [ack] says of the message [id], sent as [encrypted] with
+  /// [devices] as its participant list.
+  SentMessage _sent(
+    MessageId id,
+    MessageSendAck ack,
+    _EncryptedParts encrypted,
+    List<DeviceJid> devices,
+  ) => (
+    id: id,
+    at: ack.at,
+    reached: [for (final part in encrypted.parts) part.device],
+    missed: encrypted.missed,
+    deviceListCurrent:
+        ack.phash == null || ack.phash == participantListHash(devices),
+  );
 
   /// whatsmeow's fetchPreKeysNoError: [devices]' bundles by address, or
   /// none when the fetch itself is refused, which leaves those devices
