@@ -6,7 +6,7 @@ import '../binary/jid.dart';
 import '../binary/node.dart';
 
 /// The server's own address, `@s.whatsapp.net`.
-const Jid serverJid = UserAtServerJid('', JidServer.user);
+const UserAtServerJid serverJid = UserAtServerJid('', JidServer.user);
 
 /// The id that pairs an iq request with its reply.
 extension type const IqId(String wire) {}

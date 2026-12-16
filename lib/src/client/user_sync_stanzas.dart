@@ -101,18 +101,18 @@ List<UserSyncEntry>? userSyncReplyOf(Node reply) {
         (
           user: jid,
           devices: _devicesOf(jid, user.child('devices')),
-          lid: _lidOf(user.child('lid')),
+          lid: lidIn(user.child('lid')?.attributes['val']),
         ),
   ];
 }
 
 UserAtServerJid? _userOf(Node user) =>
     // wire-ok: the child tag, read where the reply is parsed
-    user.tag == 'user' ? _userIn(user.attributes['jid']) : null;
+    user.tag == 'user' ? userIn(user.attributes['jid']) : null;
 
-/// The user in `<lid val>`. A JID off the LID server is not a LID, though
+/// The LID in [value]. A JID off the LID server is not a LID, though
 /// whatsmeow would take it.
-UserAtServerJid? _lidOf(Node? lid) => switch (_userIn(lid?.attributes['val'])) {
+UserAtServerJid? lidIn(NodeValue? value) => switch (userIn(value)) {
   final jid? when jid.server == JidServer.lid => jid,
   _ => null,
 };
@@ -120,7 +120,7 @@ UserAtServerJid? _lidOf(Node? lid) => switch (_userIn(lid?.attributes['val'])) {
 /// The phone number or LID user in [value], which the server writes either
 /// bare or as the user's device 0 (`…:0@lid`). whatsmeow takes either and
 /// drops the device where it matters.
-UserAtServerJid? _userIn(NodeValue? value) => switch (value) {
+UserAtServerJid? userIn(NodeValue? value) => switch (value) {
   JidValue(jid: final UserAtServerJid jid)
       when jid.server == JidServer.user || jid.server == JidServer.lid =>
     jid,
