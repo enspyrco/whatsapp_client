@@ -1,0 +1,139 @@
+{
+  "stanzas": [
+    {
+      "name": "delivered to two people",
+      "node": "00f8080706faff091203630000000000001c08fc087374616e7a612d311aff051795442800f801f8046b9efb033eb0aaf803f8050e0cfaff88200000000000002f761aff051795442801f8050e0cf7011cff88200000000000002f1aff051795442802f8050e0cfaff88300000000000003f761aff051795442803",
+      "receipts": [
+        {
+          "type": "",
+          "chat": "120363000000000000@g.us",
+          "sender": "200000000000002@lid",
+          "ids": [
+            "3EB0AA"
+          ],
+          "seconds": 1795442801
+        },
+        {
+          "type": "",
+          "chat": "120363000000000000@g.us",
+          "sender": "200000000000002:28@lid",
+          "ids": [
+            "3EB0AA"
+          ],
+          "seconds": 1795442802
+        },
+        {
+          "type": "",
+          "chat": "120363000000000000@g.us",
+          "sender": "300000000000003@lid",
+          "ids": [
+            "3EB0AA"
+          ],
+          "seconds": 1795442803
+        }
+      ]
+    },
+    {
+      "name": "read, with the id under message_id",
+      "node": "00f80a0708fc087374616e7a612d311aff051795442800042a06faff091203630000000000001cf801f8046bfc0a6d6573736167655f6964fb033eb0bbf801f8050e0cfaff88200000000000002f761aff051795442801",
+      "receipts": [
+        {
+          "type": "read",
+          "chat": "120363000000000000@g.us",
+          "sender": "200000000000002@lid",
+          "ids": [
+            "3EB0BB"
+          ],
+          "seconds": 1795442801
+        }
+      ]
+    },
+    {
+      "name": "each with its own type",
+      "node": "00f8080706faff091203630000000000001c08fc087374616e7a612d311aff051795442800f801f8046b9efb033eb0ccf803f8070e0cfaff88200000000000002f761aff051795442801042af8070e0cf7011cff88200000000000002f1aff051795442802047bf8070e0cfaff88300000000000003f761aff05179544280304c6",
+      "receipts": [
+        {
+          "type": "read",
+          "chat": "120363000000000000@g.us",
+          "sender": "200000000000002@lid",
+          "ids": [
+            "3EB0CC"
+          ],
+          "seconds": 1795442801
+        },
+        {
+          "type": "",
+          "chat": "120363000000000000@g.us",
+          "sender": "200000000000002:28@lid",
+          "ids": [
+            "3EB0CC"
+          ],
+          "seconds": 1795442802
+        },
+        {
+          "type": "inactive",
+          "chat": "120363000000000000@g.us",
+          "sender": "300000000000003@lid",
+          "ids": [
+            "3EB0CC"
+          ],
+          "seconds": 1795442803
+        }
+      ]
+    },
+    {
+      "name": "a type of delivery leaves the receipt's own type",
+      "node": "00f80a0706faff091203630000000000001c08fc087374616e7a612d311aff051795442800042af801f8046b9efb033eb0ddf801f8070e0cfaff88200000000000002f761aff051795442801047b",
+      "receipts": [
+        {
+          "type": "read",
+          "chat": "120363000000000000@g.us",
+          "sender": "200000000000002@lid",
+          "ids": [
+            "3EB0DD"
+          ],
+          "seconds": 1795442801
+        }
+      ]
+    },
+    {
+      "name": "two messages at once",
+      "node": "00f80a0706faff091203630000000000001c08fc087374616e7a612d311aff051795442800042af802f8046b9efb033eb0eef801f8050e0cfaff88200000000000002f761aff051795442801f8046b9efb033eb0fff801f8050e1aff0517954428020cfaff88300000000000003f76",
+      "receipts": [
+        {
+          "type": "read",
+          "chat": "120363000000000000@g.us",
+          "sender": "200000000000002@lid",
+          "ids": [
+            "3EB0EE"
+          ],
+          "seconds": 1795442801
+        },
+        {
+          "type": "read",
+          "chat": "120363000000000000@g.us",
+          "sender": "300000000000003@lid",
+          "ids": [
+            "3EB0FF"
+          ],
+          "seconds": 1795442802
+        }
+      ]
+    },
+    {
+      "name": "a child that is not a user, and users with no jid or time",
+      "node": "00f8080706faff091203630000000000001c08fc087374616e7a612d311aff051795442800f801f8046b9efb033eb0abf804f805ed770cfaff88200000000000002f761aff051795442801f8030e1aff051795442801f8030e0cfaff88200000000000002f76f8050e0cfaff88300000000000003f761aff051795442802",
+      "receipts": [
+        {
+          "type": "",
+          "chat": "120363000000000000@g.us",
+          "sender": "300000000000003@lid",
+          "ids": [
+            "3EB0AB"
+          ],
+          "seconds": 1795442802
+        }
+      ]
+    }
+  ]
+}

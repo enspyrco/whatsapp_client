@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:checked_json/checked_json.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/client/incoming_receipt.dart';
 import 'package:test/test.dart';
@@ -14,10 +18,28 @@ Node _receipt(Map<String, NodeValue> attributes, [List<Node>? children]) =>
       content: children == null ? null : ChildrenContent(children),
     );
 
+/// The one receipt in [node], or null when it holds none.
+IncomingReceipt? _parse(Node node) {
+  final receipts = IncomingReceipt.parse(node);
+  expect(receipts.length, lessThan(2));
+  return receipts.firstOrNull;
+}
+
+Uint8List _hex(String text) => Uint8List.fromList([
+  for (var i = 0; i < text.length; i += 2)
+    int.parse(text.substring(i, i + 2), radix: 16),
+]);
+
+/// [jid] as whatsmeow prints it, which leaves out device 0.
+String _printed(Jid jid) => switch (jid) {
+  DeviceJid() => '${jid.addressed}',
+  UserAtServerJid() || MessengerDeviceJid() || InteropDeviceJid() => '$jid',
+};
+
 void main() {
   group('IncomingReceipt.parse, as whatsmeow parseReceipt reads it', () {
     test('a receipt with no type means delivered', () {
-      final receipt = IncomingReceipt.parse(
+      final receipt = _parse(
         _receipt({
           'from': JidValue(_laptop),
           'id': const TextValue('3EB019085AD2014AE94A7B'),
@@ -35,7 +57,7 @@ void main() {
     });
 
     test('a read receipt lists its other messages after the first', () {
-      final receipt = IncomingReceipt.parse(
+      final receipt = _parse(
         _receipt(
           {
             'from': JidValue(_phone),
@@ -60,7 +82,7 @@ void main() {
     });
 
     test('a list beside another child is not read, as in whatsmeow', () {
-      final receipt = IncomingReceipt.parse(
+      final receipt = _parse(
         _receipt(
           {'from': JidValue(_phone), 'id': const TextValue('a')},
           [
@@ -78,7 +100,7 @@ void main() {
     });
 
     test('in a group, the participant is the device', () {
-      final receipt = IncomingReceipt.parse(
+      final receipt = _parse(
         _receipt({
           'from': JidValue(_group),
           'participant': JidValue(_phone),
@@ -92,7 +114,7 @@ void main() {
     });
 
     test("own device's receipt carries the chat as recipient", () {
-      final receipt = IncomingReceipt.parse(
+      final receipt = _parse(
         _receipt({
           'from': JidValue(_ownPrimary),
           'recipient': JidValue(_phone),
@@ -106,7 +128,7 @@ void main() {
 
     test('every known type reads back as its kind', () {
       for (final kind in ReceiptKind.values) {
-        final receipt = IncomingReceipt.parse(
+        final receipt = _parse(
           _receipt({
             'from': JidValue(_phone),
             'id': const TextValue('k'),
@@ -117,34 +139,89 @@ void main() {
       }
     });
 
-    test('is null for a retry, an unknown type, a missing id or sender, a '
-        'grouped receipt, or another stanza', () {
+    test('is none for a retry, an unknown type, a missing id or sender, a '
+        'group with nobody in it, or another stanza', () {
       final from = {'from': JidValue(_phone)};
       final id = {'id': const TextValue('n')};
       expect(
-        IncomingReceipt.parse(
-          _receipt({...from, ...id, 'type': const TextValue('retry')}),
-        ),
+        _parse(_receipt({...from, ...id, 'type': const TextValue('retry')})),
         isNull,
       );
       expect(
-        IncomingReceipt.parse(
-          _receipt({...from, ...id, 'type': const TextValue('new-kind')}),
-        ),
+        _parse(_receipt({...from, ...id, 'type': const TextValue('new-kind')})),
         isNull,
       );
-      expect(IncomingReceipt.parse(_receipt(from)), isNull);
-      expect(IncomingReceipt.parse(_receipt(id)), isNull);
+      expect(_parse(_receipt(from)), isNull);
+      expect(_parse(_receipt(id)), isNull);
       expect(
-        IncomingReceipt.parse(
+        _parse(
           _receipt({'from': JidValue(_group), ...id}, [Node('participants')]),
         ),
         isNull,
       );
-      expect(
-        IncomingReceipt.parse(Node('message', attributes: {...from, ...id})),
-        isNull,
+      expect(_parse(Node('message', attributes: {...from, ...id})), isNull);
+    });
+  });
+
+  group('a group\'s receipts sent together, as whatsmeow dispatches them', () {
+    final vectors = JsonObject.decode(
+      File('test/support/grouped_receipt_vectors.json').readAsStringSync(),
+    );
+    for (final vector in vectors.objects('stanzas')) {
+      test(vector.string('name'), () {
+        final receipts = IncomingReceipt.parse(
+          decodeBinaryNode(_hex(vector.string('node'))),
+        );
+        expect(
+          [
+            for (final receipt in receipts)
+              [
+                receipt.kind.wire,
+                '${receipt.from}',
+                _printed(receipt.device),
+                [for (final id in receipt.messageIds) id.value],
+                receipt.at!.millisecondsSinceEpoch ~/ 1000,
+              ],
+          ],
+          [
+            for (final receipt in vector.objects('receipts'))
+              [
+                receipt.string('type'),
+                receipt.string('chat'),
+                receipt.string('sender'),
+                receipt.strings('ids'),
+                receipt.integer('seconds'),
+              ],
+          ],
+        );
+      });
+    }
+
+    test('one of a kind not known here is left out, the rest are read', () {
+      Node user(Jid jid, String type) => Node(
+        'user',
+        attributes: {
+          'jid': JidValue(jid),
+          't': const TextValue('1795442801'),
+          'type': TextValue(type),
+        },
       );
+      final receipts = IncomingReceipt.parse(
+        _receipt(
+          {'from': JidValue(_group), 'id': const TextValue('g')},
+          [
+            Node(
+              'participants',
+              attributes: const {'key': TextValue('3EB0AA')},
+              content: ChildrenContent([
+                user(_phone, 'new-kind'),
+                user(_laptop, 'read'),
+              ]),
+            ),
+          ],
+        ),
+      );
+      expect([for (final receipt in receipts) receipt.device], [_laptop]);
     });
   });
 }

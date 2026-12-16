@@ -1,7 +1,7 @@
 // A receipt stanza as it arrives: which messages it is about, what
 // happened to them, and on which device. Read from binary nodes here and
-// nowhere else. Ported from whatsmeow 19d6135 receipt.go (parseReceipt)
-// and types/presence.go (ReceiptType).
+// nowhere else. Ported from whatsmeow c9d56b9 receipt.go (parseReceipt,
+// handleGroupedReceipt) and types/presence.go (ReceiptType).
 import 'message_ids.dart';
 import '../binary/jid.dart';
 import '../binary/node.dart';
@@ -48,7 +48,7 @@ enum ReceiptKind {
   }
 }
 
-/// A `<receipt>` stanza about one or more messages.
+/// One device's receipt about one or more messages.
 final class IncomingReceipt {
   const IncomingReceipt._(
     this.kind,
@@ -81,35 +81,84 @@ final class IncomingReceipt {
   /// The device the receipt came from.
   Jid get device => participant ?? from;
 
-  /// The receipt [node] is, or null when it is not a `<receipt>` with a
-  /// well-formed id and a sender, is a retry receipt, is of a kind not
-  /// known here, or is a grouped receipt (a group's `<participants>`
-  /// with no `participant`).
-  static IncomingReceipt? parse(Node node) {
+  /// The receipts [node] holds, one for each device reporting: several
+  /// when a group's are sent together, else one. Empty when it is not a
+  /// `<receipt>` with a well-formed id and a sender, is a retry receipt, or
+  /// is of a kind not known here.
+  static List<IncomingReceipt> parse(Node node) {
     // wire-ok: the stanza tag, read where the node arrives
-    if (node.tag != 'receipt') return null;
-    final id = MessageId.parse(_text(node.attributes['id']) ?? '');
+    if (node.tag != 'receipt') return const [];
     final from = _jid(node.attributes['from']);
-    final kind = ReceiptKind.parse(_text(node.attributes['type']) ?? '');
-    if (id == null || from == null || kind == null) return null;
+    if (from == null) return const [];
     final participant = _jid(node.attributes['participant']);
-    // wire-ok: the child tag, read where the node arrives
-    if (node.children.any((child) => child.tag == 'participants') &&
-        participant == null) {
-      return null;
-    }
-    final seconds = int.tryParse(_text(node.attributes['t']) ?? '');
-    return IncomingReceipt._(
-      kind,
-      List.unmodifiable([id, ..._listed(node)]),
-      from,
-      participant,
-      _jid(node.attributes['recipient']),
-      seconds == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true),
-    );
+    final inGroup =
+        from.server == JidServer.group || from.server == JidServer.broadcast;
+    if (inGroup && participant == null) return _grouped(node, from);
+    final id = MessageId.parse(_text(node.attributes['id']) ?? '');
+    final kind = ReceiptKind.parse(_text(node.attributes['type']) ?? '');
+    if (id == null || kind == null) return const [];
+    return [
+      IncomingReceipt._(
+        kind,
+        List.unmodifiable([id, ..._listed(node)]),
+        from,
+        participant,
+        _jid(node.attributes['recipient']),
+        _at(node),
+      ),
+    ];
   }
+
+  /// whatsmeow's handleGroupedReceipt: each `<participants>` is about one
+  /// message, and each `<user>` in it is one device's receipt, of the
+  /// stanza's kind unless it names its own. A user with no JID, no time or
+  /// a kind not known here is left out.
+  static List<IncomingReceipt> _grouped(Node node, Jid group) {
+    final receipts = <IncomingReceipt>[];
+    for (final participants in node.children) {
+      // wire-ok: the child tag, read where the node arrives
+      if (participants.tag != 'participants') continue;
+      final id = MessageId.parse(
+        _text(participants.attributes['key']) ??
+            _text(participants.attributes['message_id']) ??
+            '',
+      );
+      if (id == null) continue;
+      for (final user in participants.children) {
+        // wire-ok: the child tag, read where the node arrives
+        if (user.tag != 'user') continue;
+        final device = _jid(user.attributes['jid']);
+        final at = _at(user);
+        // wire-ok: the user's type, read where the node arrives
+        final kind = ReceiptKind.parse(switch (_text(user.attributes['type'])) {
+          null || '' || 'delivery' => _text(node.attributes['type']) ?? '',
+          final own => own,
+        });
+        if (device == null || at == null || kind == null) continue;
+        receipts.add(
+          IncomingReceipt._(
+            kind,
+            List.unmodifiable([id]),
+            group,
+            device,
+            _jid(node.attributes['recipient']),
+            at,
+          ),
+        );
+      }
+    }
+    return receipts;
+  }
+
+  /// The time in [node]'s `t`, or null when it has none.
+  static DateTime? _at(Node node) =>
+      switch (int.tryParse(_text(node.attributes['t']) ?? '')) {
+        final seconds? => DateTime.fromMillisecondsSinceEpoch(
+          seconds * 1000,
+          isUtc: true,
+        ),
+        null => null,
+      };
 
   /// The ids in a `<list>` that is the receipt's only child, as whatsmeow
   /// reads them.
