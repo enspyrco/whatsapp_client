@@ -19,7 +19,8 @@ import 'dart:io';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/client/pre_key_bundle_stanzas.dart';
-import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
+import 'package:whatsapp_client/src/client/user_sync_stanzas.dart'
+    show participantListHash;
 
 import 'group_argument.dart';
 import 'this_machines_device_folder.dart';

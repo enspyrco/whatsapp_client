@@ -626,7 +626,8 @@ final class Client {
   }
 
   /// Asks the server [lookup] about [users], phone numbers or LIDs with no
-  /// device: whatsmeow's usync. Throws [InfoQueryError] when the server
+  /// device: whatsmeow's usync. [UserSyncLookup.userInfo] on a phone number
+  /// gives the LID behind it, as whatsmeow's GetUserInfo does. Throws [InfoQueryError] when the server
   /// refuses or its reply has no user list.
   Future<List<UserSyncEntry>> lookUpUsers(
     UserSyncLookup lookup,

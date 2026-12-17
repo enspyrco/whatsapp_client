@@ -13,6 +13,8 @@ export 'src/binary/binary_node_codec.dart'
 export 'src/binary/jid.dart';
 export 'src/binary/node.dart';
 export 'src/client/client.dart';
+export 'src/client/group_member_stanzas.dart'
+    show GroupAddressing, GroupMember, GroupMembers;
 export 'src/client/incoming_message.dart'
     show
         EncryptedPart,
@@ -23,6 +25,7 @@ export 'src/client/incoming_message.dart'
 export 'src/client/incoming_receipt.dart';
 export 'src/client/message_ids.dart' show MessageId;
 export 'src/client/received_message.dart';
+export 'src/client/user_sync_stanzas.dart' show UserSyncEntry, UserSyncLookup;
 export 'src/connection/connection.dart'
     show
         ConnectionClosed,
@@ -36,6 +39,8 @@ export 'src/connection/connection.dart'
         StreamReplacedEnd,
         UnreadableFrameEnd,
         withoutPort;
+export 'src/connection/info_queries.dart'
+    show InfoQueryError, InfoQueryTimedOut, InfoQueryUnanswered;
 export 'src/pairing/account.dart' show Account;
 export 'src/pairing/device_credentials.dart'
     show CredentialsFile, DeviceCredentials;

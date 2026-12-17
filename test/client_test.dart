@@ -7,16 +7,13 @@ import 'dart:typed_data';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/connection/connection.dart';
-import 'package:whatsapp_client/src/connection/info_queries.dart';
 import 'package:whatsapp_client/src/crypto/xeddsa.dart';
 import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
 import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;
-import 'package:whatsapp_client/src/client/group_member_stanzas.dart';
 import 'package:whatsapp_client/src/client/part_decryption.dart';
 import 'package:whatsapp_client/src/client/pre_key_bundle_stanzas.dart';
-import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 import 'package:whatsapp_client/src/signal/key_agreement.dart';
 import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
 import 'package:whatsapp_client/src/signal/ratchet_keys.dart';
