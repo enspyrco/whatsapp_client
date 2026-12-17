@@ -1,5 +1,5 @@
-// Compares this repo's main with whatsmeow's, through the GitHub API, and
-// keeps two issues true:
+// Compares this repo's main with whatsmeow and Baileys, through the GitHub
+// API, and keeps three issues true:
 //
 //   GITHUB_TOKEN=… check_upstream [--dry-run]
 //
@@ -8,9 +8,12 @@
 //   main, saying which version to present; closed once they match.
 // - upstream-whatsmeow: open while whatsmeow has commits after the pin in
 //   upstream.json, listing them; closed once the pin is at whatsmeow's head.
+// - upstream-baileys: open while Baileys has full releases newer than the
+//   one test/baileys_oracle/package.json pins, listing them; closed once
+//   the pin is the newest.
 //
-// It only reads code and writes issues, so its token needs no push. Both
-// labels must exist. It reads our version and pin from GitHub, not from
+// It only reads code and writes issues, so its token needs no push. The
+// labels must exist. It reads our version and pins from GitHub, not from
 // the code it was built from, so a binary on a timer stays right after a
 // bump merges. --dry-run reads everything and writes nothing. It exits 1
 // on any failure.
@@ -23,10 +26,13 @@ import 'upstream_watch.dart';
 
 const _ours = 'enspyrco/whatsapp_client';
 const _theirs = 'tulir/whatsmeow';
+const _baileys = 'WhiskeySockets/Baileys';
+const _baileysPin = 'test/baileys_oracle/package.json';
 const _registration = 'lib/src/registration/registration.dart';
 const _clientPayload = 'store/clientpayload.go';
 const _versionLabel = 'upstream-version';
 const _commitsLabel = 'upstream-whatsmeow';
+const _baileysLabel = 'upstream-baileys';
 
 Future<void> main(List<String> arguments) async {
   const dryRunFlag = '--dry-run';
@@ -48,8 +54,8 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
-/// One run: the version issue, then the commits issue. [say] reports each
-/// step.
+/// One run: the version issue, the commits issue, then the Baileys issue.
+/// [say] reports each step.
 Future<void> checkUpstream(
   GitHubApi github, {
   required bool dryRun,
@@ -114,11 +120,49 @@ Future<void> checkUpstream(
         pin: pin,
         commits: commits,
         files: files,
-        checkedOn: DateTime.now().toUtc().toIso8601String().substring(0, 10),
+        checkedOn: _today(),
       ),
     );
   }
+
+  await _checkBaileys(github, dryRun: dryRun, say: say);
 }
+
+Future<void> _checkBaileys(
+  GitHubApi github, {
+  required bool dryRun,
+  required void Function(String) say,
+}) async {
+  final pinned = JsonObject.decode(await github.file(_ours, _baileysPin))
+      .object('dependencies')
+      .string('baileys');
+  final pin =
+      BaileysVersion.parse(pinned) ??
+      (throw FormatException('not a full release in $_baileysPin', pinned));
+  final releases = baileysReleasesSince(pin, [
+    for (final release in await github.list(
+      '/repos/$_baileys/releases?per_page=100',
+    ))
+      if (BaileysVersion.parse(release.string('tag_name')) case final version?)
+        (
+          version: version,
+          date: release.string('published_at').substring(0, 10),
+          url: release.string('html_url'),
+        ),
+  ]);
+  say('Baileys: ${releases.length} releases since $pin');
+  final issue = _IssueUnderLabel(github, _baileysLabel, dryRun, say);
+  if (releases.isEmpty) {
+    await issue.close('the tests compare against the newest Baileys');
+    return;
+  }
+  await issue.write(
+    title: 'Baileys ${releases.last.version} is out; the tests use $pin',
+    body: baileysIssueBody(pin: pin, releases: releases, checkedOn: _today()),
+  );
+}
+
+String _today() => DateTime.now().toUtc().toIso8601String().substring(0, 10);
 
 /// The one open issue under [label]: opened, rewritten or closed.
 final class _IssueUnderLabel {

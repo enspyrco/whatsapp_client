@@ -1,6 +1,7 @@
 // What tool/check_upstream.dart decides, apart from the GitHub calls: the
-// WhatsApp Web version as whatsmeow's Go and this repo's Dart write it, and
-// the text of the two issues it keeps.
+// WhatsApp Web version as whatsmeow's Go and this repo's Dart write it,
+// which Baileys releases are newer than the one the tests run, and the text
+// of the three issues it keeps.
 
 /// A WhatsApp Web version: three non-negative numbers.
 final class WhatsAppWebVersion {
@@ -104,3 +105,76 @@ String upstreamIssueBody({
   ];
   return lines.join('\n');
 }
+
+/// The number of a full Baileys release. Release candidates and tags such
+/// as `nightly` are not one.
+final class BaileysVersion {
+  BaileysVersion._(this.major, this.minor, this.patch);
+
+  final int major;
+  final int minor;
+  final int patch;
+
+  static final _pattern = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)$');
+
+  /// The version in [text], a release's tag or an exact npm version, or
+  /// null when it is not a full release's.
+  static BaileysVersion? parse(String text) {
+    final match = _pattern.firstMatch(text);
+    if (match == null) return null;
+    final [a, b, c] = [for (var i = 1; i <= 3; i++) int.parse(match[i]!)];
+    return BaileysVersion._(a, b, c);
+  }
+
+  bool operator >(BaileysVersion other) {
+    if (major != other.major) return major > other.major;
+    if (minor != other.minor) return minor > other.minor;
+    return patch > other.patch;
+  }
+
+  @override
+  String toString() => '$major.$minor.$patch';
+}
+
+/// One full Baileys release.
+typedef BaileysRelease = ({BaileysVersion version, String date, String url});
+
+/// The releases in [all] newer than [pin], oldest first. A later fix to an
+/// older line, such as 6.7, is left out.
+List<BaileysRelease> baileysReleasesSince(
+  BaileysVersion pin,
+  Iterable<BaileysRelease> all,
+) => [
+  for (final release in all)
+    if (release.version > pin) release,
+]..sort((a, b) => a.version > b.version ? 1 : -1);
+
+/// The Baileys issue's body: every release newer than [pin], the version
+/// the tests compare against.
+String baileysIssueBody({
+  required BaileysVersion pin,
+  required List<BaileysRelease> releases,
+  required String checkedOn,
+}) => [
+  'Baileys has ${releases.length} release${releases.length == 1 ? '' : 's'} '
+      'since **$pin**, the one `test/baileys_oracle/package.json` pins and '
+      'the tests compare against. Checked $checkedOn by '
+      '`tool/check_upstream.dart`; this body is rewritten each run.',
+  '',
+  'For a session: read the notes and '
+      '[security advisories](https://github.com/WhiskeySockets/Baileys/security/advisories), '
+      'check each fix a linked device needs against this client and '
+      'whatsmeow, and follow whatsmeow where the two differ. Then, in '
+      '`test/baileys_oracle`, run `npm install --ignore-scripts '
+      '--save-exact baileys@${releases.last.version}`, run the tests, and '
+      'review any change to `baileys_differences.txt`. Once the pin is the '
+      'newest release, the next run closes this issue.',
+  '',
+  '## Releases',
+  '',
+  for (final release in releases)
+    '- [${release.version}](${release.url}) ${release.date}',
+  '',
+  '[Everything changed](https://github.com/WhiskeySockets/Baileys/compare/'
+      'v$pin...v${releases.last.version})',
+].join('\n');
