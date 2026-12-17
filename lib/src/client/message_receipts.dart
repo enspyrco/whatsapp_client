@@ -9,6 +9,7 @@ import '../binary/jid.dart';
 import '../binary/node.dart';
 import '../pairing/account.dart';
 import 'incoming_message.dart';
+import 'stanza_acknowledgements.dart';
 
 enum ReceiptType {
   /// This account's own device sent it: whatsmeow's ReceiptTypeSender.
@@ -107,20 +108,15 @@ Node retryReceipt(
   );
 }
 
-/// A negative ack: the server keeps no copy for a retry.
-Node negativeAck(IncomingMessage message, NackReason reason) => Node(
-  'ack',
-  attributes: {
-    'class': const TextValue('message'),
-    'id': TextValue(message.id.value),
-    'to': JidValue(message.from),
-    if (message.participant case final participant?)
-      'participant': JidValue(participant),
-    if (message.recipient case final recipient?)
-      'recipient': JidValue(recipient),
-    'error': TextValue('${reason.code}'),
-  },
-);
+/// A negative ack: the server keeps no copy for a retry. whatsmeow's
+/// sendAck with an error code.
+Node negativeAck(IncomingMessage message, NackReason reason) {
+  final ack = acknowledgementOf(message.node);
+  return Node(
+    'ack',
+    attributes: {...ack.attributes, 'error': TextValue('${reason.code}')},
+  );
+}
 
 Map<String, NodeValue> _base(IncomingMessage message) => {
   'id': TextValue(message.id.value),

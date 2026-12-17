@@ -22,8 +22,9 @@ Node _message(
   Jid? participant,
   Jid? from,
   Map<String, NodeValue> extra = const {},
+  String tag = 'message',
 }) => Node(
-  'message',
+  tag,
   attributes: {
     'from': JidValue(from ?? _phone),
     'id': const TextValue('3EB0ABC'),
@@ -51,6 +52,18 @@ void main() {
     );
     expect(message.parts.first.ciphertext, [1, 2]);
     expect(message.unknownParts, 0);
+  });
+
+  test('reads <status> and <appdata> stanzas as messages, as whatsmeow '
+      'does', () {
+    for (final stanza in MessageStanza.values) {
+      final message = IncomingMessage.parse(
+        _message([_enc('msg')], tag: stanza.wire),
+      );
+      expect(message?.stanza, stanza);
+      expect(message?.parts, hasLength(1));
+    }
+    expect(IncomingMessage.parse(_message([_enc('msg')], tag: 'call')), isNull);
   });
 
   test('a group message was encrypted by its participant', () {

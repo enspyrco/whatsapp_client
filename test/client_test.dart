@@ -1662,6 +1662,33 @@ void main() {
       expect(_text(ack, 'error'), '491');
     });
 
+    test('a <status> stanza is read and receipted like a message', () async {
+      final server = await startReceiving();
+      await server.send(
+        _message('s1', _friendLid, [_Fake.protocol], tag: 'status'),
+      );
+      expect(
+        await next(),
+        isA<MessageReceipted>().having((e) => e.id.value, 's1', 's1'),
+      );
+      expect(log.first, 'deliver s1/0');
+      await expectReceiptFor(server, 's1');
+    });
+
+    test('a refused <status> stanza is nacked as a status, with its '
+        'type', () async {
+      final server = await startReceiving();
+      await server.send(
+        _message('s2', _ownPhone, [_Fake.notProtobuf], tag: 'status'),
+      );
+      expect(await next(), isA<MessageRefused>());
+      final ack = await nextSent(server);
+      expect(ack.tag, 'ack');
+      expect(_text(ack, 'class'), 'status');
+      expect(_text(ack, 'type'), 'text');
+      expect(_text(ack, 'error'), '491');
+    });
+
     test('a part of a kind not read here leaves it on the server', () async {
       final server = await startReceiving();
       await server.send(_message('m12', _ownPhone, [], unknownKind: true));
@@ -2182,8 +2209,9 @@ Node _message(
   int? retryCount,
   bool unknownKind = false,
   int copy = 0,
+  String tag = 'message',
 }) => Node(
-  'message',
+  tag,
   attributes: {
     'from': JidValue(from),
     'type': TextValue(type),

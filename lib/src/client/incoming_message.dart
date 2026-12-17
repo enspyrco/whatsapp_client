@@ -85,9 +85,29 @@ final class EncryptedPart {
   final bool keepsSession;
 }
 
-/// A `<message>` stanza.
+/// The stanzas that carry an encrypted message, which whatsmeow reads
+/// alike: `<status>` brings status posts and `<appdata>` some app data.
+enum MessageStanza {
+  message('message'),
+  status('status'),
+  appdata('appdata');
+
+  const MessageStanza(this.wire);
+
+  final String wire;
+
+  static MessageStanza? parse(String tag) {
+    for (final stanza in values) {
+      if (stanza.wire == tag) return stanza;
+    }
+    return null;
+  }
+}
+
+/// A `<message>`, `<status>` or `<appdata>` stanza.
 final class IncomingMessage {
   const IncomingMessage._(
+    this.stanza,
     this.node,
     this.id,
     this.from,
@@ -136,6 +156,7 @@ final class IncomingMessage {
   /// `type="peer_msg"`, which changes the receipt's type.
   final bool peerMessageType;
 
+  final MessageStanza stanza;
   final Node node;
   final MessageId id;
 
@@ -168,11 +189,11 @@ final class IncomingMessage {
     (null, null) => senderInOtherForm,
   };
 
-  /// The message [node] is, or null when it is not a `<message>` with a
-  /// well-formed id and a sender.
+  /// The message [node] is, or null when it is not one of the
+  /// [MessageStanza]s with a well-formed id and a sender.
   static IncomingMessage? parse(Node node) {
-    // wire-ok: the stanza tag, read where the node arrives
-    if (node.tag != 'message') return null;
+    final stanza = MessageStanza.parse(node.tag);
+    if (stanza == null) return null;
     final id = switch (node.attributes['id']) {
       TextValue(:final text) => MessageId.parse(text),
       JidValue() || null => null,
@@ -218,6 +239,7 @@ final class IncomingMessage {
       (false, false) => 'sender_lid',
     };
     return IncomingMessage._(
+      stanza,
       node,
       id,
       from,
