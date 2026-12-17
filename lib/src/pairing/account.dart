@@ -75,25 +75,40 @@ final class Account {
     try {
       identityBytes = base64.decode(json.string('signedDeviceIdentity'));
     } on FormatException {
-      throw JsonFieldException('signedDeviceIdentity', 'base64');
+      throw JsonFieldException.at(
+        json.path.named('signedDeviceIdentity'),
+        const WantedPhrase('base64'),
+      );
     }
     final ADVSignedDeviceIdentity identity;
     try {
       identity = ADVSignedDeviceIdentity.fromBuffer(identityBytes);
     } on InvalidProtocolBufferException {
-      throw JsonFieldException('signedDeviceIdentity', 'a signed identity');
+      throw JsonFieldException.at(
+        json.path.named('signedDeviceIdentity'),
+        const WantedPhrase('a signed identity'),
+      );
     }
     if (identity.accountSignatureKey.length != 32 ||
         identity.deviceSignature.length != 64) {
-      throw JsonFieldException('signedDeviceIdentity', 'fully signed');
+      throw JsonFieldException.at(
+        json.path.named('signedDeviceIdentity'),
+        const WantedPhrase('fully signed'),
+      );
     }
     final phoneNumberJid = _deviceJid(json.object('phoneNumberJid'));
     if (phoneNumberJid.domain != JidDomain.whatsapp) {
-      throw JsonFieldException('phoneNumberJid', 'a WhatsApp device JID');
+      throw JsonFieldException.at(
+        json.path.named('phoneNumberJid'),
+        const WantedPhrase('a WhatsApp device JID'),
+      );
     }
     final lid = _deviceJid(json.object('lid'));
     if (lid.domain != JidDomain.lid) {
-      throw JsonFieldException('lid', 'a LID device JID');
+      throw JsonFieldException.at(
+        json.path.named('lid'),
+        const WantedPhrase('a LID device JID'),
+      );
     }
     return Account._(
       phoneNumberJid: phoneNumberJid,

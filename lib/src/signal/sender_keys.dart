@@ -148,8 +148,10 @@ final class SenderMessageSeed {
     );
   }
 
-  static SenderMessageSeed fromJson(JsonObject json) =>
-      SenderMessageSeed(json.integer('iteration'), json.bytes('seed', 32));
+  static SenderMessageSeed fromJson(JsonObject json) => SenderMessageSeed(
+    json.integer('iteration'),
+    json.value('seed').asBytes(32),
+  );
 
   JsonObject toJson() =>
       JsonObject.of({'iteration': iteration, 'seed': base64.encode(seed)});
@@ -174,7 +176,7 @@ final class SenderChainKey {
       SenderChainKey(iteration + 1, await hmacSha256(key, const [0x02]));
 
   static SenderChainKey fromJson(JsonObject json) =>
-      SenderChainKey(json.integer('iteration'), json.bytes('key', 32));
+      SenderChainKey(json.integer('iteration'), json.value('key').asBytes(32));
 
   JsonObject toJson() =>
       JsonObject.of({'iteration': iteration, 'key': base64.encode(key)});
@@ -206,13 +208,16 @@ final class SenderKeyState {
   static SenderKeyState fromJson(JsonObject json) {
     final skipped = json.objects('skipped');
     if (skipped.length > maxKeptMessageKeys) {
-      throw JsonFieldException('skipped', 'at most $maxKeptMessageKeys');
+      throw JsonFieldException.at(
+        json.path.named('skipped'),
+        const WantedPhrase('at most $maxKeptMessageKeys'),
+      );
     }
     return SenderKeyState(
       keyId: json.integer('keyId'),
       firstIteration: json.integer('firstIteration'),
       chain: SenderChainKey.fromJson(json.object('chain')),
-      signingKey: json.bytes('signingKey', 32),
+      signingKey: json.value('signingKey').asBytes(32),
       skipped: List.unmodifiable(skipped.map(SenderMessageSeed.fromJson)),
     );
   }
@@ -365,7 +370,10 @@ final class SenderKeyRecord {
   static SenderKeyRecord fromJson(JsonObject json) {
     final states = json.objects('states');
     if (states.length > maxSenderKeys) {
-      throw JsonFieldException('states', 'at most $maxSenderKeys');
+      throw JsonFieldException.at(
+        json.path.named('states'),
+        const WantedPhrase('at most $maxSenderKeys'),
+      );
     }
     return SenderKeyRecord._(
       List.unmodifiable(states.map(SenderKeyState.fromJson)),

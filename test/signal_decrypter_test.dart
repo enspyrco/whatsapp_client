@@ -28,7 +28,7 @@ final class _Delivery {
     : preKeyMessage = switch (EncryptionKindName.parse(json.string('kind'))) {
         EncryptionKindName.pkmsg => true,
         EncryptionKindName.msg => false,
-        null => throw JsonFieldException('kind', 'pkmsg or msg'),
+        null => throw const FormatException('kind is not pkmsg or msg'),
       },
       bytes = _hex(json.string('bytes')),
       plaintext = _hex(json.string('plaintext')),
@@ -226,7 +226,11 @@ void main() {
     await expectLater(
       SessionRecord.fromJson(JsonObject.decode(jsonEncode(short))),
       throwsA(
-        isA<JsonFieldException>().having((e) => e.field, 'field', 'rootKey'),
+        isA<JsonFieldException>().having(
+          (e) => '${e.path}',
+          'path',
+          'current.rootKey',
+        ),
       ),
     );
   });

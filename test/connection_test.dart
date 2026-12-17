@@ -11,7 +11,6 @@ import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/connection/connection.dart';
 import 'package:whatsapp_client/src/crypto/xeddsa.dart';
 import 'package:whatsapp_client/src/noise/server_certificate.dart';
-import 'package:whatsapp_client/src/registration/registration.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_whatsapp_server.dart';

@@ -31,7 +31,7 @@ enum _Direction {
 
   static _Direction parse(String text) =>
       values.where((v) => v.name == text).firstOrNull ??
-      (throw JsonFieldException('direction', 'send, receive or bundle'));
+      (throw FormatException('direction $text is not send, receive or bundle'));
 }
 
 Future<PreKeyBundle?> _bundle(JsonObject json, {Uint8List? signature}) {

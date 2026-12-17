@@ -9,8 +9,7 @@
 // device is left alone.
 import 'dart:io';
 
-import 'package:whatsapp_client/src/pairing/device_pairing.dart';
-import 'package:whatsapp_client/src/registration/registration.dart';
+import 'package:whatsapp_client/whatsapp_client.dart';
 
 import 'this_machines_device_folder.dart';
 import 'terminal_qr_code.dart';

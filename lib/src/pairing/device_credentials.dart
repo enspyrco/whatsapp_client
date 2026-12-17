@@ -31,7 +31,10 @@ final class DeviceCredentials {
 
   static Future<DeviceCredentials> fromJson(JsonObject json) async {
     if (json.integer('format') != _format) {
-      throw JsonFieldException('format', '$_format');
+      throw JsonFieldException.at(
+        json.path.named('format'),
+        const WantedPhrase('$_format'),
+      );
     }
     final account = json.objectOrNull('account');
     return DeviceCredentials(

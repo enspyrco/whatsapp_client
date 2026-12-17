@@ -10,7 +10,6 @@ import 'package:checked_json/checked_json.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/connection/info_queries.dart';
 import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
-import 'package:whatsapp_client/src/registration/registration.dart';
 import 'package:whatsapp_client/src/client/pre_key_stanzas.dart';
 import 'package:whatsapp_client/src/signal/one_time_pre_keys.dart';
 import 'package:test/test.dart';

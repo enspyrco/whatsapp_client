@@ -7,6 +7,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
+
+import 'json_bytes.dart';
+
 import 'package:cryptography/cryptography.dart';
 
 final _x25519 = X25519();
@@ -243,30 +246,37 @@ final class OneTimePreKeys {
 
   /// Reads what [toJson] wrote.
   static Future<OneTimePreKeys> fromJson(JsonObject json) async {
-    PreKeyId id(int value, String field) =>
-        PreKeyId.parse(value) ??
-        (throw JsonFieldException(field, 'a pre-key id'));
-    final next = id(json.integer('next'), 'next');
+    PreKeyId id(JsonValue value) =>
+        PreKeyId.parse(value.asInteger()) ??
+        (throw JsonFieldException.at(
+          value.path,
+          const WantedPhrase('a pre-key id'),
+        ));
+    final next = id(json.value('next'));
     final seen = <PreKeyId>{};
-    Future<OneTimePreKey> read(String field, JsonObject entry) async {
+    Future<OneTimePreKey> read(JsonObject entry) async {
+      final idValue = entry.value('id');
       final key = await OneTimePreKey.fromPrivateKey(
-        id(entry.integer('id'), 'id'),
-        _privateKey(entry),
+        id(idValue),
+        entry.value('privateKey').asBytes(32),
       );
       if (!seen.add(key.id)) {
-        throw JsonFieldException(field, 'ids held once');
+        throw JsonFieldException.at(
+          idValue.path,
+          const WantedPhrase('an id no other key holds'),
+        );
       }
       return key;
     }
 
     final keys = <UploadKey>[
       for (final entry in json.objects('keys'))
-        (key: await read('keys', entry), uploaded: entry.boolean('uploaded')),
+        (key: await read(entry), uploaded: entry.boolean('uploaded')),
     ];
     final given = <GivenKey>[
       for (final entry in json.objects('givenDirectly'))
         (
-          key: await read('givenDirectly', entry),
+          key: await read(entry),
           givenAt: DateTime.fromMillisecondsSinceEpoch(
             entry.integer('givenAt'),
             isUtc: true,
@@ -315,16 +325,3 @@ typedef GivenKey = ({OneTimePreKey key, DateTime givenAt});
 /// extra day is margin. The sender's answer waiting in this device's own
 /// queue is covered by retiring only after the offline queue has ended.
 const givenKeyLife = Duration(days: 31);
-
-Uint8List _privateKey(JsonObject entry) {
-  final Uint8List bytes;
-  try {
-    bytes = base64.decode(entry.string('privateKey'));
-  } on FormatException {
-    throw JsonFieldException('privateKey', 'base64');
-  }
-  if (bytes.length != 32) {
-    throw JsonFieldException('privateKey', '32 bytes of base64');
-  }
-  return bytes;
-}

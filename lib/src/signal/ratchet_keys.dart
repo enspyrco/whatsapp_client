@@ -44,9 +44,9 @@ final class MessageKeys {
   final int index;
 
   static MessageKeys fromJson(JsonObject json) => MessageKeys(
-    json.bytes('cipherKey', 32),
-    json.bytes('macKey', 32),
-    json.bytes('iv', 16),
+    json.value('cipherKey').asBytes(32),
+    json.value('macKey').asBytes(32),
+    json.value('iv').asBytes(16),
     _index(json),
   );
 
@@ -60,7 +60,12 @@ final class MessageKeys {
 
 int _index(JsonObject json) {
   final index = json.integer('index');
-  if (index < 0) throw JsonFieldException('index', 'a counter of 0 or more');
+  if (index < 0) {
+    throw JsonFieldException.at(
+      json.path.named('index'),
+      const WantedPhrase('a counter of 0 or more'),
+    );
+  }
   return index;
 }
 
@@ -78,7 +83,7 @@ final class ChainKey {
       ChainKey(await hmacSha256(key, _chainKeySeed), index + 1);
 
   static ChainKey fromJson(JsonObject json) =>
-      ChainKey(json.bytes('key', 32), _index(json));
+      ChainKey(json.value('key').asBytes(32), _index(json));
 
   JsonObject toJson() =>
       JsonObject.of({'key': base64.encode(key), 'index': index});

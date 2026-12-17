@@ -194,20 +194,29 @@ void main() {
       return _roundTrip(held);
     }
 
-    JsonObject without(JsonObject json, String list, String field) =>
-        json.withFields({
-          list: [
-            for (final entry in json.objects(list)) entry.without([field]),
-          ],
-        });
+    JsonObject without(
+      JsonObject json,
+      String list,
+      List<JsonObject> entries,
+      String field,
+    ) => json.withFields({
+      list: [
+        for (final entry in entries) entry.without([field]),
+      ],
+    });
 
-    for (final (list, field) in [
-      ('keys', 'uploaded'),
-      ('givenDirectly', 'givenAt'),
+    for (final (list, entries, field) in [
+      ('keys', (JsonObject json) => json.objects('keys'), 'uploaded'),
+      (
+        'givenDirectly',
+        (JsonObject json) => json.objects('givenDirectly'),
+        'givenAt',
+      ),
     ]) {
       test('refuses an entry of $list without $field', () async {
+        final json = await withGiven();
         await expectLater(
-          OneTimePreKeys.fromJson(without(await withGiven(), list, field)),
+          OneTimePreKeys.fromJson(without(json, list, entries(json), field)),
           throwsA(isA<JsonFieldException>()),
         );
       });

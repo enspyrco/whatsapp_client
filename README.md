@@ -12,6 +12,20 @@ This is an unofficial client. It is not affiliated with, authorized or endorsed 
 - Never send bulk or unsolicited messages.
 - Read the terms for your own region first. These quotes are from the general terms, effective January 4, 2021. The [European Region](https://www.whatsapp.com/legal/terms-of-service-eea) and the [UK](https://www.whatsapp.com/legal/terms-of-service-uk) have their own, and in Australia extra provisions override parts of the general ones.
 
+## Using it from another package
+
+Depend on it by git, pinned to a tag:
+
+```yaml
+dependencies:
+  whatsapp_client:
+    git:
+      url: https://github.com/enspyrco/whatsapp_client
+      ref: v0.1.0
+```
+
+Import `package:whatsapp_client/whatsapp_client.dart` for the client, and the protobufs with a prefix: `package:whatsapp_client/wa_e2e.dart` for the message a `ReceivedMessage` carries, `package:whatsapp_client/wa_history_sync.dart` for history. Nothing under `lib/src/` is meant to be imported. `tool/link_device.dart` and `tool/log_in.dart` use only these libraries, so they show how to link a device and receive.
+
 ## "Signal" here means the Signal Protocol
 
 WhatsApp encrypts every message with the Signal Protocol, the scheme the Signal app's makers designed. When this repo says Signal (`lib/src/signal/`, `SignalEncrypter`, `libsignal`), it means that encryption, never the Signal app. The protocol works in three parts:

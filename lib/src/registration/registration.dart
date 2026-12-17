@@ -3,6 +3,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
+
+import '../signal/json_bytes.dart';
+
 import 'package:crypto/crypto.dart' show md5;
 import 'package:cryptography/cryptography.dart';
 import 'package:fixnum/fixnum.dart';
@@ -75,18 +78,18 @@ final class DeviceKeys {
 
   /// Reads keys written by [toJson].
   static Future<DeviceKeys> fromJson(JsonObject json) async {
-    Future<SimpleKeyPair> x25519(String field) =>
-        _x25519.newKeyPairFromSeed(_bytes(json, field, 32));
+    Future<SimpleKeyPair> x25519(JsonValue seed) =>
+        _x25519.newKeyPairFromSeed(seed.asBytes(32));
     return DeviceKeys._(
-      noiseKey: await x25519('noisePrivateKey'),
+      noiseKey: await x25519(json.value('noisePrivateKey')),
       identity: await IdentityKeyPair.fromSeed(
-        _bytes(json, 'identitySeed', 32),
+        json.value('identitySeed').asBytes(32),
       ),
       signedPreKeyId: json.integer('signedPreKeyId'),
-      signedPreKey: await x25519('signedPreKeyPrivateKey'),
-      signedPreKeySignature: _bytes(json, 'signedPreKeySignature', 64),
+      signedPreKey: await x25519(json.value('signedPreKeyPrivateKey')),
+      signedPreKeySignature: json.value('signedPreKeySignature').asBytes(64),
       registrationId: json.integer('registrationId'),
-      advSecret: _bytes(json, 'advSecret', 32),
+      advSecret: json.value('advSecret').asBytes(32),
     );
   }
 
@@ -178,17 +181,3 @@ DeviceProps _deviceProps() => DeviceProps()
     ..supportHatchHistory = true)
   ..platformType = DeviceProps_PlatformType.UNKNOWN
   ..requireFullSync = false;
-
-/// A base64 field that must decode to exactly [length] bytes.
-Uint8List _bytes(JsonObject json, String field, int length) {
-  final Uint8List bytes;
-  try {
-    bytes = base64.decode(json.string(field));
-  } on FormatException {
-    throw JsonFieldException(field, 'base64');
-  }
-  if (bytes.length != length) {
-    throw JsonFieldException(field, '$length bytes of base64');
-  }
-  return bytes;
-}
