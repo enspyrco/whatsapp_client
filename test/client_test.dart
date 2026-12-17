@@ -1715,6 +1715,38 @@ void main() {
       await expectReceiptFor(server, 'm31');
     });
 
+    test('a <call> is acked with its class, id and type, and reported as '
+        'unhandled', () async {
+      final server = await startReceiving();
+      final call = Node(
+        'call',
+        attributes: {
+          'from': JidValue(_friendLid),
+          'id': const TextValue('c1'),
+          't': const TextValue('1795442775'),
+        },
+        content: ChildrenContent([
+          Node(
+            'offer',
+            attributes: {
+              'call-id': const TextValue('ABCD'),
+              'call-creator': JidValue(_friendLid),
+            },
+          ),
+        ]),
+      );
+      await server.send(call);
+      final ack = await nextSent(server);
+      expect(ack.tag, 'ack');
+      expect(_text(ack, 'class'), 'call');
+      expect(_text(ack, 'id'), 'c1');
+      expect(ack.attributes['to'], JidValue(_friendLid));
+      expect(
+        await next(),
+        isA<NodeUnhandled>().having((e) => e.node.tag, 'tag', 'call'),
+      );
+    });
+
     test('without a receiver, messages are left alone', () async {
       final server = await start();
       await server.send(_message('m14', _ownPhone, [_Fake.preKey]));

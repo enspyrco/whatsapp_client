@@ -33,3 +33,10 @@ Node? receiptAcknowledgement(Node node) {
   if (attributes['type'] == const TextValue('retry')) return null;
   return acknowledgementOf(node);
 }
+
+/// The ack for [node] when it is a `<call>`, or null. whatsmeow's
+/// handleCallEvent acks every one, whatever it carries. Nothing in a call
+/// stanza is trusted or kept: any peer can write its attributes.
+Node? callAcknowledgement(Node node) =>
+    // wire-ok: the stanza tag, read where the node arrives
+    node.tag == 'call' ? acknowledgementOf(node) : null;
