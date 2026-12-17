@@ -89,9 +89,14 @@ Future<void> _compare(_Oracle oracle, List<Node> nodes, String replay) async {
 
     // Baileys reads our bytes as we do.
     expect(decoded[i].stringOrNull('error'), isNull, reason: why);
+    // Compared as values: the reply's keys come back sorted.
     expect(
-      jsonEncode(decoded[i].raw('node')),
-      jsonEncode(_view(back, forEncoding: false)),
+      decoded[i].raw('node'),
+      jsonDecode(
+        replaceNonInterchangeCharacters(
+          jsonEncode(_view(back, forEncoding: false)),
+        ),
+      ),
       reason: why,
     );
   }
@@ -181,7 +186,11 @@ final class _Oracle {
     final replies = <JsonObject>[];
     while (replies.length < requests.length) {
       if (!await _replies.moveNext()) throw StateError('the oracle exited');
-      replies.add(JsonObject.decode(_replies.current));
+      // Random text can hold lone surrogates, which JSON can't carry whole;
+      // both sides compare them replaced.
+      replies.add(
+        JsonObject.decodeReplacingNonInterchangeCharacters(_replies.current),
+      );
     }
     await writing;
     return replies;

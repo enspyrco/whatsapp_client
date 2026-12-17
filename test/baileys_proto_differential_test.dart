@@ -274,7 +274,7 @@ Iterable<String> _leaves(GeneratedMessage message) sync* {
         Int64() => ['s:$value'],
         num() => ['n:${value.toDouble()}'],
         bool() => ['b:$value'],
-        String() => ['s:$value'],
+        String() => ['s:${replaceNonInterchangeCharacters(value)}'],
         List<int>() => ['s:${base64Encode(value)}'],
         _ => throw StateError('${field.name}: unexpected $value'),
       };
@@ -554,7 +554,11 @@ final class _Oracle {
     final replies = <JsonObject>[];
     for (var i = 0; i < requests.length; i++) {
       if (!await _replies.moveNext()) throw StateError('oracle exited');
-      replies.add(JsonObject.decode(_replies.current));
+      // Random strings can hold lone surrogates, which JSON can't carry
+      // whole; both sides compare them replaced.
+      replies.add(
+        JsonObject.decodeReplacingNonInterchangeCharacters(_replies.current),
+      );
     }
     await writing;
     return replies;

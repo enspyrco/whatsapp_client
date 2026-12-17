@@ -32,10 +32,13 @@ final class ReceiverChain {
   static ReceiverChain fromJson(JsonObject json) {
     final skipped = json.objects('skipped');
     if (skipped.length > maxKeptMessageKeys) {
-      throw JsonFieldException('skipped', 'at most $maxKeptMessageKeys');
+      throw JsonFieldException.at(
+        json.path.named('skipped'),
+        const WantedPhrase('at most $maxKeptMessageKeys'),
+      );
     }
     return ReceiverChain(
-      json.bytes('theirRatchetKey', 32),
+      json.value('theirRatchetKey').asBytes(32),
       ChainKey.fromJson(json.object('chainKey')),
       List.unmodifiable(skipped.map(MessageKeys.fromJson)),
     );
@@ -65,12 +68,15 @@ final class PendingPreKey {
     final id = json.integerOrNull('preKeyId');
     final preKeyId = id == null ? null : PreKeyId.parse(id);
     if (id != null && preKeyId == null) {
-      throw JsonFieldException('preKeyId', 'a pre-key id');
+      throw JsonFieldException.at(
+        json.path.named('preKeyId'),
+        const WantedPhrase('a pre-key id'),
+      );
     }
     return PendingPreKey(
       preKeyId,
       json.integer('signedPreKeyId'),
-      json.bytes('baseKey', 32),
+      json.value('baseKey').asBytes(32),
     );
   }
 
@@ -160,21 +166,27 @@ final class SessionState {
   static Future<SessionState> fromJson(JsonObject json) async {
     final chains = json.objects('receiverChains');
     if (chains.length > maxReceiverChains) {
-      throw JsonFieldException('receiverChains', 'at most $maxReceiverChains');
+      throw JsonFieldException.at(
+        json.path.named('receiverChains'),
+        const WantedPhrase('at most $maxReceiverChains'),
+      );
     }
     final previousCounter = json.integer('previousCounter');
     if (previousCounter < 0) {
-      throw JsonFieldException('previousCounter', 'a counter of 0 or more');
+      throw JsonFieldException.at(
+        json.path.named('previousCounter'),
+        const WantedPhrase('a counter of 0 or more'),
+      );
     }
     final pending = json.objectOrNull('pendingPreKey');
     return SessionState(
-      rootKey: json.bytes('rootKey', 32),
-      localIdentity: json.bytes('localIdentity', 32),
-      remoteIdentity: json.bytes('remoteIdentity', 32),
-      baseKey: json.bytes('baseKey', 32),
+      rootKey: json.value('rootKey').asBytes(32),
+      localIdentity: json.value('localIdentity').asBytes(32),
+      remoteIdentity: json.value('remoteIdentity').asBytes(32),
+      baseKey: json.value('baseKey').asBytes(32),
       remoteRegistrationId: json.integer('remoteRegistrationId'),
       senderRatchet: await X25519KeyPair.fromPrivateKey(
-        json.bytes('senderRatchet', 32),
+        json.value('senderRatchet').asBytes(32),
       ),
       senderChain: ChainKey.fromJson(json.object('senderChain')),
       previousCounter: previousCounter,
@@ -224,7 +236,10 @@ final class SessionRecord {
   static Future<SessionRecord> fromJson(JsonObject json) async {
     final archived = json.objects('archived');
     if (archived.length > maxArchivedSessions) {
-      throw JsonFieldException('archived', 'at most $maxArchivedSessions');
+      throw JsonFieldException.at(
+        json.path.named('archived'),
+        const WantedPhrase('at most $maxArchivedSessions'),
+      );
     }
     return SessionRecord(
       await SessionState.fromJson(json.object('current')),

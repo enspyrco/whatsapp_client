@@ -82,7 +82,7 @@ final class OwnSenderKey {
   static Future<OwnSenderKey> fromJson(JsonObject json) async => OwnSenderKey._(
     json.integer('keyId'),
     SenderChainKey.fromJson(json.object('chain')),
-    await IdentityKeyPair.fromSeed(json.bytes('signingSeed', 32)),
+    await IdentityKeyPair.fromSeed(json.value('signingSeed').asBytes(32)),
   );
 
   JsonObject toJson() => JsonObject.of({

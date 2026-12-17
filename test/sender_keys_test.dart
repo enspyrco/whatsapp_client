@@ -30,9 +30,9 @@ sealed class _Delivery {
         null => _Read(bytes, _hex(json.string('plaintext'))),
         'duplicate' => _Failed(bytes, DecryptFailure.duplicate),
         'tooFarAhead' => _Failed(bytes, DecryptFailure.tooFarAhead),
-        final other => throw JsonFieldException('failure', 'known: $other'),
+        final other => throw FormatException('unknown failure $other'),
       },
-      final other => throw JsonFieldException('kind', 'known: $other'),
+      final other => throw FormatException('unknown kind $other'),
     };
   }
 }
