@@ -284,7 +284,7 @@ final class MessageResent extends ClientEvent {
 }
 
 /// A node this client does not handle yet, already acknowledged when it
-/// was a notification or a receipt.
+/// was a notification, a receipt or a call.
 final class NodeUnhandled extends ClientEvent {
   const NodeUnhandled(this.node);
 
@@ -1194,6 +1194,7 @@ final class Client {
         }
         if (receipts.isNotEmpty) continue;
       }
+      if (callAcknowledgement(node) case final ack?) await _send(ack);
       _emit(NodeUnhandled(node));
     }
     if (loggedInAt != null &&
