@@ -6,7 +6,8 @@
 //   dart run tool/log_in.dart [minutes] [--save-messages | --receive]
 //
 // When the connection drops it connects again, until the minutes are up.
-// minutes defaults to 2; Ctrl-C ends it early. --save-messages writes each
+// minutes defaults to 2; Ctrl-C or systemd's stop signal (SIGTERM) ends it
+// early, closing the connection first. --save-messages writes each
 // <message> stanza, encoded, into captured/ beside the credentials, one
 // file per message named by its first ciphertext's hash, so a decrypter
 // can be run on them offline. They are not acknowledged, so the server
@@ -105,10 +106,13 @@ Future<void> main(List<String> arguments) async {
     reconnect: true,
   );
   final stop = Timer(Duration(minutes: minutes), client.close);
-  final interrupted = ProcessSignal.sigint.watch().listen((_) {
-    stdout.writeln('Closing.');
-    unawaited(client.close());
-  });
+  final stopSignals = [
+    for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm])
+      signal.watch().listen((_) {
+        stdout.writeln('Closing.');
+        unawaited(client.close());
+      }),
+  ];
 
   final unhandled = <String, int>{};
   await for (final event in client.events) {
@@ -248,7 +252,9 @@ Future<void> main(List<String> arguments) async {
     }
   }
   stop.cancel();
-  await interrupted.cancel();
+  for (final watching in stopSignals) {
+    await watching.cancel();
+  }
   if (unhandled.isNotEmpty) {
     stdout.writeln('Not handled yet, by kind: $unhandled');
   }
