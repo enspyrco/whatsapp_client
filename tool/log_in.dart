@@ -228,7 +228,10 @@ Future<void> main(List<String> arguments) async {
       case ConnectionLost(:final end):
         stdout.writeln('$now connection lost, connecting again: $end');
       case ReconnectFailed(:final error):
-        stdout.writeln('$now could not connect again yet: $error');
+        stdout.writeln(
+          '$now could not connect again yet: '
+          '${withoutPort(error)}',
+        );
       case ClientEnded(:final end):
         stdout.writeln('$now ended: $end');
         switch (end) {
