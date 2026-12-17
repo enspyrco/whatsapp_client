@@ -441,7 +441,11 @@ const Duration sessionRestartInterval = Duration(hours: 1);
 /// A message is decrypted, delivered and its session saved while sends
 /// wait, so the two never step the same session at once. So `deliver`
 /// must not wait for a [Client.sendText] or [Client.sendGroupText]: that
-/// send would wait for `deliver` to finish, and neither would.
+/// send would wait for `deliver` to finish, and neither would. Nor may it
+/// wait for a query ([Client.lookUpUsers], [Client.lookUpGroupMembers],
+/// [Client.fetchPreKeyBundles]): its reply is read by the loop that is
+/// waiting for `deliver`, so it times out after [infoQueryTimeout] with
+/// nothing else read meanwhile. Start such work without waiting for it.
 typedef MessageReceiver = ({
   SignalSessionStore sessions,
   SenderKeyStore senderKeys,
