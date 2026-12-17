@@ -131,9 +131,24 @@ final class ConnectionClosed implements Exception {
   final Exception? cause;
 
   @override
-  String toString() =>
-      cause == null ? 'connection closed' : 'connection closed: $cause';
+  String toString() => switch (cause) {
+    null => 'connection closed',
+    final cause => 'connection closed: ${withoutPort(cause)}',
+  };
 }
+
+/// [error] as text, leaving out the address and port of a
+/// [SocketException]: the port dart:io gives is this end's own, which reads
+/// as if it were the server's.
+String withoutPort(Exception error) => switch (error) {
+  SocketException(:final message, osError: final cause?)
+      when cause.message != message =>
+    '$message: ${cause.message} (errno ${cause.errorCode})',
+  SocketException(:final message, osError: final cause?) =>
+    '$message (errno ${cause.errorCode})',
+  SocketException(:final message) => message,
+  _ => '$error',
+};
 
 /// Why a connection ended.
 sealed class ConnectionEnd {
@@ -200,7 +215,7 @@ final class SocketFailedEnd extends ConnectionEnd {
   final IOException error;
 
   @override
-  String toString() => 'socket failed: $error';
+  String toString() => 'socket failed: ${withoutPort(error)}';
 }
 
 /// The server answered no keep-alive ping for too long, so this end closed
@@ -232,7 +247,7 @@ final class SendFailedEnd extends ConnectionEnd {
   final Exception error;
 
   @override
-  String toString() => 'send failed: $error';
+  String toString() => 'send failed: ${withoutPort(error)}';
 }
 
 /// Why the server ended the stream with [node], as whatsmeow reads it: a

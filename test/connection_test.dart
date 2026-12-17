@@ -207,6 +207,43 @@ void main() {
     expect(socket.closed, isTrue);
   });
 
+  group('a socket error as text leaves out the address and port', () {
+    for (final (name, message, system, expected) in [
+      (
+        'a reset',
+        'Connection reset',
+        'Connection reset',
+        'Connection reset '
+            '(errno 104)',
+      ),
+      (
+        'a failed write',
+        'Write failed',
+        'Broken pipe',
+        'Write failed: '
+            'Broken pipe (errno 104)',
+      ),
+      ('an error without a system error', 'closed', null, 'closed'),
+    ]) {
+      test(name, () {
+        final error = SocketException(
+          message,
+          osError: system == null ? null : OSError(system, 104),
+          address: InternetAddress.loopbackIPv4,
+          port: 46342,
+        );
+        expect('${SocketFailedEnd(error)}', 'socket failed: $expected');
+        expect('${SendFailedEnd(error)}', 'send failed: $expected');
+        expect('${ConnectionClosed(error)}', 'connection closed: $expected');
+      });
+    }
+
+    test('and any other error is printed as it is', () {
+      const error = TlsException('bad certificate');
+      expect('${const SocketFailedEnd(error)}', 'socket failed: $error');
+    });
+  });
+
   test('a read that fails during the handshake is what open throws', () async {
     const reset = SocketException('connection reset');
     socket.toClient.addError(reset);
