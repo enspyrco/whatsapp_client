@@ -3,10 +3,7 @@
 // can't be read.
 import 'package:fixnum/fixnum.dart';
 import 'package:test/test.dart';
-import 'package:whatsapp_client/src/client/message_ids.dart';
 import 'package:whatsapp_client/src/client/phone_resend_answers.dart';
-import 'package:whatsapp_client/src/client/received_message.dart';
-import 'package:whatsapp_client/src/pairing/account.dart';
 import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:whatsapp_client/src/proto/waCommon/WACommon.pb.dart';
 import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'

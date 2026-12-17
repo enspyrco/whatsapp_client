@@ -20,8 +20,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/client/message_ids.dart';
-import 'package:whatsapp_client/src/client/client.dart';
 import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 
 import 'group_argument.dart';

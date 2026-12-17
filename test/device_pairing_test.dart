@@ -5,10 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/connection/connection.dart';
 import 'package:whatsapp_client/src/crypto/xeddsa.dart';
-import 'package:whatsapp_client/src/pairing/device_credentials.dart';
-import 'package:whatsapp_client/src/pairing/device_pairing.dart';
 import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
 import 'package:whatsapp_client/src/registration/registration.dart';
 import 'package:test/test.dart';

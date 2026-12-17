@@ -1,9 +1,7 @@
 // The key a resend request names, as whatsmeow c9d56b9's BuildMessageKey
 // builds it, for each way a message reaches this device.
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/pairing/account.dart';
 import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
-import 'package:whatsapp_client/src/client/incoming_message.dart';
 import 'package:whatsapp_client/src/client/phone_resend_requests.dart';
 import 'package:test/test.dart';
 

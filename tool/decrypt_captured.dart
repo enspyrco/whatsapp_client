@@ -12,7 +12,6 @@ import 'dart:io';
 import 'package:checked_json/checked_json.dart';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/client/incoming_message.dart';
 import 'package:whatsapp_client/src/client/message_plaintext.dart';
 import 'package:whatsapp_client/src/signal/key_agreement.dart';
 import 'package:whatsapp_client/src/signal/signal_decrypter.dart';

@@ -9,9 +9,7 @@ import 'dart:typed_data';
 import 'package:checked_json/checked_json.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/client/group_message_stanzas.dart';
-import 'package:whatsapp_client/src/client/message_ids.dart';
 import 'package:whatsapp_client/src/client/message_plaintext.dart';
-import 'package:whatsapp_client/src/pairing/account.dart';
 import 'package:whatsapp_client/src/proto/waAdv/WAAdv.pb.dart';
 import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
     as e2e;

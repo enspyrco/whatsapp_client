@@ -2,11 +2,9 @@
 // and for a protocol message its type and a few sizes.
 import 'dart:io';
 
-import 'package:whatsapp_client/src/proto/waE2E/WAWebProtobufsE2E.pb.dart'
-    as e2e;
-import 'package:whatsapp_client/src/proto/waHistorySync/WAWebProtobufsHistorySync.pb.dart'
-    as history;
 import 'package:protobuf/protobuf.dart';
+import 'package:whatsapp_client/wa_e2e.dart' as e2e;
+import 'package:whatsapp_client/wa_history_sync.dart' as history;
 
 /// [plaintext] read as a waE2E.Message and described.
 String describePlaintext(List<int> plaintext) {

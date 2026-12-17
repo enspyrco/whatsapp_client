@@ -18,8 +18,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/pairing/account.dart';
-import 'package:whatsapp_client/src/client/client.dart';
 import 'package:whatsapp_client/src/client/pre_key_bundle_stanzas.dart';
 import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 

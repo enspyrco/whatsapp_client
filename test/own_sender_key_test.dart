@@ -10,7 +10,6 @@ import 'package:checked_json/checked_json.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/signal/own_sender_key.dart';
 import 'package:whatsapp_client/src/signal/own_sender_key_files.dart';
-import 'package:whatsapp_client/src/signal/sender_key_files.dart';
 import 'package:whatsapp_client/src/signal/sender_keys.dart';
 import 'package:whatsapp_client/src/signal/signal_address.dart';
 import 'package:whatsapp_client/src/signal/signal_decrypter.dart';
