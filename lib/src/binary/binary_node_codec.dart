@@ -229,7 +229,7 @@ bool _packs(String text, int? Function(int) valueOf) {
 }
 
 const _zero = 0x30, _nine = 0x39, _upperA = 0x41, _upperF = 0x46;
-const _dash = 0x2d, _dot = 0x2e;
+const _dash = 0x2d, _dot = 0x2e, _colon = 0x3a;
 
 int? _nibbleValue(int unit) => switch (unit) {
   >= _zero && <= _nine => unit - _zero,
@@ -435,11 +435,13 @@ final class _NodeDecoder {
 }
 
 // A padding nibble (15) decodes to NUL in both packings, as in the
-// reference clients; the odd-length flag then drops it.
+// reference clients; the odd-length flag then drops it. 12 is ':', which
+// only the server packs, so it is read here and never written.
 int? _nibbleChar(int value) => switch (value) {
   <= 9 => _zero + value,
   10 => _dash,
   11 => _dot,
+  12 => _colon,
   15 => 0,
   _ => null,
 };

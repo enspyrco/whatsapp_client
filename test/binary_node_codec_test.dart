@@ -40,6 +40,15 @@ void main() {
       expect(_encode(node), [0, 248, 3, 25, 8, 255, 0x83, 0x12, 0xa3, 0xbf]);
     });
 
+    test('a packed nibble of 12 reads as a colon', () {
+      // 3 chars -> 2 bytes, odd flag: 0x82; pairs 1 2, : pad.
+      final bytes = [0, 248, 3, 25, 8, 255, 0x82, 0x12, 0xcf];
+      expect(
+        decodeBinaryNode(Uint8List.fromList(bytes)),
+        Node('iq', attributes: {'id': const TextValue('12:')}),
+      );
+    });
+
     test('upper-case hex packs as HEX_8', () {
       final node = Node('iq', attributes: {'id': const TextValue('3EB0')});
       expect(_encode(node), [0, 248, 3, 25, 8, 251, 0x02, 0x3e, 0xb0]);
@@ -228,7 +237,7 @@ void main() {
       'a JID as the tag': [0, 248, 1, 250, 0, 28],
       'a JID as an attribute name': [0, 248, 3, 25, 250, 0, 28, 4],
       'an unassigned tag byte': [0, 248, 1, 240],
-      'a nibble of 12': [0, 248, 3, 25, 8, 255, 0x01, 0xc0],
+      'a nibble of 13': [0, 248, 3, 25, 8, 255, 0x01, 0xd0],
       'a JID_PAIR with an empty server': [0, 248, 3, 25, 17, 250, 0, 252, 0],
       'an FB_JID whose server is not msgr': [
         0, 248, 3, 25, 17, 246, 252, 1, 0x61, 0, 1, 28, //
