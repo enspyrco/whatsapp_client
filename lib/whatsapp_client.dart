@@ -56,7 +56,7 @@ export 'src/pairing/device_pairing.dart'
         QrCodesExpired,
         linkDevice;
 export 'src/pairing/pairing_stanzas.dart'
-    show LoginRefusalReason, LoginRejected, PairingRefusal;
+    show IqId, LoginRefusalReason, LoginRejected, PairingRefusal;
 export 'src/registration/registration.dart' show DeviceKeys, whatsAppWebVersion;
 export 'src/signal/own_sender_key_files.dart' show OwnSenderKeyStore;
 export 'src/signal/sender_key_files.dart' show SenderKeyName, SenderKeyStore;
