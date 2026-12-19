@@ -285,6 +285,9 @@ final class WhatsAppConnection {
   /// Completes once, with why the connection ended.
   Future<ConnectionEnd> get ended => _ended.future;
 
+  /// Whether [ended] has completed.
+  bool get hasEnded => _ended.isCompleted;
+
   /// Connects, runs the handshake with [payload], and starts reading.
   static Future<WhatsAppConnection> open({
     required SimpleKeyPair noiseKey,

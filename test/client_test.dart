@@ -1763,6 +1763,73 @@ void main() {
       );
     });
 
+    test('deliver may wait for a query: its reply is read meanwhile, as '
+        'in whatsmeow', () async {
+      final looked = Completer<List<UserSyncEntry>>();
+      final server = await startReceiving(
+        using: (
+          sessions: sessions,
+          senderKeys: senderKeys,
+          ownSenderKeys: OwnSenderKeysInMemory([]),
+          deliver: (message) async {
+            log.add('deliver ${message.id}/${message.part}');
+            looked.complete(
+              await client().lookUpUsers(UserSyncLookup.devices, [
+                const UserAtServerJid('61411111111', JidServer.user),
+              ]),
+            );
+          },
+        ),
+      );
+      await server.send(_message('q1', _ownPhone, [_Fake.protocol]));
+      Node request;
+      do {
+        request = await server.receive();
+      } while (_text(request, 'xmlns') != 'usync');
+      await server.send(
+        _result(request, [
+          Node('usync', content: ChildrenContent([Node('list')])),
+        ]),
+      );
+      expect(await looked.future, isEmpty);
+      expect(
+        await next(),
+        isA<MessageReceipted>().having((e) => e.id.value, 'id', 'q1'),
+      );
+      await expectReceiptFor(server, 'q1');
+    });
+
+    test('nodes still waiting when the connection ends are dropped '
+        'unhandled, as in whatsmeow', () async {
+      final release = Completer<void>();
+      final server = await startReceiving(
+        using: (
+          sessions: sessions,
+          senderKeys: senderKeys,
+          ownSenderKeys: OwnSenderKeysInMemory([]),
+          deliver: (message) async {
+            log.add('deliver ${message.id}/${message.part}');
+            await release.future;
+          },
+        ),
+      );
+      await server.send(_message('d1', _ownPhone, [_Fake.protocol]));
+      while (!log.contains('deliver d1/0')) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await server.send(_message('d2', _ownPhone, [_Fake.protocol]));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await server.socket.close();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      release.complete();
+      final seen = <ClientEvent>[];
+      while (await events.moveNext()) {
+        seen.add(events.current);
+      }
+      expect(seen.last, isA<ClientEnded>());
+      expect(log.where((line) => line.startsWith('deliver')), ['deliver d1/0']);
+    });
+
     test('without a receiver, messages are left alone', () async {
       final server = await start();
       await server.send(_message('m14', _ownPhone, [_Fake.preKey]));

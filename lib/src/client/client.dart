@@ -441,11 +441,9 @@ const Duration sessionRestartInterval = Duration(hours: 1);
 /// A message is decrypted, delivered and its session saved while sends
 /// wait, so the two never step the same session at once. So `deliver`
 /// must not wait for a [Client.sendText] or [Client.sendGroupText]: that
-/// send would wait for `deliver` to finish, and neither would. Nor may it
-/// wait for a query ([Client.lookUpUsers], [Client.lookUpGroupMembers],
-/// [Client.fetchPreKeyBundles]): its reply is read by the loop that is
-/// waiting for `deliver`, so it times out after [infoQueryTimeout] with
-/// nothing else read meanwhile. Start such work without waiting for it.
+/// send would wait for `deliver` to finish, and neither would. A query
+/// ([Client.lookUpUsers], [Client.lookUpGroupMembers]) is fine: its reply
+/// is read while `deliver` runs.
 typedef MessageReceiver = ({
   SignalSessionStore sessions,
   SenderKeyStore senderKeys,
@@ -1136,13 +1134,41 @@ final class Client {
   }
 
   /// Reads the connection to its end, and gives back the server's answer
-  /// when it refused the login.
+  /// when it refused the login. As whatsmeow's handleFrame does, replies to
+  /// queries and acks for sends are taken as they arrive, and every other
+  /// node waits its turn in order for [_handleNodes]. So handling a node,
+  /// `deliver` included, may wait for a query: its reply is not held up
+  /// behind the node.
   Future<LoginRejected?> _readNodes() async {
-    DateTime? loggedInAt;
-    LoginRejected? refused;
-    await for (final node in _connection.nodes) {
+    final connection = _connection;
+    final waiting = StreamController<Node>();
+    final handled = _handleNodes(connection, waiting.stream);
+    // Handling that throws ends the connection, so the client ends as it
+    // did when the two were one loop.
+    handled
+        .then<void>((_) {}, onError: (Object _) => connection.close())
+        .ignore();
+    await for (final node in connection.nodes) {
       if (_queries.takeReply(node)) continue;
       if (_takeAck(node)) continue;
+      waiting.add(node);
+    }
+    await waiting.close();
+    return handled;
+  }
+
+  /// Handles each node [_readNodes] queued, one at a time. Once [connection]
+  /// has ended, the rest are dropped unhandled, as whatsmeow's
+  /// handlerQueueLoop drops them: none is acked, so the server sends each
+  /// again at the next login.
+  Future<LoginRejected?> _handleNodes(
+    WhatsAppConnection connection,
+    Stream<Node> nodes,
+  ) async {
+    DateTime? loggedInAt;
+    LoginRejected? refused;
+    await for (final node in nodes) {
+      if (connection.hasEnded) continue;
       if (loggedInAt == null) {
         switch (LoginAnswer.parse(node)) {
           case LoginAccepted():
@@ -1187,7 +1213,7 @@ final class Client {
         }
       }
       if (_receiver case final receiver? when isRetryReceipt(node)) {
-        // Not awaited: it may fetch a bundle, whose reply this loop reads.
+        // Not awaited, so a bundle fetch holds up no other node.
         unawaited(_answerRetryReceipt(receiver, node));
         continue;
       }
