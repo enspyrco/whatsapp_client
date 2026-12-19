@@ -686,6 +686,29 @@ class SecretEncryptedMessage_SecretEncType extends $pb.ProtobufEnum {
   const SecretEncryptedMessage_SecretEncType._(super.value, super.name);
 }
 
+class ChatModeFutureProof_ChatMode extends $pb.ProtobufEnum {
+  static const ChatModeFutureProof_ChatMode NOTIFIED =
+      ChatModeFutureProof_ChatMode._(0, _omitEnumNames ? '' : 'NOTIFIED');
+  static const ChatModeFutureProof_ChatMode READ_ONLY =
+      ChatModeFutureProof_ChatMode._(1, _omitEnumNames ? '' : 'READ_ONLY');
+  static const ChatModeFutureProof_ChatMode BLOCKED =
+      ChatModeFutureProof_ChatMode._(2, _omitEnumNames ? '' : 'BLOCKED');
+
+  static const $core.List<ChatModeFutureProof_ChatMode> values =
+      <ChatModeFutureProof_ChatMode>[
+    NOTIFIED,
+    READ_ONLY,
+    BLOCKED,
+  ];
+
+  static final $core.List<ChatModeFutureProof_ChatMode?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static ChatModeFutureProof_ChatMode? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ChatModeFutureProof_ChatMode._(super.value, super.name);
+}
+
 class VpcRequestMessage_ScopeHint extends $pb.ProtobufEnum {
   static const VpcRequestMessage_ScopeHint UNKNOWN =
       VpcRequestMessage_ScopeHint._(0, _omitEnumNames ? '' : 'UNKNOWN');
@@ -1440,15 +1463,19 @@ class RequestWelcomeMessageMetadata_WelcomeTrigger extends $pb.ProtobufEnum {
   static const RequestWelcomeMessageMetadata_WelcomeTrigger COMPANION_PAIRING =
       RequestWelcomeMessageMetadata_WelcomeTrigger._(
           1, _omitEnumNames ? '' : 'COMPANION_PAIRING');
+  static const RequestWelcomeMessageMetadata_WelcomeTrigger
+      NON_META_AI_ACTIVATION = RequestWelcomeMessageMetadata_WelcomeTrigger._(
+          2, _omitEnumNames ? '' : 'NON_META_AI_ACTIVATION');
 
   static const $core.List<RequestWelcomeMessageMetadata_WelcomeTrigger> values =
       <RequestWelcomeMessageMetadata_WelcomeTrigger>[
     CHAT_OPEN,
     COMPANION_PAIRING,
+    NON_META_AI_ACTIVATION,
   ];
 
   static final $core.List<RequestWelcomeMessageMetadata_WelcomeTrigger?>
-      _byValue = $pb.ProtobufEnum.$_initByValueList(values, 1);
+      _byValue = $pb.ProtobufEnum.$_initByValueList(values, 2);
   static RequestWelcomeMessageMetadata_WelcomeTrigger? valueOf(
           $core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
@@ -1477,6 +1504,28 @@ class RequestWelcomeMessageMetadata_LocalChatState extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const RequestWelcomeMessageMetadata_LocalChatState._(super.value, super.name);
+}
+
+class ProtocolMessage_MessageEditDisplayType extends $pb.ProtobufEnum {
+  static const ProtocolMessage_MessageEditDisplayType DEFAULT =
+      ProtocolMessage_MessageEditDisplayType._(
+          0, _omitEnumNames ? '' : 'DEFAULT');
+  static const ProtocolMessage_MessageEditDisplayType LINK_PREVIEW_ONLY =
+      ProtocolMessage_MessageEditDisplayType._(
+          1, _omitEnumNames ? '' : 'LINK_PREVIEW_ONLY');
+
+  static const $core.List<ProtocolMessage_MessageEditDisplayType> values =
+      <ProtocolMessage_MessageEditDisplayType>[
+    DEFAULT,
+    LINK_PREVIEW_ONLY,
+  ];
+
+  static final $core.List<ProtocolMessage_MessageEditDisplayType?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 1);
+  static ProtocolMessage_MessageEditDisplayType? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ProtocolMessage_MessageEditDisplayType._(super.value, super.name);
 }
 
 class ProtocolMessage_Type extends $pb.ProtobufEnum {
@@ -1578,6 +1627,11 @@ class ProtocolMessage_Type extends $pb.ProtobufEnum {
           _omitEnumNames ? '' : 'MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION');
   static const ProtocolMessage_Type GROUP_ROOT_KEY_SHARE =
       ProtocolMessage_Type._(44, _omitEnumNames ? '' : 'GROUP_ROOT_KEY_SHARE');
+  static const ProtocolMessage_Type DRAFT_MESSAGE_SYNC =
+      ProtocolMessage_Type._(45, _omitEnumNames ? '' : 'DRAFT_MESSAGE_SYNC');
+  static const ProtocolMessage_Type COMPANION_RECOVERY_KEY_DISTRIBUTION =
+      ProtocolMessage_Type._(
+          46, _omitEnumNames ? '' : 'COMPANION_RECOVERY_KEY_DISTRIBUTION');
 
   static const $core.List<ProtocolMessage_Type> values = <ProtocolMessage_Type>[
     REVOKE,
@@ -1618,10 +1672,12 @@ class ProtocolMessage_Type extends $pb.ProtobufEnum {
     GROUP_ROOT_KEY_REQUEST,
     MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION,
     GROUP_ROOT_KEY_SHARE,
+    DRAFT_MESSAGE_SYNC,
+    COMPANION_RECOVERY_KEY_DISTRIBUTION,
   ];
 
   static final $core.List<ProtocolMessage_Type?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 44);
+      $pb.ProtobufEnum.$_initByValueList(values, 46);
   static ProtocolMessage_Type? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -2145,6 +2201,12 @@ class ContextInfo_PairedMediaType extends $pb.ProtobufEnum {
   static const ContextInfo_PairedMediaType ORIGINAL_IMAGE_CHILD =
       ContextInfo_PairedMediaType._(
           14, _omitEnumNames ? '' : 'ORIGINAL_IMAGE_CHILD');
+  static const ContextInfo_PairedMediaType STREAMED_HEVC_VIDEO_CHILD =
+      ContextInfo_PairedMediaType._(
+          15, _omitEnumNames ? '' : 'STREAMED_HEVC_VIDEO_CHILD');
+  static const ContextInfo_PairedMediaType AVIF_IMAGE_CHILD =
+      ContextInfo_PairedMediaType._(
+          16, _omitEnumNames ? '' : 'AVIF_IMAGE_CHILD');
 
   static const $core.List<ContextInfo_PairedMediaType> values =
       <ContextInfo_PairedMediaType>[
@@ -2163,10 +2225,12 @@ class ContextInfo_PairedMediaType extends $pb.ProtobufEnum {
     STREAMED_VIDEO_CHILD,
     ORIGINAL_VIDEO_CHILD,
     ORIGINAL_IMAGE_CHILD,
+    STREAMED_HEVC_VIDEO_CHILD,
+    AVIF_IMAGE_CHILD,
   ];
 
   static final $core.List<ContextInfo_PairedMediaType?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 14);
+      $pb.ProtobufEnum.$_initByValueList(values, 16);
   static ContextInfo_PairedMediaType? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -2549,6 +2613,12 @@ class MessageAssociation_AssociationType extends $pb.ProtobufEnum {
   static const MessageAssociation_AssociationType ORIGINAL_IMAGE_DUAL_UPLOAD =
       MessageAssociation_AssociationType._(
           24, _omitEnumNames ? '' : 'ORIGINAL_IMAGE_DUAL_UPLOAD');
+  static const MessageAssociation_AssociationType
+      STREAMED_HEVC_VIDEO_DUAL_UPLOAD = MessageAssociation_AssociationType._(
+          25, _omitEnumNames ? '' : 'STREAMED_HEVC_VIDEO_DUAL_UPLOAD');
+  static const MessageAssociation_AssociationType AVIF_IMAGE_DUAL_UPLOAD =
+      MessageAssociation_AssociationType._(
+          26, _omitEnumNames ? '' : 'AVIF_IMAGE_DUAL_UPLOAD');
 
   static const $core.List<MessageAssociation_AssociationType> values =
       <MessageAssociation_AssociationType>[
@@ -2577,10 +2647,12 @@ class MessageAssociation_AssociationType extends $pb.ProtobufEnum {
     STREAMED_HD_VIDEO_DUAL_UPLOAD,
     ORIGINAL_VIDEO_DUAL_UPLOAD,
     ORIGINAL_IMAGE_DUAL_UPLOAD,
+    STREAMED_HEVC_VIDEO_DUAL_UPLOAD,
+    AVIF_IMAGE_DUAL_UPLOAD,
   ];
 
   static final $core.List<MessageAssociation_AssociationType?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 24);
+      $pb.ProtobufEnum.$_initByValueList(values, 26);
   static MessageAssociation_AssociationType? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -2657,6 +2729,37 @@ class InteractiveAnnotation_StatusLinkType extends $pb.ProtobufEnum {
   const InteractiveAnnotation_StatusLinkType._(super.value, super.name);
 }
 
+class StatusPixKey_KeyType extends $pb.ProtobufEnum {
+  static const StatusPixKey_KeyType UNKNOWN =
+      StatusPixKey_KeyType._(0, _omitEnumNames ? '' : 'UNKNOWN');
+  static const StatusPixKey_KeyType CPF =
+      StatusPixKey_KeyType._(1, _omitEnumNames ? '' : 'CPF');
+  static const StatusPixKey_KeyType CNPJ =
+      StatusPixKey_KeyType._(2, _omitEnumNames ? '' : 'CNPJ');
+  static const StatusPixKey_KeyType PHONE =
+      StatusPixKey_KeyType._(3, _omitEnumNames ? '' : 'PHONE');
+  static const StatusPixKey_KeyType EMAIL =
+      StatusPixKey_KeyType._(4, _omitEnumNames ? '' : 'EMAIL');
+  static const StatusPixKey_KeyType EVP =
+      StatusPixKey_KeyType._(5, _omitEnumNames ? '' : 'EVP');
+
+  static const $core.List<StatusPixKey_KeyType> values = <StatusPixKey_KeyType>[
+    UNKNOWN,
+    CPF,
+    CNPJ,
+    PHONE,
+    EMAIL,
+    EVP,
+  ];
+
+  static final $core.List<StatusPixKey_KeyType?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
+  static StatusPixKey_KeyType? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const StatusPixKey_KeyType._(super.value, super.name);
+}
+
 class HydratedTemplateButton_HydratedURLButton_WebviewPresentationType
     extends $pb.ProtobufEnum {
   static const HydratedTemplateButton_HydratedURLButton_WebviewPresentationType
@@ -2688,6 +2791,31 @@ class HydratedTemplateButton_HydratedURLButton_WebviewPresentationType
 
   const HydratedTemplateButton_HydratedURLButton_WebviewPresentationType._(
       super.value, super.name);
+}
+
+class PaymentGift_Occasion extends $pb.ProtobufEnum {
+  static const PaymentGift_Occasion UNKNOWN =
+      PaymentGift_Occasion._(0, _omitEnumNames ? '' : 'UNKNOWN');
+  static const PaymentGift_Occasion BIRTHDAY =
+      PaymentGift_Occasion._(1, _omitEnumNames ? '' : 'BIRTHDAY');
+  static const PaymentGift_Occasion NEW_YEAR =
+      PaymentGift_Occasion._(2, _omitEnumNames ? '' : 'NEW_YEAR');
+  static const PaymentGift_Occasion CHRISTMAS =
+      PaymentGift_Occasion._(3, _omitEnumNames ? '' : 'CHRISTMAS');
+
+  static const $core.List<PaymentGift_Occasion> values = <PaymentGift_Occasion>[
+    UNKNOWN,
+    BIRTHDAY,
+    NEW_YEAR,
+    CHRISTMAS,
+  ];
+
+  static final $core.List<PaymentGift_Occasion?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static PaymentGift_Occasion? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const PaymentGift_Occasion._(super.value, super.name);
 }
 
 class PaymentBackground_Type extends $pb.ProtobufEnum {
@@ -2769,6 +2897,60 @@ class DisappearingMode_Initiator extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const DisappearingMode_Initiator._(super.value, super.name);
+}
+
+class DraftMessageSync_ClearReason extends $pb.ProtobufEnum {
+  static const DraftMessageSync_ClearReason CLEAR_REASON_UNKNOWN =
+      DraftMessageSync_ClearReason._(
+          0, _omitEnumNames ? '' : 'CLEAR_REASON_UNKNOWN');
+  static const DraftMessageSync_ClearReason USER_CLEARED =
+      DraftMessageSync_ClearReason._(1, _omitEnumNames ? '' : 'USER_CLEARED');
+  static const DraftMessageSync_ClearReason SENT =
+      DraftMessageSync_ClearReason._(2, _omitEnumNames ? '' : 'SENT');
+  static const DraftMessageSync_ClearReason CHAT_LOCKED =
+      DraftMessageSync_ClearReason._(3, _omitEnumNames ? '' : 'CHAT_LOCKED');
+  static const DraftMessageSync_ClearReason REPLACED_BY_NON_TEXT =
+      DraftMessageSync_ClearReason._(
+          4, _omitEnumNames ? '' : 'REPLACED_BY_NON_TEXT');
+
+  static const $core.List<DraftMessageSync_ClearReason> values =
+      <DraftMessageSync_ClearReason>[
+    CLEAR_REASON_UNKNOWN,
+    USER_CLEARED,
+    SENT,
+    CHAT_LOCKED,
+    REPLACED_BY_NON_TEXT,
+  ];
+
+  static final $core.List<DraftMessageSync_ClearReason?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static DraftMessageSync_ClearReason? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DraftMessageSync_ClearReason._(super.value, super.name);
+}
+
+class DraftMessageSync_Action extends $pb.ProtobufEnum {
+  static const DraftMessageSync_Action ACTION_UNKNOWN =
+      DraftMessageSync_Action._(0, _omitEnumNames ? '' : 'ACTION_UNKNOWN');
+  static const DraftMessageSync_Action SET =
+      DraftMessageSync_Action._(1, _omitEnumNames ? '' : 'SET');
+  static const DraftMessageSync_Action CLEAR =
+      DraftMessageSync_Action._(2, _omitEnumNames ? '' : 'CLEAR');
+
+  static const $core.List<DraftMessageSync_Action> values =
+      <DraftMessageSync_Action>[
+    ACTION_UNKNOWN,
+    SET,
+    CLEAR,
+  ];
+
+  static final $core.List<DraftMessageSync_Action?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static DraftMessageSync_Action? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const DraftMessageSync_Action._(super.value, super.name);
 }
 
 class ProcessedVideo_VideoQuality extends $pb.ProtobufEnum {

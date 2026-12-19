@@ -6667,6 +6667,129 @@ class BotInterjectionMetadata extends $pb.GeneratedMessage {
   $pb.PbList<$core.String> get foldedPromptMessageIDs => $_getList(1);
 }
 
+class BotResponsePartMetadata extends $pb.GeneratedMessage {
+  factory BotResponsePartMetadata({
+    $core.bool? morePartsExpected,
+  }) {
+    final result = BotResponsePartMetadata._();
+    if (morePartsExpected != null) result.morePartsExpected = morePartsExpected;
+    return result;
+  }
+
+  BotResponsePartMetadata._();
+
+  factory BotResponsePartMetadata.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BotResponsePartMetadata()..mergeFromBuffer(data, registry);
+  factory BotResponsePartMetadata.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BotResponsePartMetadata()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BotResponsePartMetadata',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufsAICommon'),
+      createEmptyInstance: BotResponsePartMetadata.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'morePartsExpected',
+        protoName: 'morePartsExpected')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BotResponsePartMetadata clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BotResponsePartMetadata copyWith(
+          void Function(BotResponsePartMetadata) updates) =>
+      super.copyWith((message) => updates(message as BotResponsePartMetadata))
+          as BotResponsePartMetadata;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use BotResponsePartMetadata() / BotResponsePartMetadata.new instead')
+  static BotResponsePartMetadata create() => BotResponsePartMetadata._();
+  static $pb.GeneratedMessage $_createMessage() => BotResponsePartMetadata._();
+  @$core.override
+  BotResponsePartMetadata createEmptyInstance() => BotResponsePartMetadata._();
+  @$core.pragma('dart2js:noInline')
+  static BotResponsePartMetadata getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BotResponsePartMetadata>(
+          BotResponsePartMetadata.$_createMessage);
+  static BotResponsePartMetadata? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get morePartsExpected => $_getBF(0);
+  @$pb.TagNumber(1)
+  set morePartsExpected($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMorePartsExpected() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMorePartsExpected() => $_clearField(1);
+}
+
+class BotPromptTemplateMetadata extends $pb.GeneratedMessage {
+  factory BotPromptTemplateMetadata({
+    $core.String? promptKey,
+  }) {
+    final result = BotPromptTemplateMetadata._();
+    if (promptKey != null) result.promptKey = promptKey;
+    return result;
+  }
+
+  BotPromptTemplateMetadata._();
+
+  factory BotPromptTemplateMetadata.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BotPromptTemplateMetadata()..mergeFromBuffer(data, registry);
+  factory BotPromptTemplateMetadata.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BotPromptTemplateMetadata()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BotPromptTemplateMetadata',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufsAICommon'),
+      createEmptyInstance: BotPromptTemplateMetadata.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'promptKey', protoName: 'promptKey')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BotPromptTemplateMetadata clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BotPromptTemplateMetadata copyWith(
+          void Function(BotPromptTemplateMetadata) updates) =>
+      super.copyWith((message) => updates(message as BotPromptTemplateMetadata))
+          as BotPromptTemplateMetadata;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use BotPromptTemplateMetadata() / BotPromptTemplateMetadata.new instead')
+  static BotPromptTemplateMetadata create() => BotPromptTemplateMetadata._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      BotPromptTemplateMetadata._();
+  @$core.override
+  BotPromptTemplateMetadata createEmptyInstance() =>
+      BotPromptTemplateMetadata._();
+  @$core.pragma('dart2js:noInline')
+  static BotPromptTemplateMetadata getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BotPromptTemplateMetadata>(
+          BotPromptTemplateMetadata.$_createMessage);
+  static BotPromptTemplateMetadata? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get promptKey => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set promptKey($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPromptKey() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPromptKey() => $_clearField(1);
+}
+
 class BotMetadata extends $pb.GeneratedMessage {
   factory BotMetadata({
     $core.String? personaID,
@@ -6713,6 +6836,8 @@ class BotMetadata extends $pb.GeneratedMessage {
     BotHistoryShareMetadata? botHistoryShareMetadata,
     $core.bool? responseStoppedByUser,
     BotInterjectionMetadata? interjectionMetadata,
+    BotResponsePartMetadata? responsePartMetadata,
+    BotPromptTemplateMetadata? promptTemplateMetadata,
     $core.List<$core.int>? internalMetadata,
   }) {
     final result = BotMetadata._();
@@ -6787,6 +6912,10 @@ class BotMetadata extends $pb.GeneratedMessage {
       result.responseStoppedByUser = responseStoppedByUser;
     if (interjectionMetadata != null)
       result.interjectionMetadata = interjectionMetadata;
+    if (responsePartMetadata != null)
+      result.responsePartMetadata = responsePartMetadata;
+    if (promptTemplateMetadata != null)
+      result.promptTemplateMetadata = promptTemplateMetadata;
     if (internalMetadata != null) result.internalMetadata = internalMetadata;
     return result;
   }
@@ -6946,6 +7075,14 @@ class BotMetadata extends $pb.GeneratedMessage {
         45, _omitFieldNames ? '' : 'interjectionMetadata',
         protoName: 'interjectionMetadata',
         subBuilder: BotInterjectionMetadata.$_createMessage)
+    ..aOM<BotResponsePartMetadata>(
+        46, _omitFieldNames ? '' : 'responsePartMetadata',
+        protoName: 'responsePartMetadata',
+        subBuilder: BotResponsePartMetadata.$_createMessage)
+    ..aOM<BotPromptTemplateMetadata>(
+        47, _omitFieldNames ? '' : 'promptTemplateMetadata',
+        protoName: 'promptTemplateMetadata',
+        subBuilder: BotPromptTemplateMetadata.$_createMessage)
     ..a<$core.List<$core.int>>(
         999, _omitFieldNames ? '' : 'internalMetadata', $pb.PbFieldType.OY,
         protoName: 'internalMetadata')
@@ -7467,12 +7604,36 @@ class BotMetadata extends $pb.GeneratedMessage {
   @$pb.TagNumber(45)
   BotInterjectionMetadata ensureInterjectionMetadata() => $_ensure(43);
 
+  @$pb.TagNumber(46)
+  BotResponsePartMetadata get responsePartMetadata => $_getN(44);
+  @$pb.TagNumber(46)
+  set responsePartMetadata(BotResponsePartMetadata value) =>
+      $_setField(46, value);
+  @$pb.TagNumber(46)
+  $core.bool hasResponsePartMetadata() => $_has(44);
+  @$pb.TagNumber(46)
+  void clearResponsePartMetadata() => $_clearField(46);
+  @$pb.TagNumber(46)
+  BotResponsePartMetadata ensureResponsePartMetadata() => $_ensure(44);
+
+  @$pb.TagNumber(47)
+  BotPromptTemplateMetadata get promptTemplateMetadata => $_getN(45);
+  @$pb.TagNumber(47)
+  set promptTemplateMetadata(BotPromptTemplateMetadata value) =>
+      $_setField(47, value);
+  @$pb.TagNumber(47)
+  $core.bool hasPromptTemplateMetadata() => $_has(45);
+  @$pb.TagNumber(47)
+  void clearPromptTemplateMetadata() => $_clearField(47);
+  @$pb.TagNumber(47)
+  BotPromptTemplateMetadata ensurePromptTemplateMetadata() => $_ensure(45);
+
   @$pb.TagNumber(999)
-  $core.List<$core.int> get internalMetadata => $_getN(44);
+  $core.List<$core.int> get internalMetadata => $_getN(46);
   @$pb.TagNumber(999)
-  set internalMetadata($core.List<$core.int> value) => $_setBytes(44, value);
+  set internalMetadata($core.List<$core.int> value) => $_setBytes(46, value);
   @$pb.TagNumber(999)
-  $core.bool hasInternalMetadata() => $_has(44);
+  $core.bool hasInternalMetadata() => $_has(46);
   @$pb.TagNumber(999)
   void clearInternalMetadata() => $_clearField(999);
 }
@@ -7963,9 +8124,11 @@ class BotMessageSharingInfo extends $pb.GeneratedMessage {
 class AIRichResponseUnifiedResponse extends $pb.GeneratedMessage {
   factory AIRichResponseUnifiedResponse({
     $core.List<$core.int>? data,
+    $core.List<$core.int>? gzipData,
   }) {
     final result = AIRichResponseUnifiedResponse._();
     if (data != null) result.data = data;
+    if (gzipData != null) result.gzipData = gzipData;
     return result;
   }
 
@@ -7985,6 +8148,9 @@ class AIRichResponseUnifiedResponse extends $pb.GeneratedMessage {
       createEmptyInstance: AIRichResponseUnifiedResponse.$_createMessage)
     ..a<$core.List<$core.int>>(
         1, _omitFieldNames ? '' : 'data', $pb.PbFieldType.OY)
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'gzipData', $pb.PbFieldType.OY,
+        protoName: 'gzipData')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -8023,6 +8189,15 @@ class AIRichResponseUnifiedResponse extends $pb.GeneratedMessage {
   $core.bool hasData() => $_has(0);
   @$pb.TagNumber(1)
   void clearData() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get gzipData => $_getN(1);
+  @$pb.TagNumber(2)
+  set gzipData($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasGzipData() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearGzipData() => $_clearField(2);
 }
 
 class AIRegenerateMetadata extends $pb.GeneratedMessage {

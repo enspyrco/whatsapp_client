@@ -473,6 +473,152 @@ class CommunityNestingStateAction extends $pb.GeneratedMessage {
   void clearNestingState() => $_clearField(1);
 }
 
+class ChannelsFolderChatPreferenceAction extends $pb.GeneratedMessage {
+  factory ChannelsFolderChatPreferenceAction({
+    ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference? preference,
+  }) {
+    final result = ChannelsFolderChatPreferenceAction._();
+    if (preference != null) result.preference = preference;
+    return result;
+  }
+
+  ChannelsFolderChatPreferenceAction._();
+
+  factory ChannelsFolderChatPreferenceAction.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChannelsFolderChatPreferenceAction()..mergeFromBuffer(data, registry);
+  factory ChannelsFolderChatPreferenceAction.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChannelsFolderChatPreferenceAction()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChannelsFolderChatPreferenceAction',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufSyncAction'),
+      createEmptyInstance: ChannelsFolderChatPreferenceAction.$_createMessage)
+    ..aE<ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference>(
+        1, _omitFieldNames ? '' : 'preference',
+        enumValues:
+            ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference
+                .values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChannelsFolderChatPreferenceAction clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChannelsFolderChatPreferenceAction copyWith(
+          void Function(ChannelsFolderChatPreferenceAction) updates) =>
+      super.copyWith((message) =>
+              updates(message as ChannelsFolderChatPreferenceAction))
+          as ChannelsFolderChatPreferenceAction;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ChannelsFolderChatPreferenceAction() / ChannelsFolderChatPreferenceAction.new instead')
+  static ChannelsFolderChatPreferenceAction create() =>
+      ChannelsFolderChatPreferenceAction._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ChannelsFolderChatPreferenceAction._();
+  @$core.override
+  ChannelsFolderChatPreferenceAction createEmptyInstance() =>
+      ChannelsFolderChatPreferenceAction._();
+  @$core.pragma('dart2js:noInline')
+  static ChannelsFolderChatPreferenceAction getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChannelsFolderChatPreferenceAction>(
+          ChannelsFolderChatPreferenceAction.$_createMessage);
+  static ChannelsFolderChatPreferenceAction? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference
+      get preference => $_getN(0);
+  @$pb.TagNumber(1)
+  set preference(
+          ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference
+              value) =>
+      $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPreference() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPreference() => $_clearField(1);
+}
+
+class BusinessFolderChatPreferenceAction extends $pb.GeneratedMessage {
+  factory BusinessFolderChatPreferenceAction({
+    BusinessFolderChatPreferenceAction_BusinessFolderChatPreference? preference,
+  }) {
+    final result = BusinessFolderChatPreferenceAction._();
+    if (preference != null) result.preference = preference;
+    return result;
+  }
+
+  BusinessFolderChatPreferenceAction._();
+
+  factory BusinessFolderChatPreferenceAction.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BusinessFolderChatPreferenceAction()..mergeFromBuffer(data, registry);
+  factory BusinessFolderChatPreferenceAction.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BusinessFolderChatPreferenceAction()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BusinessFolderChatPreferenceAction',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufSyncAction'),
+      createEmptyInstance: BusinessFolderChatPreferenceAction.$_createMessage)
+    ..aE<BusinessFolderChatPreferenceAction_BusinessFolderChatPreference>(
+        1, _omitFieldNames ? '' : 'preference',
+        enumValues:
+            BusinessFolderChatPreferenceAction_BusinessFolderChatPreference
+                .values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BusinessFolderChatPreferenceAction clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BusinessFolderChatPreferenceAction copyWith(
+          void Function(BusinessFolderChatPreferenceAction) updates) =>
+      super.copyWith((message) =>
+              updates(message as BusinessFolderChatPreferenceAction))
+          as BusinessFolderChatPreferenceAction;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use BusinessFolderChatPreferenceAction() / BusinessFolderChatPreferenceAction.new instead')
+  static BusinessFolderChatPreferenceAction create() =>
+      BusinessFolderChatPreferenceAction._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      BusinessFolderChatPreferenceAction._();
+  @$core.override
+  BusinessFolderChatPreferenceAction createEmptyInstance() =>
+      BusinessFolderChatPreferenceAction._();
+  @$core.pragma('dart2js:noInline')
+  static BusinessFolderChatPreferenceAction getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BusinessFolderChatPreferenceAction>(
+          BusinessFolderChatPreferenceAction.$_createMessage);
+  static BusinessFolderChatPreferenceAction? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  BusinessFolderChatPreferenceAction_BusinessFolderChatPreference
+      get preference => $_getN(0);
+  @$pb.TagNumber(1)
+  set preference(
+          BusinessFolderChatPreferenceAction_BusinessFolderChatPreference
+              value) =>
+      $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPreference() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPreference() => $_clearField(1);
+}
+
 class GroupHistoryToggleAction extends $pb.GeneratedMessage {
   factory GroupHistoryToggleAction({
     GroupHistoryToggleAction_GroupHistoryToggleMode? groupHistoryToggleMode,
@@ -2920,6 +3066,182 @@ class RecentEmojiWeight extends $pb.GeneratedMessage {
   void clearWeight() => $_clearField(2);
 }
 
+class StickerAudio extends $pb.GeneratedMessage {
+  factory StickerAudio({
+    $core.String? uRL,
+    $core.String? mimetype,
+    $core.List<$core.int>? fileSHA256,
+    $fixnum.Int64? fileLength,
+    $core.int? seconds,
+    $core.List<$core.int>? mediaKey,
+    $core.List<$core.int>? fileEncSHA256,
+    $core.String? directPath,
+    $fixnum.Int64? mediaKeyTimestamp,
+    $core.List<$core.int>? waveform,
+  }) {
+    final result = StickerAudio._();
+    if (uRL != null) result.uRL = uRL;
+    if (mimetype != null) result.mimetype = mimetype;
+    if (fileSHA256 != null) result.fileSHA256 = fileSHA256;
+    if (fileLength != null) result.fileLength = fileLength;
+    if (seconds != null) result.seconds = seconds;
+    if (mediaKey != null) result.mediaKey = mediaKey;
+    if (fileEncSHA256 != null) result.fileEncSHA256 = fileEncSHA256;
+    if (directPath != null) result.directPath = directPath;
+    if (mediaKeyTimestamp != null) result.mediaKeyTimestamp = mediaKeyTimestamp;
+    if (waveform != null) result.waveform = waveform;
+    return result;
+  }
+
+  StickerAudio._();
+
+  factory StickerAudio.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StickerAudio()..mergeFromBuffer(data, registry);
+  factory StickerAudio.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StickerAudio()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'StickerAudio',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufSyncAction'),
+      createEmptyInstance: StickerAudio.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'URL', protoName: 'URL')
+    ..aOS(2, _omitFieldNames ? '' : 'mimetype')
+    ..a<$core.List<$core.int>>(
+        3, _omitFieldNames ? '' : 'fileSHA256', $pb.PbFieldType.OY,
+        protoName: 'fileSHA256')
+    ..a<$fixnum.Int64>(
+        4, _omitFieldNames ? '' : 'fileLength', $pb.PbFieldType.OU6,
+        protoName: 'fileLength', defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(5, _omitFieldNames ? '' : 'seconds', fieldType: $pb.PbFieldType.OU3)
+    ..a<$core.List<$core.int>>(
+        7, _omitFieldNames ? '' : 'mediaKey', $pb.PbFieldType.OY,
+        protoName: 'mediaKey')
+    ..a<$core.List<$core.int>>(
+        8, _omitFieldNames ? '' : 'fileEncSHA256', $pb.PbFieldType.OY,
+        protoName: 'fileEncSHA256')
+    ..aOS(9, _omitFieldNames ? '' : 'directPath', protoName: 'directPath')
+    ..aInt64(10, _omitFieldNames ? '' : 'mediaKeyTimestamp',
+        protoName: 'mediaKeyTimestamp')
+    ..a<$core.List<$core.int>>(
+        19, _omitFieldNames ? '' : 'waveform', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StickerAudio clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StickerAudio copyWith(void Function(StickerAudio) updates) =>
+      super.copyWith((message) => updates(message as StickerAudio))
+          as StickerAudio;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use StickerAudio() / StickerAudio.new instead')
+  static StickerAudio create() => StickerAudio._();
+  static $pb.GeneratedMessage $_createMessage() => StickerAudio._();
+  @$core.override
+  StickerAudio createEmptyInstance() => StickerAudio._();
+  @$core.pragma('dart2js:noInline')
+  static StickerAudio getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<StickerAudio>(
+          StickerAudio.$_createMessage);
+  static StickerAudio? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get uRL => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set uRL($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasURL() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearURL() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get mimetype => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set mimetype($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMimetype() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMimetype() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.List<$core.int> get fileSHA256 => $_getN(2);
+  @$pb.TagNumber(3)
+  set fileSHA256($core.List<$core.int> value) => $_setBytes(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFileSHA256() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFileSHA256() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get fileLength => $_getI64(3);
+  @$pb.TagNumber(4)
+  set fileLength($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFileLength() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFileLength() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get seconds => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set seconds($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSeconds() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSeconds() => $_clearField(5);
+
+  @$pb.TagNumber(7)
+  $core.List<$core.int> get mediaKey => $_getN(5);
+  @$pb.TagNumber(7)
+  set mediaKey($core.List<$core.int> value) => $_setBytes(5, value);
+  @$pb.TagNumber(7)
+  $core.bool hasMediaKey() => $_has(5);
+  @$pb.TagNumber(7)
+  void clearMediaKey() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.List<$core.int> get fileEncSHA256 => $_getN(6);
+  @$pb.TagNumber(8)
+  set fileEncSHA256($core.List<$core.int> value) => $_setBytes(6, value);
+  @$pb.TagNumber(8)
+  $core.bool hasFileEncSHA256() => $_has(6);
+  @$pb.TagNumber(8)
+  void clearFileEncSHA256() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $core.String get directPath => $_getSZ(7);
+  @$pb.TagNumber(9)
+  set directPath($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(9)
+  $core.bool hasDirectPath() => $_has(7);
+  @$pb.TagNumber(9)
+  void clearDirectPath() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $fixnum.Int64 get mediaKeyTimestamp => $_getI64(8);
+  @$pb.TagNumber(10)
+  set mediaKeyTimestamp($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(10)
+  $core.bool hasMediaKeyTimestamp() => $_has(8);
+  @$pb.TagNumber(10)
+  void clearMediaKeyTimestamp() => $_clearField(10);
+
+  @$pb.TagNumber(19)
+  $core.List<$core.int> get waveform => $_getN(9);
+  @$pb.TagNumber(19)
+  set waveform($core.List<$core.int> value) => $_setBytes(9, value);
+  @$pb.TagNumber(19)
+  $core.bool hasWaveform() => $_has(9);
+  @$pb.TagNumber(19)
+  void clearWaveform() => $_clearField(19);
+}
+
 class SyncActionValue extends $pb.GeneratedMessage {
   factory SyncActionValue({
     $fixnum.Int64? timestamp,
@@ -3017,6 +3339,10 @@ class SyncActionValue extends $pb.GeneratedMessage {
     CommunityNestingStateAction? communityNestingStateAction,
     SharedDeviceSecretAction? sharedDeviceSecretAction,
     HatchCVMSecretAction? hatchCvmSecretAction,
+    BusinessFolderChatPreferenceAction? businessFolderChatPreferenceAction,
+    TeeClusterAssignmentAction? teeClusterAssignmentAction,
+    ChannelsFolderChatPreferenceAction? channelsFolderChatPreferenceAction,
+    LabelScheduleAction? labelScheduleAction,
   }) {
     final result = SyncActionValue._();
     if (timestamp != null) result.timestamp = timestamp;
@@ -3175,6 +3501,16 @@ class SyncActionValue extends $pb.GeneratedMessage {
       result.sharedDeviceSecretAction = sharedDeviceSecretAction;
     if (hatchCvmSecretAction != null)
       result.hatchCvmSecretAction = hatchCvmSecretAction;
+    if (businessFolderChatPreferenceAction != null)
+      result.businessFolderChatPreferenceAction =
+          businessFolderChatPreferenceAction;
+    if (teeClusterAssignmentAction != null)
+      result.teeClusterAssignmentAction = teeClusterAssignmentAction;
+    if (channelsFolderChatPreferenceAction != null)
+      result.channelsFolderChatPreferenceAction =
+          channelsFolderChatPreferenceAction;
+    if (labelScheduleAction != null)
+      result.labelScheduleAction = labelScheduleAction;
     return result;
   }
 
@@ -3508,7 +3844,23 @@ class SyncActionValue extends $pb.GeneratedMessage {
     ..aOM<HatchCVMSecretAction>(
         101, _omitFieldNames ? '' : 'hatchCvmSecretAction',
         protoName: 'hatchCvmSecretAction',
-        subBuilder: HatchCVMSecretAction.$_createMessage);
+        subBuilder: HatchCVMSecretAction.$_createMessage)
+    ..aOM<BusinessFolderChatPreferenceAction>(
+        102, _omitFieldNames ? '' : 'businessFolderChatPreferenceAction',
+        protoName: 'businessFolderChatPreferenceAction',
+        subBuilder: BusinessFolderChatPreferenceAction.$_createMessage)
+    ..aOM<TeeClusterAssignmentAction>(
+        103, _omitFieldNames ? '' : 'teeClusterAssignmentAction',
+        protoName: 'teeClusterAssignmentAction',
+        subBuilder: TeeClusterAssignmentAction.$_createMessage)
+    ..aOM<ChannelsFolderChatPreferenceAction>(
+        104, _omitFieldNames ? '' : 'channelsFolderChatPreferenceAction',
+        protoName: 'channelsFolderChatPreferenceAction',
+        subBuilder: ChannelsFolderChatPreferenceAction.$_createMessage)
+    ..aOM<LabelScheduleAction>(
+        105, _omitFieldNames ? '' : 'labelScheduleAction',
+        protoName: 'labelScheduleAction',
+        subBuilder: LabelScheduleAction.$_createMessage);
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   SyncActionValue clone() => deepCopy();
@@ -4631,6 +4983,59 @@ class SyncActionValue extends $pb.GeneratedMessage {
   void clearHatchCvmSecretAction() => $_clearField(101);
   @$pb.TagNumber(101)
   HatchCVMSecretAction ensureHatchCvmSecretAction() => $_ensure(91);
+
+  @$pb.TagNumber(102)
+  BusinessFolderChatPreferenceAction get businessFolderChatPreferenceAction =>
+      $_getN(92);
+  @$pb.TagNumber(102)
+  set businessFolderChatPreferenceAction(
+          BusinessFolderChatPreferenceAction value) =>
+      $_setField(102, value);
+  @$pb.TagNumber(102)
+  $core.bool hasBusinessFolderChatPreferenceAction() => $_has(92);
+  @$pb.TagNumber(102)
+  void clearBusinessFolderChatPreferenceAction() => $_clearField(102);
+  @$pb.TagNumber(102)
+  BusinessFolderChatPreferenceAction
+      ensureBusinessFolderChatPreferenceAction() => $_ensure(92);
+
+  @$pb.TagNumber(103)
+  TeeClusterAssignmentAction get teeClusterAssignmentAction => $_getN(93);
+  @$pb.TagNumber(103)
+  set teeClusterAssignmentAction(TeeClusterAssignmentAction value) =>
+      $_setField(103, value);
+  @$pb.TagNumber(103)
+  $core.bool hasTeeClusterAssignmentAction() => $_has(93);
+  @$pb.TagNumber(103)
+  void clearTeeClusterAssignmentAction() => $_clearField(103);
+  @$pb.TagNumber(103)
+  TeeClusterAssignmentAction ensureTeeClusterAssignmentAction() => $_ensure(93);
+
+  @$pb.TagNumber(104)
+  ChannelsFolderChatPreferenceAction get channelsFolderChatPreferenceAction =>
+      $_getN(94);
+  @$pb.TagNumber(104)
+  set channelsFolderChatPreferenceAction(
+          ChannelsFolderChatPreferenceAction value) =>
+      $_setField(104, value);
+  @$pb.TagNumber(104)
+  $core.bool hasChannelsFolderChatPreferenceAction() => $_has(94);
+  @$pb.TagNumber(104)
+  void clearChannelsFolderChatPreferenceAction() => $_clearField(104);
+  @$pb.TagNumber(104)
+  ChannelsFolderChatPreferenceAction
+      ensureChannelsFolderChatPreferenceAction() => $_ensure(94);
+
+  @$pb.TagNumber(105)
+  LabelScheduleAction get labelScheduleAction => $_getN(95);
+  @$pb.TagNumber(105)
+  set labelScheduleAction(LabelScheduleAction value) => $_setField(105, value);
+  @$pb.TagNumber(105)
+  $core.bool hasLabelScheduleAction() => $_has(95);
+  @$pb.TagNumber(105)
+  void clearLabelScheduleAction() => $_clearField(105);
+  @$pb.TagNumber(105)
+  LabelScheduleAction ensureLabelScheduleAction() => $_ensure(95);
 }
 
 class BBProPendingCustomerBaseAction extends $pb.GeneratedMessage {
@@ -4695,6 +5100,98 @@ class BBProPendingCustomerBaseAction extends $pb.GeneratedMessage {
   $core.bool hasPending() => $_has(0);
   @$pb.TagNumber(1)
   void clearPending() => $_clearField(1);
+}
+
+class TeeClusterAssignmentAction extends $pb.GeneratedMessage {
+  factory TeeClusterAssignmentAction({
+    $core.List<$core.int>? clusterID,
+    $core.List<$core.int>? membershipPublicKey,
+    $core.String? tier,
+  }) {
+    final result = TeeClusterAssignmentAction._();
+    if (clusterID != null) result.clusterID = clusterID;
+    if (membershipPublicKey != null)
+      result.membershipPublicKey = membershipPublicKey;
+    if (tier != null) result.tier = tier;
+    return result;
+  }
+
+  TeeClusterAssignmentAction._();
+
+  factory TeeClusterAssignmentAction.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TeeClusterAssignmentAction()..mergeFromBuffer(data, registry);
+  factory TeeClusterAssignmentAction.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      TeeClusterAssignmentAction()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TeeClusterAssignmentAction',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufSyncAction'),
+      createEmptyInstance: TeeClusterAssignmentAction.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'clusterID', $pb.PbFieldType.OY,
+        protoName: 'clusterID')
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'membershipPublicKey', $pb.PbFieldType.OY,
+        protoName: 'membershipPublicKey')
+    ..aOS(3, _omitFieldNames ? '' : 'tier')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TeeClusterAssignmentAction clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TeeClusterAssignmentAction copyWith(
+          void Function(TeeClusterAssignmentAction) updates) =>
+      super.copyWith(
+              (message) => updates(message as TeeClusterAssignmentAction))
+          as TeeClusterAssignmentAction;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use TeeClusterAssignmentAction() / TeeClusterAssignmentAction.new instead')
+  static TeeClusterAssignmentAction create() => TeeClusterAssignmentAction._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      TeeClusterAssignmentAction._();
+  @$core.override
+  TeeClusterAssignmentAction createEmptyInstance() =>
+      TeeClusterAssignmentAction._();
+  @$core.pragma('dart2js:noInline')
+  static TeeClusterAssignmentAction getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<TeeClusterAssignmentAction>(
+          TeeClusterAssignmentAction.$_createMessage);
+  static TeeClusterAssignmentAction? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get clusterID => $_getN(0);
+  @$pb.TagNumber(1)
+  set clusterID($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasClusterID() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearClusterID() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get membershipPublicKey => $_getN(1);
+  @$pb.TagNumber(2)
+  set membershipPublicKey($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMembershipPublicKey() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMembershipPublicKey() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get tier => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set tier($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTier() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTier() => $_clearField(3);
 }
 
 class BusinessFolderActivationAction extends $pb.GeneratedMessage {
@@ -6548,12 +7045,14 @@ class LidContactAction extends $pb.GeneratedMessage {
     $core.String? firstName,
     $core.String? username,
     $core.String? birthday,
+    $core.int? nonE2EeType,
   }) {
     final result = LidContactAction._();
     if (fullName != null) result.fullName = fullName;
     if (firstName != null) result.firstName = firstName;
     if (username != null) result.username = username;
     if (birthday != null) result.birthday = birthday;
+    if (nonE2EeType != null) result.nonE2EeType = nonE2EeType;
     return result;
   }
 
@@ -6575,6 +7074,7 @@ class LidContactAction extends $pb.GeneratedMessage {
     ..aOS(2, _omitFieldNames ? '' : 'firstName', protoName: 'firstName')
     ..aOS(3, _omitFieldNames ? '' : 'username')
     ..aOS(4, _omitFieldNames ? '' : 'birthday')
+    ..aI(5, _omitFieldNames ? '' : 'nonE2EeType', protoName: 'nonE2EeType')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6634,6 +7134,15 @@ class LidContactAction extends $pb.GeneratedMessage {
   $core.bool hasBirthday() => $_has(3);
   @$pb.TagNumber(4)
   void clearBirthday() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get nonE2EeType => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set nonE2EeType($core.int value) => $_setSignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasNonE2EeType() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearNonE2EeType() => $_clearField(5);
 }
 
 class FavoritesAction_Favorite extends $pb.GeneratedMessage {
@@ -8242,6 +8751,7 @@ class StickerAction extends $pb.GeneratedMessage {
     $core.bool? isLottie,
     $core.String? imageHash,
     $core.bool? isAvatarSticker,
+    StickerAudio? audio,
   }) {
     final result = StickerAction._();
     if (uRL != null) result.uRL = uRL;
@@ -8257,6 +8767,7 @@ class StickerAction extends $pb.GeneratedMessage {
     if (isLottie != null) result.isLottie = isLottie;
     if (imageHash != null) result.imageHash = imageHash;
     if (isAvatarSticker != null) result.isAvatarSticker = isAvatarSticker;
+    if (audio != null) result.audio = audio;
     return result;
   }
 
@@ -8295,6 +8806,8 @@ class StickerAction extends $pb.GeneratedMessage {
     ..aOS(12, _omitFieldNames ? '' : 'imageHash', protoName: 'imageHash')
     ..aOB(13, _omitFieldNames ? '' : 'isAvatarSticker',
         protoName: 'isAvatarSticker')
+    ..aOM<StickerAudio>(14, _omitFieldNames ? '' : 'audio',
+        subBuilder: StickerAudio.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -8435,6 +8948,17 @@ class StickerAction extends $pb.GeneratedMessage {
   $core.bool hasIsAvatarSticker() => $_has(12);
   @$pb.TagNumber(13)
   void clearIsAvatarSticker() => $_clearField(13);
+
+  @$pb.TagNumber(14)
+  StickerAudio get audio => $_getN(13);
+  @$pb.TagNumber(14)
+  set audio(StickerAudio value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasAudio() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearAudio() => $_clearField(14);
+  @$pb.TagNumber(14)
+  StickerAudio ensureAudio() => $_ensure(13);
 }
 
 class RemoveRecentStickerAction extends $pb.GeneratedMessage {
@@ -9232,9 +9756,11 @@ class SyncActionMessageRange extends $pb.GeneratedMessage {
 class UnarchiveChatsSetting extends $pb.GeneratedMessage {
   factory UnarchiveChatsSetting({
     $core.bool? unarchiveChats,
+    $core.bool? unarchiveChannels,
   }) {
     final result = UnarchiveChatsSetting._();
     if (unarchiveChats != null) result.unarchiveChats = unarchiveChats;
+    if (unarchiveChannels != null) result.unarchiveChannels = unarchiveChannels;
     return result;
   }
 
@@ -9254,6 +9780,8 @@ class UnarchiveChatsSetting extends $pb.GeneratedMessage {
       createEmptyInstance: UnarchiveChatsSetting.$_createMessage)
     ..aOB(1, _omitFieldNames ? '' : 'unarchiveChats',
         protoName: 'unarchiveChats')
+    ..aOB(2, _omitFieldNames ? '' : 'unarchiveChannels',
+        protoName: 'unarchiveChannels')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -9288,6 +9816,15 @@ class UnarchiveChatsSetting extends $pb.GeneratedMessage {
   $core.bool hasUnarchiveChats() => $_has(0);
   @$pb.TagNumber(1)
   void clearUnarchiveChats() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get unarchiveChannels => $_getBF(1);
+  @$pb.TagNumber(2)
+  set unarchiveChannels($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasUnarchiveChannels() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearUnarchiveChannels() => $_clearField(2);
 }
 
 class DeleteChatAction extends $pb.GeneratedMessage {
@@ -10199,6 +10736,214 @@ class MuteAction extends $pb.GeneratedMessage {
   void clearMuteEveryoneMentionEndTimestamp() => $_clearField(4);
 }
 
+class LabelScheduleAction_ScheduleWindow extends $pb.GeneratedMessage {
+  factory LabelScheduleAction_ScheduleWindow({
+    $core.int? days,
+    $core.int? startMinutes,
+    $core.int? endMinutes,
+  }) {
+    final result = LabelScheduleAction_ScheduleWindow._();
+    if (days != null) result.days = days;
+    if (startMinutes != null) result.startMinutes = startMinutes;
+    if (endMinutes != null) result.endMinutes = endMinutes;
+    return result;
+  }
+
+  LabelScheduleAction_ScheduleWindow._();
+
+  factory LabelScheduleAction_ScheduleWindow.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LabelScheduleAction_ScheduleWindow()..mergeFromBuffer(data, registry);
+  factory LabelScheduleAction_ScheduleWindow.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LabelScheduleAction_ScheduleWindow()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LabelScheduleAction.ScheduleWindow',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufSyncAction'),
+      createEmptyInstance: LabelScheduleAction_ScheduleWindow.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'days')
+    ..aI(2, _omitFieldNames ? '' : 'startMinutes', protoName: 'startMinutes')
+    ..aI(3, _omitFieldNames ? '' : 'endMinutes', protoName: 'endMinutes')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LabelScheduleAction_ScheduleWindow clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LabelScheduleAction_ScheduleWindow copyWith(
+          void Function(LabelScheduleAction_ScheduleWindow) updates) =>
+      super.copyWith((message) =>
+              updates(message as LabelScheduleAction_ScheduleWindow))
+          as LabelScheduleAction_ScheduleWindow;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use LabelScheduleAction_ScheduleWindow() / LabelScheduleAction_ScheduleWindow.new instead')
+  static LabelScheduleAction_ScheduleWindow create() =>
+      LabelScheduleAction_ScheduleWindow._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      LabelScheduleAction_ScheduleWindow._();
+  @$core.override
+  LabelScheduleAction_ScheduleWindow createEmptyInstance() =>
+      LabelScheduleAction_ScheduleWindow._();
+  @$core.pragma('dart2js:noInline')
+  static LabelScheduleAction_ScheduleWindow getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LabelScheduleAction_ScheduleWindow>(
+          LabelScheduleAction_ScheduleWindow.$_createMessage);
+  static LabelScheduleAction_ScheduleWindow? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get days => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set days($core.int value) => $_setSignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasDays() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearDays() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get startMinutes => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set startMinutes($core.int value) => $_setSignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasStartMinutes() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearStartMinutes() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get endMinutes => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set endMinutes($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasEndMinutes() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearEndMinutes() => $_clearField(3);
+}
+
+class LabelScheduleAction extends $pb.GeneratedMessage {
+  factory LabelScheduleAction({
+    $core.bool? notificationScheduleEnabled,
+    $core.Iterable<LabelScheduleAction_ScheduleWindow>? windows,
+    $core.bool? muteOutside,
+    $core.bool? hideOutside,
+    $fixnum.Int64? unmutedUntilMS,
+    $fixnum.Int64? unhiddenUntilMS,
+  }) {
+    final result = LabelScheduleAction._();
+    if (notificationScheduleEnabled != null)
+      result.notificationScheduleEnabled = notificationScheduleEnabled;
+    if (windows != null) result.windows.addAll(windows);
+    if (muteOutside != null) result.muteOutside = muteOutside;
+    if (hideOutside != null) result.hideOutside = hideOutside;
+    if (unmutedUntilMS != null) result.unmutedUntilMS = unmutedUntilMS;
+    if (unhiddenUntilMS != null) result.unhiddenUntilMS = unhiddenUntilMS;
+    return result;
+  }
+
+  LabelScheduleAction._();
+
+  factory LabelScheduleAction.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LabelScheduleAction()..mergeFromBuffer(data, registry);
+  factory LabelScheduleAction.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LabelScheduleAction()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LabelScheduleAction',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufSyncAction'),
+      createEmptyInstance: LabelScheduleAction.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'notificationScheduleEnabled',
+        protoName: 'notificationScheduleEnabled')
+    ..pPM<LabelScheduleAction_ScheduleWindow>(
+        2, _omitFieldNames ? '' : 'windows',
+        subBuilder: LabelScheduleAction_ScheduleWindow.$_createMessage)
+    ..aOB(3, _omitFieldNames ? '' : 'muteOutside', protoName: 'muteOutside')
+    ..aOB(4, _omitFieldNames ? '' : 'hideOutside', protoName: 'hideOutside')
+    ..aInt64(5, _omitFieldNames ? '' : 'unmutedUntilMS',
+        protoName: 'unmutedUntilMS')
+    ..aInt64(6, _omitFieldNames ? '' : 'unhiddenUntilMS',
+        protoName: 'unhiddenUntilMS')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LabelScheduleAction clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LabelScheduleAction copyWith(void Function(LabelScheduleAction) updates) =>
+      super.copyWith((message) => updates(message as LabelScheduleAction))
+          as LabelScheduleAction;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use LabelScheduleAction() / LabelScheduleAction.new instead')
+  static LabelScheduleAction create() => LabelScheduleAction._();
+  static $pb.GeneratedMessage $_createMessage() => LabelScheduleAction._();
+  @$core.override
+  LabelScheduleAction createEmptyInstance() => LabelScheduleAction._();
+  @$core.pragma('dart2js:noInline')
+  static LabelScheduleAction getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LabelScheduleAction>(
+          LabelScheduleAction.$_createMessage);
+  static LabelScheduleAction? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get notificationScheduleEnabled => $_getBF(0);
+  @$pb.TagNumber(1)
+  set notificationScheduleEnabled($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasNotificationScheduleEnabled() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearNotificationScheduleEnabled() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<LabelScheduleAction_ScheduleWindow> get windows => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $core.bool get muteOutside => $_getBF(2);
+  @$pb.TagNumber(3)
+  set muteOutside($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMuteOutside() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMuteOutside() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get hideOutside => $_getBF(3);
+  @$pb.TagNumber(4)
+  set hideOutside($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasHideOutside() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearHideOutside() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get unmutedUntilMS => $_getI64(4);
+  @$pb.TagNumber(5)
+  set unmutedUntilMS($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasUnmutedUntilMS() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearUnmutedUntilMS() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get unhiddenUntilMS => $_getI64(5);
+  @$pb.TagNumber(6)
+  set unhiddenUntilMS($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasUnhiddenUntilMS() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearUnhiddenUntilMS() => $_clearField(6);
+}
+
 class SharedDeviceSecretAction extends $pb.GeneratedMessage {
   factory SharedDeviceSecretAction({
     $core.List<$core.int>? secret,
@@ -10346,6 +11091,7 @@ class ContactAction extends $pb.GeneratedMessage {
     $core.String? pnJID,
     $core.String? username,
     $core.String? birthday,
+    $core.int? nonE2EeType,
   }) {
     final result = ContactAction._();
     if (fullName != null) result.fullName = fullName;
@@ -10356,6 +11102,7 @@ class ContactAction extends $pb.GeneratedMessage {
     if (pnJID != null) result.pnJID = pnJID;
     if (username != null) result.username = username;
     if (birthday != null) result.birthday = birthday;
+    if (nonE2EeType != null) result.nonE2EeType = nonE2EeType;
     return result;
   }
 
@@ -10381,6 +11128,7 @@ class ContactAction extends $pb.GeneratedMessage {
     ..aOS(5, _omitFieldNames ? '' : 'pnJID', protoName: 'pnJID')
     ..aOS(6, _omitFieldNames ? '' : 'username')
     ..aOS(7, _omitFieldNames ? '' : 'birthday')
+    ..aI(8, _omitFieldNames ? '' : 'nonE2EeType', protoName: 'nonE2EeType')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -10467,6 +11215,15 @@ class ContactAction extends $pb.GeneratedMessage {
   $core.bool hasBirthday() => $_has(6);
   @$pb.TagNumber(7)
   void clearBirthday() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get nonE2EeType => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set nonE2EeType($core.int value) => $_setSignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasNonE2EeType() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearNonE2EeType() => $_clearField(8);
 }
 
 class StarAction extends $pb.GeneratedMessage {

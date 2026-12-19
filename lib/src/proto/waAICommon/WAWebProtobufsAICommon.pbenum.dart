@@ -1033,6 +1033,57 @@ class BotCapabilityMetadata_BotCapabilityType extends $pb.ProtobufEnum {
       RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH =
       BotCapabilityMetadata_BotCapabilityType._(
           89, _omitEnumNames ? '' : 'RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH');
+  static const BotCapabilityMetadata_BotCapabilityType
+      AI_MUSE_JARVIS_ENVELOPE_GZIP_ENABLED =
+      BotCapabilityMetadata_BotCapabilityType._(
+          90, _omitEnumNames ? '' : 'AI_MUSE_JARVIS_ENVELOPE_GZIP_ENABLED');
+  static const BotCapabilityMetadata_BotCapabilityType
+      AI_RICH_RESPONSE_INLINE_MEDIA_LIGHTBOX_ENABLED =
+      BotCapabilityMetadata_BotCapabilityType._(
+          91,
+          _omitEnumNames
+              ? ''
+              : 'AI_RICH_RESPONSE_INLINE_MEDIA_LIGHTBOX_ENABLED');
+  static const BotCapabilityMetadata_BotCapabilityType HATCH_DEVICE_NODE_HOST =
+      BotCapabilityMetadata_BotCapabilityType._(
+          92, _omitEnumNames ? '' : 'HATCH_DEVICE_NODE_HOST');
+  static const BotCapabilityMetadata_BotCapabilityType
+      AI_MUSE_JARVIS_PAYLOAD_GZIP_ENABLED =
+      BotCapabilityMetadata_BotCapabilityType._(
+          93, _omitEnumNames ? '' : 'AI_MUSE_JARVIS_PAYLOAD_GZIP_ENABLED');
+  static const BotCapabilityMetadata_BotCapabilityType
+      AI_RICH_RESPONSE_A2UI_CARDS_ENABLED =
+      BotCapabilityMetadata_BotCapabilityType._(
+          94, _omitEnumNames ? '' : 'AI_RICH_RESPONSE_A2UI_CARDS_ENABLED');
+  static const BotCapabilityMetadata_BotCapabilityType
+      AI_RICH_RESPONSE_READ_ALOUD_LENGTH_APPROXIMATION_ENABLED =
+      BotCapabilityMetadata_BotCapabilityType._(
+          95,
+          _omitEnumNames
+              ? ''
+              : 'AI_RICH_RESPONSE_READ_ALOUD_LENGTH_APPROXIMATION_ENABLED');
+  static const BotCapabilityMetadata_BotCapabilityType
+      AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED =
+      BotCapabilityMetadata_BotCapabilityType._(
+          96,
+          _omitEnumNames
+              ? ''
+              : 'AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED');
+  static const BotCapabilityMetadata_BotCapabilityType
+      RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING =
+      BotCapabilityMetadata_BotCapabilityType._(
+          97,
+          _omitEnumNames
+              ? ''
+              : 'RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING');
+  static const BotCapabilityMetadata_BotCapabilityType
+      AI_MUSE_WALLET_SETUP_UR_ENABLED =
+      BotCapabilityMetadata_BotCapabilityType._(
+          98, _omitEnumNames ? '' : 'AI_MUSE_WALLET_SETUP_UR_ENABLED');
+  static const BotCapabilityMetadata_BotCapabilityType
+      AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED =
+      BotCapabilityMetadata_BotCapabilityType._(
+          99, _omitEnumNames ? '' : 'AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED');
 
   static const $core.List<BotCapabilityMetadata_BotCapabilityType> values =
       <BotCapabilityMetadata_BotCapabilityType>[
@@ -1126,10 +1177,20 @@ class BotCapabilityMetadata_BotCapabilityType extends $pb.ProtobufEnum {
     AI_RICH_RESPONSE_READ_ALOUD_ENABLED,
     AI_RICH_RESPONSE_ITEM_LISTS_ENABLED,
     RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH,
+    AI_MUSE_JARVIS_ENVELOPE_GZIP_ENABLED,
+    AI_RICH_RESPONSE_INLINE_MEDIA_LIGHTBOX_ENABLED,
+    HATCH_DEVICE_NODE_HOST,
+    AI_MUSE_JARVIS_PAYLOAD_GZIP_ENABLED,
+    AI_RICH_RESPONSE_A2UI_CARDS_ENABLED,
+    AI_RICH_RESPONSE_READ_ALOUD_LENGTH_APPROXIMATION_ENABLED,
+    AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED,
+    RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING,
+    AI_MUSE_WALLET_SETUP_UR_ENABLED,
+    AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED,
   ];
 
   static final $core.List<BotCapabilityMetadata_BotCapabilityType?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 89);
+      $pb.ProtobufEnum.$_initByValueList(values, 99);
   static BotCapabilityMetadata_BotCapabilityType? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

@@ -192,6 +192,29 @@ class Conversation_EndOfHistoryTransferType extends $pb.ProtobufEnum {
   const Conversation_EndOfHistoryTransferType._(super.value, super.name);
 }
 
+class GroupRootKey_KeySource extends $pb.ProtobufEnum {
+  static const GroupRootKey_KeySource UNKNOWN =
+      GroupRootKey_KeySource._(0, _omitEnumNames ? '' : 'UNKNOWN');
+  static const GroupRootKey_KeySource TRUSTED =
+      GroupRootKey_KeySource._(1, _omitEnumNames ? '' : 'TRUSTED');
+  static const GroupRootKey_KeySource MEMBER =
+      GroupRootKey_KeySource._(2, _omitEnumNames ? '' : 'MEMBER');
+
+  static const $core.List<GroupRootKey_KeySource> values =
+      <GroupRootKey_KeySource>[
+    UNKNOWN,
+    TRUSTED,
+    MEMBER,
+  ];
+
+  static final $core.List<GroupRootKey_KeySource?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static GroupRootKey_KeySource? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const GroupRootKey_KeySource._(super.value, super.name);
+}
+
 class Account_PnLearnState extends $pb.ProtobufEnum {
   static const Account_PnLearnState UNSET =
       Account_PnLearnState._(0, _omitEnumNames ? '' : 'UNSET');

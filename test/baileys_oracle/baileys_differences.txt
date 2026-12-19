@@ -2,17 +2,30 @@ WACommon.Command: no such type
 WACommon.Mention: no such type
 WACommon.MessageText: no such type
 WACommon.SubProtocol: no such type
+WAWebProtobufSyncAction.ChannelsFolderChatPreferenceAction: no such type
 WAWebProtobufSyncAction.LabelReorderingAction.sortedLabelIDs#1: packed
+WAWebProtobufSyncAction.LabelScheduleAction.ScheduleWindow: no such type
+WAWebProtobufSyncAction.LabelScheduleAction: no such type
 WAWebProtobufSyncAction.StatusPrivacyAction.modes#6: packed
+WAWebProtobufSyncAction.SyncActionValue.channelsFolderChatPreferenceAction#104: dropped
+WAWebProtobufSyncAction.SyncActionValue.labelScheduleAction#105: dropped
+WAWebProtobufSyncAction.SyncActionValue.teeClusterAssignmentAction#103: dropped
+WAWebProtobufSyncAction.TeeClusterAssignmentAction: no such type
+WAWebProtobufsAICommon.BotCapabilityMetadata.capabilities#1: Baileys reads n:98.0 for s:AI_MUSE_WALLET_SETUP_UR_ENABLED
+WAWebProtobufsAICommon.BotCapabilityMetadata.capabilities#1: Baileys reads n:99.0 for s:AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED
 WAWebProtobufsAICommon.BotCapabilityMetadata.capabilities#1: packed
+WAWebProtobufsAICommon.BotMetadata.promptTemplateMetadata#47: dropped
+WAWebProtobufsAICommon.BotMetadata.responsePartMetadata#46: dropped
 WAWebProtobufsAICommon.BotModeSelectionMetadata.mode#1: packed
 WAWebProtobufsAICommon.BotModeSelectionMetadata.overrideMode#2: packed
+WAWebProtobufsAICommon.BotPromptTemplateMetadata: no such type
+WAWebProtobufsAICommon.BotResponsePartMetadata: no such type
+WAWebProtobufsDeviceCapabilities.DeviceCapabilities.NewsletterChatsMigration.channelsFolder#4: dropped
 WAWebProtobufsDeviceCapabilities.DeviceCapabilities.ReverseHistorySync.enabledProducts#1: packed
-WAWebProtobufsE2E.GroupRootKeyShareEntry.expiryTimestampMS#3: dropped
+WAWebProtobufsE2E.ContextInfo.pairedMediaType#59: Baileys reads n:16.0 for s:AVIF_IMAGE_CHILD
 WAWebProtobufsE2E.ImageMessage.scanLengths#22: packed
 WAWebProtobufsE2E.KeepInChatMessage.keepType#2: Baileys reads s:UNKNOWN for s:UNKNOWN_KEEP_TYPE
-WAWebProtobufsE2E.MessageContextInfo.lightE2Ee#22: dropped
+WAWebProtobufsE2E.MessageAssociation.associationType#1: Baileys reads n:26.0 for s:AVIF_IMAGE_DUAL_UPLOAD
 WAWebProtobufsE2E.PollCreationMessage.pollContentType#6: Baileys reads s:UNKNOWN for s:UNKNOWN_POLL_CONTENT_TYPE
-WAWebProtobufsE2E.VpcRequestMessage.requestID#2: dropped
 WAWebProtobufsWa6.ClientPayload.shards#14: packed
 WAWebProtobufsWeb.KeepInChat.keepType#1: Baileys reads s:UNKNOWN for s:UNKNOWN_KEEP_TYPE
