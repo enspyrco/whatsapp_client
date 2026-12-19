@@ -532,6 +532,14 @@ class ClientPayload_UserAgent_Platform extends $pb.ProtobufEnum {
   static const ClientPayload_UserAgent_Platform AUTOMOTIVE =
       ClientPayload_UserAgent_Platform._(
           41, _omitEnumNames ? '' : 'AUTOMOTIVE');
+  static const ClientPayload_UserAgent_Platform WAIL_ALEXA =
+      ClientPayload_UserAgent_Platform._(
+          42, _omitEnumNames ? '' : 'WAIL_ALEXA');
+  static const ClientPayload_UserAgent_Platform WAIL_WAI =
+      ClientPayload_UserAgent_Platform._(43, _omitEnumNames ? '' : 'WAIL_WAI');
+  static const ClientPayload_UserAgent_Platform WAIL_WINDOWS =
+      ClientPayload_UserAgent_Platform._(
+          44, _omitEnumNames ? '' : 'WAIL_WINDOWS');
 
   static const $core.List<ClientPayload_UserAgent_Platform> values =
       <ClientPayload_UserAgent_Platform>[
@@ -577,10 +585,13 @@ class ClientPayload_UserAgent_Platform extends $pb.ProtobufEnum {
     WORK_ANDROID,
     WORK_IOS,
     AUTOMOTIVE,
+    WAIL_ALEXA,
+    WAIL_WAI,
+    WAIL_WINDOWS,
   ];
 
   static final $core.List<ClientPayload_UserAgent_Platform?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 41);
+      $pb.ProtobufEnum.$_initByValueList(values, 44);
   static ClientPayload_UserAgent_Platform? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

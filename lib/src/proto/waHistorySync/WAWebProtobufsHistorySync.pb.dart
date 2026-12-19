@@ -52,6 +52,7 @@ class HistorySync extends $pb.GeneratedMessage {
     $core.Iterable<StickerMetadata>? favoriteStickers,
     OmittedConversationMetadata? omittedConversationMetadata,
     $core.String? omittedConversationMetadataSnapshotID,
+    $core.List<$core.int>? spieKey,
   }) {
     final result = HistorySync._();
     if (syncType != null) result.syncType = syncType;
@@ -90,6 +91,7 @@ class HistorySync extends $pb.GeneratedMessage {
     if (omittedConversationMetadataSnapshotID != null)
       result.omittedConversationMetadataSnapshotID =
           omittedConversationMetadataSnapshotID;
+    if (spieKey != null) result.spieKey = spieKey;
     return result;
   }
 
@@ -169,7 +171,10 @@ class HistorySync extends $pb.GeneratedMessage {
         protoName: 'omittedConversationMetadata',
         subBuilder: OmittedConversationMetadata.$_createMessage)
     ..aOS(26, _omitFieldNames ? '' : 'omittedConversationMetadataSnapshotID',
-        protoName: 'omittedConversationMetadataSnapshotID');
+        protoName: 'omittedConversationMetadataSnapshotID')
+    ..a<$core.List<$core.int>>(
+        27, _omitFieldNames ? '' : 'spieKey', $pb.PbFieldType.OY,
+        protoName: 'spieKey');
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   HistorySync clone() => deepCopy();
@@ -349,6 +354,15 @@ class HistorySync extends $pb.GeneratedMessage {
   $core.bool hasOmittedConversationMetadataSnapshotID() => $_has(22);
   @$pb.TagNumber(26)
   void clearOmittedConversationMetadataSnapshotID() => $_clearField(26);
+
+  @$pb.TagNumber(27)
+  $core.List<$core.int> get spieKey => $_getN(23);
+  @$pb.TagNumber(27)
+  set spieKey($core.List<$core.int> value) => $_setBytes(23, value);
+  @$pb.TagNumber(27)
+  $core.bool hasSpieKey() => $_has(23);
+  @$pb.TagNumber(27)
+  void clearSpieKey() => $_clearField(27);
 }
 
 class Conversation extends $pb.GeneratedMessage {
@@ -422,6 +436,8 @@ class Conversation extends $pb.GeneratedMessage {
     $core.bool? isWorkGroup,
     $core.int? nonE2EeType,
     $5.NonE2EEAttestation_AccountType? contactAccountEncryptionAttestationType,
+    $core.int? unreadReplyToMyMessageCount,
+    ConversationDraft? draft,
   }) {
     final result = Conversation._();
     if (iD != null) result.iD = iD;
@@ -516,6 +532,9 @@ class Conversation extends $pb.GeneratedMessage {
     if (contactAccountEncryptionAttestationType != null)
       result.contactAccountEncryptionAttestationType =
           contactAccountEncryptionAttestationType;
+    if (unreadReplyToMyMessageCount != null)
+      result.unreadReplyToMyMessageCount = unreadReplyToMyMessageCount;
+    if (draft != null) result.draft = draft;
     return result;
   }
 
@@ -668,7 +687,12 @@ class Conversation extends $pb.GeneratedMessage {
     ..aE<$5.NonE2EEAttestation_AccountType>(
         69, _omitFieldNames ? '' : 'contactAccountEncryptionAttestationType',
         protoName: 'contactAccountEncryptionAttestationType',
-        enumValues: $5.NonE2EEAttestation_AccountType.values);
+        enumValues: $5.NonE2EEAttestation_AccountType.values)
+    ..aI(70, _omitFieldNames ? '' : 'unreadReplyToMyMessageCount',
+        protoName: 'unreadReplyToMyMessageCount',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aOM<ConversationDraft>(71, _omitFieldNames ? '' : 'draft',
+        subBuilder: ConversationDraft.$_createMessage);
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   Conversation clone() => deepCopy();
@@ -1313,6 +1337,138 @@ class Conversation extends $pb.GeneratedMessage {
   $core.bool hasContactAccountEncryptionAttestationType() => $_has(68);
   @$pb.TagNumber(69)
   void clearContactAccountEncryptionAttestationType() => $_clearField(69);
+
+  @$pb.TagNumber(70)
+  $core.int get unreadReplyToMyMessageCount => $_getIZ(69);
+  @$pb.TagNumber(70)
+  set unreadReplyToMyMessageCount($core.int value) =>
+      $_setUnsignedInt32(69, value);
+  @$pb.TagNumber(70)
+  $core.bool hasUnreadReplyToMyMessageCount() => $_has(69);
+  @$pb.TagNumber(70)
+  void clearUnreadReplyToMyMessageCount() => $_clearField(70);
+
+  @$pb.TagNumber(71)
+  ConversationDraft get draft => $_getN(70);
+  @$pb.TagNumber(71)
+  set draft(ConversationDraft value) => $_setField(71, value);
+  @$pb.TagNumber(71)
+  $core.bool hasDraft() => $_has(70);
+  @$pb.TagNumber(71)
+  void clearDraft() => $_clearField(71);
+  @$pb.TagNumber(71)
+  ConversationDraft ensureDraft() => $_ensure(70);
+}
+
+class GroupRootKey extends $pb.GeneratedMessage {
+  factory GroupRootKey({
+    $core.String? keyID,
+    $core.List<$core.int>? rootKey,
+    $core.bool? isCurrent,
+    $fixnum.Int64? createdTimestampMS,
+    GroupRootKey_KeySource? keySource,
+  }) {
+    final result = GroupRootKey._();
+    if (keyID != null) result.keyID = keyID;
+    if (rootKey != null) result.rootKey = rootKey;
+    if (isCurrent != null) result.isCurrent = isCurrent;
+    if (createdTimestampMS != null)
+      result.createdTimestampMS = createdTimestampMS;
+    if (keySource != null) result.keySource = keySource;
+    return result;
+  }
+
+  GroupRootKey._();
+
+  factory GroupRootKey.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GroupRootKey()..mergeFromBuffer(data, registry);
+  factory GroupRootKey.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      GroupRootKey()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'GroupRootKey',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufsHistorySync'),
+      createEmptyInstance: GroupRootKey.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'keyID', protoName: 'keyID')
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'rootKey', $pb.PbFieldType.OY,
+        protoName: 'rootKey')
+    ..aOB(3, _omitFieldNames ? '' : 'isCurrent', protoName: 'isCurrent')
+    ..aInt64(4, _omitFieldNames ? '' : 'createdTimestampMS',
+        protoName: 'createdTimestampMS')
+    ..aE<GroupRootKey_KeySource>(5, _omitFieldNames ? '' : 'keySource',
+        protoName: 'keySource', enumValues: GroupRootKey_KeySource.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupRootKey clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  GroupRootKey copyWith(void Function(GroupRootKey) updates) =>
+      super.copyWith((message) => updates(message as GroupRootKey))
+          as GroupRootKey;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GroupRootKey() / GroupRootKey.new instead')
+  static GroupRootKey create() => GroupRootKey._();
+  static $pb.GeneratedMessage $_createMessage() => GroupRootKey._();
+  @$core.override
+  GroupRootKey createEmptyInstance() => GroupRootKey._();
+  @$core.pragma('dart2js:noInline')
+  static GroupRootKey getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GroupRootKey>(
+          GroupRootKey.$_createMessage);
+  static GroupRootKey? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get keyID => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set keyID($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKeyID() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKeyID() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get rootKey => $_getN(1);
+  @$pb.TagNumber(2)
+  set rootKey($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRootKey() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRootKey() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get isCurrent => $_getBF(2);
+  @$pb.TagNumber(3)
+  set isCurrent($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasIsCurrent() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearIsCurrent() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get createdTimestampMS => $_getI64(3);
+  @$pb.TagNumber(4)
+  set createdTimestampMS($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCreatedTimestampMS() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCreatedTimestampMS() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  GroupRootKey_KeySource get keySource => $_getN(4);
+  @$pb.TagNumber(5)
+  set keySource(GroupRootKey_KeySource value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasKeySource() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearKeySource() => $_clearField(5);
 }
 
 class Account extends $pb.GeneratedMessage {
@@ -1790,88 +1946,90 @@ class IdentityVerificationState extends $pb.GeneratedMessage {
   void clearActionSeq() => $_clearField(2);
 }
 
-class GroupRootKey extends $pb.GeneratedMessage {
-  factory GroupRootKey({
-    $core.String? keyID,
-    $core.List<$core.int>? rootKey,
-    $core.bool? isCurrent,
+class ConversationDraft extends $pb.GeneratedMessage {
+  factory ConversationDraft({
+    $2.Message? content,
+    $fixnum.Int64? editTimestampMS,
+    $core.int? editorDeviceID,
   }) {
-    final result = GroupRootKey._();
-    if (keyID != null) result.keyID = keyID;
-    if (rootKey != null) result.rootKey = rootKey;
-    if (isCurrent != null) result.isCurrent = isCurrent;
+    final result = ConversationDraft._();
+    if (content != null) result.content = content;
+    if (editTimestampMS != null) result.editTimestampMS = editTimestampMS;
+    if (editorDeviceID != null) result.editorDeviceID = editorDeviceID;
     return result;
   }
 
-  GroupRootKey._();
+  ConversationDraft._();
 
-  factory GroupRootKey.fromBuffer($core.List<$core.int> data,
+  factory ConversationDraft.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      GroupRootKey()..mergeFromBuffer(data, registry);
-  factory GroupRootKey.fromJson($core.String json,
+      ConversationDraft()..mergeFromBuffer(data, registry);
+  factory ConversationDraft.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      GroupRootKey()..mergeFromJson(json, registry);
+      ConversationDraft()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
-      _omitMessageNames ? '' : 'GroupRootKey',
+      _omitMessageNames ? '' : 'ConversationDraft',
       package: const $pb.PackageName(
           _omitMessageNames ? '' : 'WAWebProtobufsHistorySync'),
-      createEmptyInstance: GroupRootKey.$_createMessage)
-    ..aOS(1, _omitFieldNames ? '' : 'keyID', protoName: 'keyID')
-    ..a<$core.List<$core.int>>(
-        2, _omitFieldNames ? '' : 'rootKey', $pb.PbFieldType.OY,
-        protoName: 'rootKey')
-    ..aOB(3, _omitFieldNames ? '' : 'isCurrent', protoName: 'isCurrent')
-    ..hasRequiredFields = false;
+      createEmptyInstance: ConversationDraft.$_createMessage)
+    ..aOM<$2.Message>(1, _omitFieldNames ? '' : 'content',
+        subBuilder: $2.Message.$_createMessage)
+    ..aInt64(2, _omitFieldNames ? '' : 'editTimestampMS',
+        protoName: 'editTimestampMS')
+    ..aI(3, _omitFieldNames ? '' : 'editorDeviceID',
+        protoName: 'editorDeviceID', fieldType: $pb.PbFieldType.OU3);
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  GroupRootKey clone() => deepCopy();
+  ConversationDraft clone() => deepCopy();
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
-  GroupRootKey copyWith(void Function(GroupRootKey) updates) =>
-      super.copyWith((message) => updates(message as GroupRootKey))
-          as GroupRootKey;
+  ConversationDraft copyWith(void Function(ConversationDraft) updates) =>
+      super.copyWith((message) => updates(message as ConversationDraft))
+          as ConversationDraft;
 
   @$core.override
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
-  @$core.Deprecated('Use GroupRootKey() / GroupRootKey.new instead')
-  static GroupRootKey create() => GroupRootKey._();
-  static $pb.GeneratedMessage $_createMessage() => GroupRootKey._();
+  @$core.Deprecated('Use ConversationDraft() / ConversationDraft.new instead')
+  static ConversationDraft create() => ConversationDraft._();
+  static $pb.GeneratedMessage $_createMessage() => ConversationDraft._();
   @$core.override
-  GroupRootKey createEmptyInstance() => GroupRootKey._();
+  ConversationDraft createEmptyInstance() => ConversationDraft._();
   @$core.pragma('dart2js:noInline')
-  static GroupRootKey getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GroupRootKey>(
-          GroupRootKey.$_createMessage);
-  static GroupRootKey? _defaultInstance;
+  static ConversationDraft getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ConversationDraft>(
+          ConversationDraft.$_createMessage);
+  static ConversationDraft? _defaultInstance;
 
   @$pb.TagNumber(1)
-  $core.String get keyID => $_getSZ(0);
+  $2.Message get content => $_getN(0);
   @$pb.TagNumber(1)
-  set keyID($core.String value) => $_setString(0, value);
+  set content($2.Message value) => $_setField(1, value);
   @$pb.TagNumber(1)
-  $core.bool hasKeyID() => $_has(0);
+  $core.bool hasContent() => $_has(0);
   @$pb.TagNumber(1)
-  void clearKeyID() => $_clearField(1);
+  void clearContent() => $_clearField(1);
+  @$pb.TagNumber(1)
+  $2.Message ensureContent() => $_ensure(0);
 
   @$pb.TagNumber(2)
-  $core.List<$core.int> get rootKey => $_getN(1);
+  $fixnum.Int64 get editTimestampMS => $_getI64(1);
   @$pb.TagNumber(2)
-  set rootKey($core.List<$core.int> value) => $_setBytes(1, value);
+  set editTimestampMS($fixnum.Int64 value) => $_setInt64(1, value);
   @$pb.TagNumber(2)
-  $core.bool hasRootKey() => $_has(1);
+  $core.bool hasEditTimestampMS() => $_has(1);
   @$pb.TagNumber(2)
-  void clearRootKey() => $_clearField(2);
+  void clearEditTimestampMS() => $_clearField(2);
 
   @$pb.TagNumber(3)
-  $core.bool get isCurrent => $_getBF(2);
+  $core.int get editorDeviceID => $_getIZ(2);
   @$pb.TagNumber(3)
-  set isCurrent($core.bool value) => $_setBool(2, value);
+  set editorDeviceID($core.int value) => $_setUnsignedInt32(2, value);
   @$pb.TagNumber(3)
-  $core.bool hasIsCurrent() => $_has(2);
+  $core.bool hasEditorDeviceID() => $_has(2);
   @$pb.TagNumber(3)
-  void clearIsCurrent() => $_clearField(3);
+  void clearEditorDeviceID() => $_clearField(3);
 }
 
 class PhoneNumberToLIDMapping extends $pb.GeneratedMessage {
@@ -2742,6 +2900,7 @@ class StickerMetadata extends $pb.GeneratedMessage {
     $core.bool? isLottie,
     $core.String? imageHash,
     $core.bool? isAvatarSticker,
+    $1.StickerAudio? audio,
   }) {
     final result = StickerMetadata._();
     if (uRL != null) result.uRL = uRL;
@@ -2758,6 +2917,7 @@ class StickerMetadata extends $pb.GeneratedMessage {
     if (isLottie != null) result.isLottie = isLottie;
     if (imageHash != null) result.imageHash = imageHash;
     if (isAvatarSticker != null) result.isAvatarSticker = isAvatarSticker;
+    if (audio != null) result.audio = audio;
     return result;
   }
 
@@ -2799,6 +2959,8 @@ class StickerMetadata extends $pb.GeneratedMessage {
     ..aOS(13, _omitFieldNames ? '' : 'imageHash', protoName: 'imageHash')
     ..aOB(14, _omitFieldNames ? '' : 'isAvatarSticker',
         protoName: 'isAvatarSticker')
+    ..aOM<$1.StickerAudio>(15, _omitFieldNames ? '' : 'audio',
+        subBuilder: $1.StickerAudio.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2948,6 +3110,17 @@ class StickerMetadata extends $pb.GeneratedMessage {
   $core.bool hasIsAvatarSticker() => $_has(13);
   @$pb.TagNumber(14)
   void clearIsAvatarSticker() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  $1.StickerAudio get audio => $_getN(14);
+  @$pb.TagNumber(15)
+  set audio($1.StickerAudio value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasAudio() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearAudio() => $_clearField(15);
+  @$pb.TagNumber(15)
+  $1.StickerAudio ensureAudio() => $_ensure(14);
 }
 
 class PastParticipants extends $pb.GeneratedMessage {

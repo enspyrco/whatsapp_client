@@ -257,6 +257,16 @@ class MutationProps extends $pb.ProtobufEnum {
       MutationProps._(100, _omitEnumNames ? '' : 'SHARED_DEVICE_SECRET_ACTION');
   static const MutationProps HATCH_CVM_SECRET_ACTION =
       MutationProps._(101, _omitEnumNames ? '' : 'HATCH_CVM_SECRET_ACTION');
+  static const MutationProps BUSINESS_FOLDER_CHAT_PREFERENCE_ACTION =
+      MutationProps._(
+          102, _omitEnumNames ? '' : 'BUSINESS_FOLDER_CHAT_PREFERENCE_ACTION');
+  static const MutationProps TEE_CLUSTER_ASSIGNMENT_ACTION = MutationProps._(
+      103, _omitEnumNames ? '' : 'TEE_CLUSTER_ASSIGNMENT_ACTION');
+  static const MutationProps CHANNELS_FOLDER_CHAT_PREFERENCE_ACTION =
+      MutationProps._(
+          104, _omitEnumNames ? '' : 'CHANNELS_FOLDER_CHAT_PREFERENCE_ACTION');
+  static const MutationProps LABEL_SCHEDULE_ACTION =
+      MutationProps._(105, _omitEnumNames ? '' : 'LABEL_SCHEDULE_ACTION');
   static const MutationProps SHARE_OWN_PN =
       MutationProps._(10001, _omitEnumNames ? '' : 'SHARE_OWN_PN');
   static const MutationProps BUSINESS_BROADCAST_ACTION =
@@ -360,6 +370,10 @@ class MutationProps extends $pb.ProtobufEnum {
     COMMUNITY_NESTING_STATE_ACTION,
     SHARED_DEVICE_SECRET_ACTION,
     HATCH_CVM_SECRET_ACTION,
+    BUSINESS_FOLDER_CHAT_PREFERENCE_ACTION,
+    TEE_CLUSTER_ASSIGNMENT_ACTION,
+    CHANNELS_FOLDER_CHAT_PREFERENCE_ACTION,
+    LABEL_SCHEDULE_ACTION,
     SHARE_OWN_PN,
     BUSINESS_BROADCAST_ACTION,
     AI_THREAD_DELETE_ACTION,
@@ -575,6 +589,81 @@ class CommunityNestingStateAction_NestingState extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const CommunityNestingStateAction_NestingState._(super.value, super.name);
+}
+
+class ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference
+    extends $pb.ProtobufEnum {
+  static const ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference
+      CHANNELS_FOLDER_CHAT_PREFERENCE_UNKNOWN =
+      ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference._(
+          0, _omitEnumNames ? '' : 'CHANNELS_FOLDER_CHAT_PREFERENCE_UNKNOWN');
+  static const ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference
+      CHANNELS_FOLDER_CHAT_PREFERENCE_FOLDER_ONLY =
+      ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference._(1,
+          _omitEnumNames ? '' : 'CHANNELS_FOLDER_CHAT_PREFERENCE_FOLDER_ONLY');
+  static const ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference
+      CHANNELS_FOLDER_CHAT_PREFERENCE_ALL_CHATS =
+      ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference._(
+          2, _omitEnumNames ? '' : 'CHANNELS_FOLDER_CHAT_PREFERENCE_ALL_CHATS');
+
+  static const $core
+      .List<ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference>
+      values =
+      <ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference>[
+    CHANNELS_FOLDER_CHAT_PREFERENCE_UNKNOWN,
+    CHANNELS_FOLDER_CHAT_PREFERENCE_FOLDER_ONLY,
+    CHANNELS_FOLDER_CHAT_PREFERENCE_ALL_CHATS,
+  ];
+
+  static final $core
+      .List<ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference?>
+      _byValue = $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference?
+      valueOf($core.int value) =>
+          value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ChannelsFolderChatPreferenceAction_ChannelsFolderChatPreference._(
+      super.value, super.name);
+}
+
+class BusinessFolderChatPreferenceAction_BusinessFolderChatPreference
+    extends $pb.ProtobufEnum {
+  static const BusinessFolderChatPreferenceAction_BusinessFolderChatPreference
+      BUSINESS_FOLDER_CHAT_PREFERENCE_UNKNOWN =
+      BusinessFolderChatPreferenceAction_BusinessFolderChatPreference._(
+          0, _omitEnumNames ? '' : 'BUSINESS_FOLDER_CHAT_PREFERENCE_UNKNOWN');
+  static const BusinessFolderChatPreferenceAction_BusinessFolderChatPreference
+      BUSINESS_FOLDER_CHAT_PREFERENCE_NONE =
+      BusinessFolderChatPreferenceAction_BusinessFolderChatPreference._(
+          1, _omitEnumNames ? '' : 'BUSINESS_FOLDER_CHAT_PREFERENCE_NONE');
+  static const BusinessFolderChatPreferenceAction_BusinessFolderChatPreference
+      BUSINESS_FOLDER_CHAT_PREFERENCE_INBOX =
+      BusinessFolderChatPreferenceAction_BusinessFolderChatPreference._(
+          2, _omitEnumNames ? '' : 'BUSINESS_FOLDER_CHAT_PREFERENCE_INBOX');
+  static const BusinessFolderChatPreferenceAction_BusinessFolderChatPreference
+      BUSINESS_FOLDER_CHAT_PREFERENCE_BUSINESS =
+      BusinessFolderChatPreferenceAction_BusinessFolderChatPreference._(
+          3, _omitEnumNames ? '' : 'BUSINESS_FOLDER_CHAT_PREFERENCE_BUSINESS');
+
+  static const $core
+      .List<BusinessFolderChatPreferenceAction_BusinessFolderChatPreference>
+      values =
+      <BusinessFolderChatPreferenceAction_BusinessFolderChatPreference>[
+    BUSINESS_FOLDER_CHAT_PREFERENCE_UNKNOWN,
+    BUSINESS_FOLDER_CHAT_PREFERENCE_NONE,
+    BUSINESS_FOLDER_CHAT_PREFERENCE_INBOX,
+    BUSINESS_FOLDER_CHAT_PREFERENCE_BUSINESS,
+  ];
+
+  static final $core
+      .List<BusinessFolderChatPreferenceAction_BusinessFolderChatPreference?>
+      _byValue = $pb.ProtobufEnum.$_initByValueList(values, 3);
+  static BusinessFolderChatPreferenceAction_BusinessFolderChatPreference?
+      valueOf($core.int value) =>
+          value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const BusinessFolderChatPreferenceAction_BusinessFolderChatPreference._(
+      super.value, super.name);
 }
 
 class GroupHistoryToggleAction_GroupHistoryToggleMode extends $pb.ProtobufEnum {

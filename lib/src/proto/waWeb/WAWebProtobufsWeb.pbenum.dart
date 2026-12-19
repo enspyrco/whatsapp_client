@@ -890,9 +890,14 @@ class WebMessageInfo_StubType extends $pb.ProtobufEnum {
   static const WebMessageInfo_StubType POLL_ADDED_OPTION_REMOVED =
       WebMessageInfo_StubType._(
           291, _omitEnumNames ? '' : 'POLL_ADDED_OPTION_REMOVED');
+  static const WebMessageInfo_StubType POLL_OPTION_ADDED =
+      WebMessageInfo_StubType._(292, _omitEnumNames ? '' : 'POLL_OPTION_ADDED');
   static const WebMessageInfo_StubType GROUP_CUSTOM_REACTIONS =
       WebMessageInfo_StubType._(
           293, _omitEnumNames ? '' : 'GROUP_CUSTOM_REACTIONS');
+  static const WebMessageInfo_StubType SCHEDULED_MESSAGE_DELETED =
+      WebMessageInfo_StubType._(
+          294, _omitEnumNames ? '' : 'SCHEDULED_MESSAGE_DELETED');
 
   static const $core.List<WebMessageInfo_StubType> values =
       <WebMessageInfo_StubType>[
@@ -1163,11 +1168,13 @@ class WebMessageInfo_StubType extends $pb.ProtobufEnum {
     SPLIT_PAYMENT_MARKED_AS_PAID,
     POLL_OPTIONS_REMOVED,
     POLL_ADDED_OPTION_REMOVED,
+    POLL_OPTION_ADDED,
     GROUP_CUSTOM_REACTIONS,
+    SCHEDULED_MESSAGE_DELETED,
   ];
 
   static final $core.List<WebMessageInfo_StubType?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 293);
+      $pb.ProtobufEnum.$_initByValueList(values, 294);
   static WebMessageInfo_StubType? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 

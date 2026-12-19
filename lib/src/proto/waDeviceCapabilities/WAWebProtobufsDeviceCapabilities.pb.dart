@@ -155,6 +155,209 @@ class DeviceCapabilities_AiThread extends $pb.GeneratedMessage {
   void clearSupportLevel() => $_clearField(1);
 }
 
+class DeviceCapabilities_DraftSync extends $pb.GeneratedMessage {
+  factory DeviceCapabilities_DraftSync({
+    $core.int? version,
+  }) {
+    final result = DeviceCapabilities_DraftSync._();
+    if (version != null) result.version = version;
+    return result;
+  }
+
+  DeviceCapabilities_DraftSync._();
+
+  factory DeviceCapabilities_DraftSync.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeviceCapabilities_DraftSync()..mergeFromBuffer(data, registry);
+  factory DeviceCapabilities_DraftSync.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeviceCapabilities_DraftSync()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeviceCapabilities.DraftSync',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufsDeviceCapabilities'),
+      createEmptyInstance: DeviceCapabilities_DraftSync.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceCapabilities_DraftSync clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceCapabilities_DraftSync copyWith(
+          void Function(DeviceCapabilities_DraftSync) updates) =>
+      super.copyWith(
+              (message) => updates(message as DeviceCapabilities_DraftSync))
+          as DeviceCapabilities_DraftSync;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeviceCapabilities_DraftSync() / DeviceCapabilities_DraftSync.new instead')
+  static DeviceCapabilities_DraftSync create() =>
+      DeviceCapabilities_DraftSync._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      DeviceCapabilities_DraftSync._();
+  @$core.override
+  DeviceCapabilities_DraftSync createEmptyInstance() =>
+      DeviceCapabilities_DraftSync._();
+  @$core.pragma('dart2js:noInline')
+  static DeviceCapabilities_DraftSync getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DeviceCapabilities_DraftSync>(
+          DeviceCapabilities_DraftSync.$_createMessage);
+  static DeviceCapabilities_DraftSync? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get version => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set version($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVersion() => $_clearField(1);
+}
+
+class DeviceCapabilities_AiMuseJarvisGzip extends $pb.GeneratedMessage {
+  factory DeviceCapabilities_AiMuseJarvisGzip({
+    $core.int? supportVersion,
+  }) {
+    final result = DeviceCapabilities_AiMuseJarvisGzip._();
+    if (supportVersion != null) result.supportVersion = supportVersion;
+    return result;
+  }
+
+  DeviceCapabilities_AiMuseJarvisGzip._();
+
+  factory DeviceCapabilities_AiMuseJarvisGzip.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeviceCapabilities_AiMuseJarvisGzip()..mergeFromBuffer(data, registry);
+  factory DeviceCapabilities_AiMuseJarvisGzip.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeviceCapabilities_AiMuseJarvisGzip()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeviceCapabilities.AiMuseJarvisGzip',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufsDeviceCapabilities'),
+      createEmptyInstance: DeviceCapabilities_AiMuseJarvisGzip.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'supportVersion',
+        protoName: 'supportVersion', fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceCapabilities_AiMuseJarvisGzip clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceCapabilities_AiMuseJarvisGzip copyWith(
+          void Function(DeviceCapabilities_AiMuseJarvisGzip) updates) =>
+      super.copyWith((message) =>
+              updates(message as DeviceCapabilities_AiMuseJarvisGzip))
+          as DeviceCapabilities_AiMuseJarvisGzip;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeviceCapabilities_AiMuseJarvisGzip() / DeviceCapabilities_AiMuseJarvisGzip.new instead')
+  static DeviceCapabilities_AiMuseJarvisGzip create() =>
+      DeviceCapabilities_AiMuseJarvisGzip._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      DeviceCapabilities_AiMuseJarvisGzip._();
+  @$core.override
+  DeviceCapabilities_AiMuseJarvisGzip createEmptyInstance() =>
+      DeviceCapabilities_AiMuseJarvisGzip._();
+  @$core.pragma('dart2js:noInline')
+  static DeviceCapabilities_AiMuseJarvisGzip getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<
+              DeviceCapabilities_AiMuseJarvisGzip>(
+          DeviceCapabilities_AiMuseJarvisGzip.$_createMessage);
+  static DeviceCapabilities_AiMuseJarvisGzip? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get supportVersion => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set supportVersion($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSupportVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSupportVersion() => $_clearField(1);
+}
+
+class DeviceCapabilities_RecentConversationsOnDemand
+    extends $pb.GeneratedMessage {
+  factory DeviceCapabilities_RecentConversationsOnDemand({
+    $core.bool? supported,
+  }) {
+    final result = DeviceCapabilities_RecentConversationsOnDemand._();
+    if (supported != null) result.supported = supported;
+    return result;
+  }
+
+  DeviceCapabilities_RecentConversationsOnDemand._();
+
+  factory DeviceCapabilities_RecentConversationsOnDemand.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeviceCapabilities_RecentConversationsOnDemand()
+        ..mergeFromBuffer(data, registry);
+  factory DeviceCapabilities_RecentConversationsOnDemand.fromJson(
+          $core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DeviceCapabilities_RecentConversationsOnDemand()
+        ..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DeviceCapabilities.RecentConversationsOnDemand',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'WAWebProtobufsDeviceCapabilities'),
+      createEmptyInstance:
+          DeviceCapabilities_RecentConversationsOnDemand.$_createMessage)
+    ..aOB(1, _omitFieldNames ? '' : 'supported')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceCapabilities_RecentConversationsOnDemand clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DeviceCapabilities_RecentConversationsOnDemand copyWith(
+          void Function(DeviceCapabilities_RecentConversationsOnDemand)
+              updates) =>
+      super.copyWith((message) => updates(
+              message as DeviceCapabilities_RecentConversationsOnDemand))
+          as DeviceCapabilities_RecentConversationsOnDemand;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeviceCapabilities_RecentConversationsOnDemand() / DeviceCapabilities_RecentConversationsOnDemand.new instead')
+  static DeviceCapabilities_RecentConversationsOnDemand create() =>
+      DeviceCapabilities_RecentConversationsOnDemand._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      DeviceCapabilities_RecentConversationsOnDemand._();
+  @$core.override
+  DeviceCapabilities_RecentConversationsOnDemand createEmptyInstance() =>
+      DeviceCapabilities_RecentConversationsOnDemand._();
+  @$core.pragma('dart2js:noInline')
+  static DeviceCapabilities_RecentConversationsOnDemand getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<
+              DeviceCapabilities_RecentConversationsOnDemand>(
+          DeviceCapabilities_RecentConversationsOnDemand.$_createMessage);
+  static DeviceCapabilities_RecentConversationsOnDemand? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get supported => $_getBF(0);
+  @$pb.TagNumber(1)
+  set supported($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSupported() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSupported() => $_clearField(1);
+}
+
 class DeviceCapabilities_PhoneNumberSharing extends $pb.GeneratedMessage {
   factory DeviceCapabilities_PhoneNumberSharing({
     $core.bool? phoneSharingSupported,
@@ -360,11 +563,13 @@ class DeviceCapabilities_NewsletterChatsMigration extends $pb.GeneratedMessage {
     $core.bool? effectiveMigrated,
     $fixnum.Int64? countdownEndsAt,
     $core.bool? rolledBack,
+    $core.bool? channelsFolder,
   }) {
     final result = DeviceCapabilities_NewsletterChatsMigration._();
     if (effectiveMigrated != null) result.effectiveMigrated = effectiveMigrated;
     if (countdownEndsAt != null) result.countdownEndsAt = countdownEndsAt;
     if (rolledBack != null) result.rolledBack = rolledBack;
+    if (channelsFolder != null) result.channelsFolder = channelsFolder;
     return result;
   }
 
@@ -392,6 +597,8 @@ class DeviceCapabilities_NewsletterChatsMigration extends $pb.GeneratedMessage {
     ..aInt64(2, _omitFieldNames ? '' : 'countdownEndsAt',
         protoName: 'countdownEndsAt')
     ..aOB(3, _omitFieldNames ? '' : 'rolledBack', protoName: 'rolledBack')
+    ..aOB(4, _omitFieldNames ? '' : 'channelsFolder',
+        protoName: 'channelsFolder')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -449,6 +656,15 @@ class DeviceCapabilities_NewsletterChatsMigration extends $pb.GeneratedMessage {
   $core.bool hasRolledBack() => $_has(2);
   @$pb.TagNumber(3)
   void clearRolledBack() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get channelsFolder => $_getBF(3);
+  @$pb.TagNumber(4)
+  set channelsFolder($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasChannelsFolder() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearChannelsFolder() => $_clearField(4);
 }
 
 class DeviceCapabilities_ContactRefresh extends $pb.GeneratedMessage {
@@ -952,6 +1168,9 @@ class DeviceCapabilities extends $pb.GeneratedMessage {
     DeviceCapabilities_HostWriteMutationSupport? hostWriteMutationSupport,
     DeviceCapabilities_BizAiWebOnboarding? bizAiWebOnboarding,
     DeviceCapabilities_PhoneNumberSharing? phoneNumberSharing,
+    DeviceCapabilities_RecentConversationsOnDemand? recentConversationsOnDemand,
+    DeviceCapabilities_AiMuseJarvisGzip? aiMuseJarvisGzip,
+    DeviceCapabilities_DraftSync? draftSync,
   }) {
     final result = DeviceCapabilities._();
     if (chatLockSupportLevel != null)
@@ -975,6 +1194,10 @@ class DeviceCapabilities extends $pb.GeneratedMessage {
       result.bizAiWebOnboarding = bizAiWebOnboarding;
     if (phoneNumberSharing != null)
       result.phoneNumberSharing = phoneNumberSharing;
+    if (recentConversationsOnDemand != null)
+      result.recentConversationsOnDemand = recentConversationsOnDemand;
+    if (aiMuseJarvisGzip != null) result.aiMuseJarvisGzip = aiMuseJarvisGzip;
+    if (draftSync != null) result.draftSync = draftSync;
     return result;
   }
 
@@ -1047,6 +1270,18 @@ class DeviceCapabilities extends $pb.GeneratedMessage {
         14, _omitFieldNames ? '' : 'phoneNumberSharing',
         protoName: 'phoneNumberSharing',
         subBuilder: DeviceCapabilities_PhoneNumberSharing.$_createMessage)
+    ..aOM<DeviceCapabilities_RecentConversationsOnDemand>(
+        15, _omitFieldNames ? '' : 'recentConversationsOnDemand',
+        protoName: 'recentConversationsOnDemand',
+        subBuilder:
+            DeviceCapabilities_RecentConversationsOnDemand.$_createMessage)
+    ..aOM<DeviceCapabilities_AiMuseJarvisGzip>(
+        16, _omitFieldNames ? '' : 'aiMuseJarvisGzip',
+        protoName: 'aiMuseJarvisGzip',
+        subBuilder: DeviceCapabilities_AiMuseJarvisGzip.$_createMessage)
+    ..aOM<DeviceCapabilities_DraftSync>(17, _omitFieldNames ? '' : 'draftSync',
+        protoName: 'draftSync',
+        subBuilder: DeviceCapabilities_DraftSync.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1244,6 +1479,44 @@ class DeviceCapabilities extends $pb.GeneratedMessage {
   @$pb.TagNumber(14)
   DeviceCapabilities_PhoneNumberSharing ensurePhoneNumberSharing() =>
       $_ensure(13);
+
+  @$pb.TagNumber(15)
+  DeviceCapabilities_RecentConversationsOnDemand
+      get recentConversationsOnDemand => $_getN(14);
+  @$pb.TagNumber(15)
+  set recentConversationsOnDemand(
+          DeviceCapabilities_RecentConversationsOnDemand value) =>
+      $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasRecentConversationsOnDemand() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearRecentConversationsOnDemand() => $_clearField(15);
+  @$pb.TagNumber(15)
+  DeviceCapabilities_RecentConversationsOnDemand
+      ensureRecentConversationsOnDemand() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  DeviceCapabilities_AiMuseJarvisGzip get aiMuseJarvisGzip => $_getN(15);
+  @$pb.TagNumber(16)
+  set aiMuseJarvisGzip(DeviceCapabilities_AiMuseJarvisGzip value) =>
+      $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasAiMuseJarvisGzip() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearAiMuseJarvisGzip() => $_clearField(16);
+  @$pb.TagNumber(16)
+  DeviceCapabilities_AiMuseJarvisGzip ensureAiMuseJarvisGzip() => $_ensure(15);
+
+  @$pb.TagNumber(17)
+  DeviceCapabilities_DraftSync get draftSync => $_getN(16);
+  @$pb.TagNumber(17)
+  set draftSync(DeviceCapabilities_DraftSync value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasDraftSync() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearDraftSync() => $_clearField(17);
+  @$pb.TagNumber(17)
+  DeviceCapabilities_DraftSync ensureDraftSync() => $_ensure(16);
 }
 
 const $core.bool _omitFieldNames =

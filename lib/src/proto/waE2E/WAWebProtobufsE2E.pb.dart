@@ -93,6 +93,110 @@ class StatusLinkPreviewMetadata extends $pb.GeneratedMessage {
   void clearStyle() => $_clearField(1);
 }
 
+class StickerPackMessage_Sticker_Audio extends $pb.GeneratedMessage {
+  factory StickerPackMessage_Sticker_Audio({
+    $core.String? fileName,
+    $core.List<$core.int>? fileSHA256,
+    $core.String? mimetype,
+    $core.List<$core.int>? waveform,
+  }) {
+    final result = StickerPackMessage_Sticker_Audio._();
+    if (fileName != null) result.fileName = fileName;
+    if (fileSHA256 != null) result.fileSHA256 = fileSHA256;
+    if (mimetype != null) result.mimetype = mimetype;
+    if (waveform != null) result.waveform = waveform;
+    return result;
+  }
+
+  StickerPackMessage_Sticker_Audio._();
+
+  factory StickerPackMessage_Sticker_Audio.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StickerPackMessage_Sticker_Audio()..mergeFromBuffer(data, registry);
+  factory StickerPackMessage_Sticker_Audio.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StickerPackMessage_Sticker_Audio()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'StickerPackMessage.Sticker.Audio',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'WAWebProtobufsE2E'),
+      createEmptyInstance: StickerPackMessage_Sticker_Audio.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'fileName', protoName: 'fileName')
+    ..a<$core.List<$core.int>>(
+        2, _omitFieldNames ? '' : 'fileSHA256', $pb.PbFieldType.OY,
+        protoName: 'fileSHA256')
+    ..aOS(3, _omitFieldNames ? '' : 'mimetype')
+    ..a<$core.List<$core.int>>(
+        4, _omitFieldNames ? '' : 'waveform', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StickerPackMessage_Sticker_Audio clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StickerPackMessage_Sticker_Audio copyWith(
+          void Function(StickerPackMessage_Sticker_Audio) updates) =>
+      super.copyWith(
+              (message) => updates(message as StickerPackMessage_Sticker_Audio))
+          as StickerPackMessage_Sticker_Audio;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use StickerPackMessage_Sticker_Audio() / StickerPackMessage_Sticker_Audio.new instead')
+  static StickerPackMessage_Sticker_Audio create() =>
+      StickerPackMessage_Sticker_Audio._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      StickerPackMessage_Sticker_Audio._();
+  @$core.override
+  StickerPackMessage_Sticker_Audio createEmptyInstance() =>
+      StickerPackMessage_Sticker_Audio._();
+  @$core.pragma('dart2js:noInline')
+  static StickerPackMessage_Sticker_Audio getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<StickerPackMessage_Sticker_Audio>(
+          StickerPackMessage_Sticker_Audio.$_createMessage);
+  static StickerPackMessage_Sticker_Audio? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get fileName => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set fileName($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFileName() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFileName() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.List<$core.int> get fileSHA256 => $_getN(1);
+  @$pb.TagNumber(2)
+  set fileSHA256($core.List<$core.int> value) => $_setBytes(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFileSHA256() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFileSHA256() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get mimetype => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set mimetype($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMimetype() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMimetype() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.List<$core.int> get waveform => $_getN(3);
+  @$pb.TagNumber(4)
+  set waveform($core.List<$core.int> value) => $_setBytes(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasWaveform() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearWaveform() => $_clearField(4);
+}
+
 class StickerPackMessage_Sticker extends $pb.GeneratedMessage {
   factory StickerPackMessage_Sticker({
     $core.String? fileName,
@@ -102,6 +206,7 @@ class StickerPackMessage_Sticker extends $pb.GeneratedMessage {
     $core.bool? isLottie,
     $core.String? mimetype,
     $core.int? premium,
+    StickerPackMessage_Sticker_Audio? audio,
   }) {
     final result = StickerPackMessage_Sticker._();
     if (fileName != null) result.fileName = fileName;
@@ -112,6 +217,7 @@ class StickerPackMessage_Sticker extends $pb.GeneratedMessage {
     if (isLottie != null) result.isLottie = isLottie;
     if (mimetype != null) result.mimetype = mimetype;
     if (premium != null) result.premium = premium;
+    if (audio != null) result.audio = audio;
     return result;
   }
 
@@ -137,6 +243,8 @@ class StickerPackMessage_Sticker extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'isLottie', protoName: 'isLottie')
     ..aOS(6, _omitFieldNames ? '' : 'mimetype')
     ..aI(7, _omitFieldNames ? '' : 'premium')
+    ..aOM<StickerPackMessage_Sticker_Audio>(8, _omitFieldNames ? '' : 'audio',
+        subBuilder: StickerPackMessage_Sticker_Audio.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -222,6 +330,17 @@ class StickerPackMessage_Sticker extends $pb.GeneratedMessage {
   $core.bool hasPremium() => $_has(6);
   @$pb.TagNumber(7)
   void clearPremium() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  StickerPackMessage_Sticker_Audio get audio => $_getN(7);
+  @$pb.TagNumber(8)
+  set audio(StickerPackMessage_Sticker_Audio value) => $_setField(8, value);
+  @$pb.TagNumber(8)
+  $core.bool hasAudio() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearAudio() => $_clearField(8);
+  @$pb.TagNumber(8)
+  StickerPackMessage_Sticker_Audio ensureAudio() => $_ensure(7);
 }
 
 class StickerPackMessage extends $pb.GeneratedMessage {
@@ -2146,17 +2265,77 @@ class SecretEncryptedMessage extends $pb.GeneratedMessage {
   void clearRemoteKeyID() => $_clearField(5);
 }
 
+class ChatModeFutureProof extends $pb.GeneratedMessage {
+  factory ChatModeFutureProof({
+    ChatModeFutureProof_ChatMode? chatMode,
+  }) {
+    final result = ChatModeFutureProof._();
+    if (chatMode != null) result.chatMode = chatMode;
+    return result;
+  }
+
+  ChatModeFutureProof._();
+
+  factory ChatModeFutureProof.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChatModeFutureProof()..mergeFromBuffer(data, registry);
+  factory ChatModeFutureProof.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ChatModeFutureProof()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ChatModeFutureProof',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'WAWebProtobufsE2E'),
+      createEmptyInstance: ChatModeFutureProof.$_createMessage)
+    ..aE<ChatModeFutureProof_ChatMode>(1, _omitFieldNames ? '' : 'chatMode',
+        protoName: 'chatMode', enumValues: ChatModeFutureProof_ChatMode.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatModeFutureProof clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ChatModeFutureProof copyWith(void Function(ChatModeFutureProof) updates) =>
+      super.copyWith((message) => updates(message as ChatModeFutureProof))
+          as ChatModeFutureProof;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use ChatModeFutureProof() / ChatModeFutureProof.new instead')
+  static ChatModeFutureProof create() => ChatModeFutureProof._();
+  static $pb.GeneratedMessage $_createMessage() => ChatModeFutureProof._();
+  @$core.override
+  ChatModeFutureProof createEmptyInstance() => ChatModeFutureProof._();
+  @$core.pragma('dart2js:noInline')
+  static ChatModeFutureProof getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ChatModeFutureProof>(
+          ChatModeFutureProof.$_createMessage);
+  static ChatModeFutureProof? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  ChatModeFutureProof_ChatMode get chatMode => $_getN(0);
+  @$pb.TagNumber(1)
+  set chatMode(ChatModeFutureProof_ChatMode value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChatMode() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChatMode() => $_clearField(1);
+}
+
 class VpcRequestMessage extends $pb.GeneratedMessage {
   factory VpcRequestMessage({
     $core.int? payloadSchemaVersion,
-    $core.String? requestID,
     VpcRequestMessage_ScopeHint? scopeHint,
+    $core.List<$core.int>? token,
   }) {
     final result = VpcRequestMessage._();
     if (payloadSchemaVersion != null)
       result.payloadSchemaVersion = payloadSchemaVersion;
-    if (requestID != null) result.requestID = requestID;
     if (scopeHint != null) result.scopeHint = scopeHint;
+    if (token != null) result.token = token;
     return result;
   }
 
@@ -2176,9 +2355,10 @@ class VpcRequestMessage extends $pb.GeneratedMessage {
       createEmptyInstance: VpcRequestMessage.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'payloadSchemaVersion',
         protoName: 'payloadSchemaVersion', fieldType: $pb.PbFieldType.OU3)
-    ..aOS(2, _omitFieldNames ? '' : 'requestID', protoName: 'requestID')
     ..aE<VpcRequestMessage_ScopeHint>(3, _omitFieldNames ? '' : 'scopeHint',
         protoName: 'scopeHint', enumValues: VpcRequestMessage_ScopeHint.values)
+    ..a<$core.List<$core.int>>(
+        4, _omitFieldNames ? '' : 'token', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2212,23 +2392,23 @@ class VpcRequestMessage extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearPayloadSchemaVersion() => $_clearField(1);
 
-  @$pb.TagNumber(2)
-  $core.String get requestID => $_getSZ(1);
-  @$pb.TagNumber(2)
-  set requestID($core.String value) => $_setString(1, value);
-  @$pb.TagNumber(2)
-  $core.bool hasRequestID() => $_has(1);
-  @$pb.TagNumber(2)
-  void clearRequestID() => $_clearField(2);
-
   @$pb.TagNumber(3)
-  VpcRequestMessage_ScopeHint get scopeHint => $_getN(2);
+  VpcRequestMessage_ScopeHint get scopeHint => $_getN(1);
   @$pb.TagNumber(3)
   set scopeHint(VpcRequestMessage_ScopeHint value) => $_setField(3, value);
   @$pb.TagNumber(3)
-  $core.bool hasScopeHint() => $_has(2);
+  $core.bool hasScopeHint() => $_has(1);
   @$pb.TagNumber(3)
   void clearScopeHint() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.List<$core.int> get token => $_getN(2);
+  @$pb.TagNumber(4)
+  set token($core.List<$core.int> value) => $_setBytes(2, value);
+  @$pb.TagNumber(4)
+  $core.bool hasToken() => $_has(2);
+  @$pb.TagNumber(4)
+  void clearToken() => $_clearField(4);
 }
 
 class RequestLocationUpdateMessage extends $pb.GeneratedMessage {
@@ -10599,11 +10779,13 @@ class RequestWelcomeMessageMetadata extends $pb.GeneratedMessage {
     RequestWelcomeMessageMetadata_LocalChatState? localChatState,
     RequestWelcomeMessageMetadata_WelcomeTrigger? welcomeTrigger,
     $2.BotAgentMetadata? botAgentMetadata,
+    $core.int? activationVariant,
   }) {
     final result = RequestWelcomeMessageMetadata._();
     if (localChatState != null) result.localChatState = localChatState;
     if (welcomeTrigger != null) result.welcomeTrigger = welcomeTrigger;
     if (botAgentMetadata != null) result.botAgentMetadata = botAgentMetadata;
+    if (activationVariant != null) result.activationVariant = activationVariant;
     return result;
   }
 
@@ -10632,6 +10814,8 @@ class RequestWelcomeMessageMetadata extends $pb.GeneratedMessage {
     ..aOM<$2.BotAgentMetadata>(3, _omitFieldNames ? '' : 'botAgentMetadata',
         protoName: 'botAgentMetadata',
         subBuilder: $2.BotAgentMetadata.$_createMessage)
+    ..aI(4, _omitFieldNames ? '' : 'activationVariant',
+        protoName: 'activationVariant', fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -10692,6 +10876,15 @@ class RequestWelcomeMessageMetadata extends $pb.GeneratedMessage {
   void clearBotAgentMetadata() => $_clearField(3);
   @$pb.TagNumber(3)
   $2.BotAgentMetadata ensureBotAgentMetadata() => $_ensure(2);
+
+  @$pb.TagNumber(4)
+  $core.int get activationVariant => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set activationVariant($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasActivationVariant() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearActivationVariant() => $_clearField(4);
 }
 
 class ProtocolMessage extends $pb.GeneratedMessage {
@@ -10736,6 +10929,9 @@ class ProtocolMessage extends $pb.GeneratedMessage {
     MembershipFormKeyFingerprintVerification?
         membershipFormKeyFingerprintVerification,
     GroupRootKeyShare? groupRootKeyShare,
+    ProtocolMessage_MessageEditDisplayType? messageEditDisplayType,
+    DraftMessageSync? draftMessageSync,
+    CompanionRecoveryKeyDistribution? companionRecoveryKeyDistribution,
   }) {
     final result = ProtocolMessage._();
     if (key != null) result.key = key;
@@ -10803,6 +10999,12 @@ class ProtocolMessage extends $pb.GeneratedMessage {
       result.membershipFormKeyFingerprintVerification =
           membershipFormKeyFingerprintVerification;
     if (groupRootKeyShare != null) result.groupRootKeyShare = groupRootKeyShare;
+    if (messageEditDisplayType != null)
+      result.messageEditDisplayType = messageEditDisplayType;
+    if (draftMessageSync != null) result.draftMessageSync = draftMessageSync;
+    if (companionRecoveryKeyDistribution != null)
+      result.companionRecoveryKeyDistribution =
+          companionRecoveryKeyDistribution;
     return result;
   }
 
@@ -10932,7 +11134,18 @@ class ProtocolMessage extends $pb.GeneratedMessage {
         subBuilder: MembershipFormKeyFingerprintVerification.$_createMessage)
     ..aOM<GroupRootKeyShare>(41, _omitFieldNames ? '' : 'groupRootKeyShare',
         protoName: 'groupRootKeyShare',
-        subBuilder: GroupRootKeyShare.$_createMessage);
+        subBuilder: GroupRootKeyShare.$_createMessage)
+    ..aE<ProtocolMessage_MessageEditDisplayType>(
+        42, _omitFieldNames ? '' : 'messageEditDisplayType',
+        protoName: 'messageEditDisplayType',
+        enumValues: ProtocolMessage_MessageEditDisplayType.values)
+    ..aOM<DraftMessageSync>(43, _omitFieldNames ? '' : 'draftMessageSync',
+        protoName: 'draftMessageSync',
+        subBuilder: DraftMessageSync.$_createMessage)
+    ..aOM<CompanionRecoveryKeyDistribution>(
+        44, _omitFieldNames ? '' : 'companionRecoveryKeyDistribution',
+        protoName: 'companionRecoveryKeyDistribution',
+        subBuilder: CompanionRecoveryKeyDistribution.$_createMessage);
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   ProtocolMessage clone() => deepCopy();
@@ -11379,6 +11592,43 @@ class ProtocolMessage extends $pb.GeneratedMessage {
   void clearGroupRootKeyShare() => $_clearField(41);
   @$pb.TagNumber(41)
   GroupRootKeyShare ensureGroupRootKeyShare() => $_ensure(36);
+
+  @$pb.TagNumber(42)
+  ProtocolMessage_MessageEditDisplayType get messageEditDisplayType =>
+      $_getN(37);
+  @$pb.TagNumber(42)
+  set messageEditDisplayType(ProtocolMessage_MessageEditDisplayType value) =>
+      $_setField(42, value);
+  @$pb.TagNumber(42)
+  $core.bool hasMessageEditDisplayType() => $_has(37);
+  @$pb.TagNumber(42)
+  void clearMessageEditDisplayType() => $_clearField(42);
+
+  @$pb.TagNumber(43)
+  DraftMessageSync get draftMessageSync => $_getN(38);
+  @$pb.TagNumber(43)
+  set draftMessageSync(DraftMessageSync value) => $_setField(43, value);
+  @$pb.TagNumber(43)
+  $core.bool hasDraftMessageSync() => $_has(38);
+  @$pb.TagNumber(43)
+  void clearDraftMessageSync() => $_clearField(43);
+  @$pb.TagNumber(43)
+  DraftMessageSync ensureDraftMessageSync() => $_ensure(38);
+
+  @$pb.TagNumber(44)
+  CompanionRecoveryKeyDistribution get companionRecoveryKeyDistribution =>
+      $_getN(39);
+  @$pb.TagNumber(44)
+  set companionRecoveryKeyDistribution(
+          CompanionRecoveryKeyDistribution value) =>
+      $_setField(44, value);
+  @$pb.TagNumber(44)
+  $core.bool hasCompanionRecoveryKeyDistribution() => $_has(39);
+  @$pb.TagNumber(44)
+  void clearCompanionRecoveryKeyDistribution() => $_clearField(44);
+  @$pb.TagNumber(44)
+  CompanionRecoveryKeyDistribution ensureCompanionRecoveryKeyDistribution() =>
+      $_ensure(39);
 }
 
 class CloudAPIThreadControlNotification_CloudAPIThreadControlNotificationContent
@@ -15945,6 +16195,7 @@ class ContextInfo_FeatureEligibilities extends $pb.GeneratedMessage {
     $core.bool? canRequestFeedback,
     $core.bool? canBeReshared,
     $core.bool? canReceiveMultiReact,
+    $core.bool? canReceivePersonalizedQuickReplyEmojis,
   }) {
     final result = ContextInfo_FeatureEligibilities._();
     if (cannotBeReactedTo != null) result.cannotBeReactedTo = cannotBeReactedTo;
@@ -15954,6 +16205,9 @@ class ContextInfo_FeatureEligibilities extends $pb.GeneratedMessage {
     if (canBeReshared != null) result.canBeReshared = canBeReshared;
     if (canReceiveMultiReact != null)
       result.canReceiveMultiReact = canReceiveMultiReact;
+    if (canReceivePersonalizedQuickReplyEmojis != null)
+      result.canReceivePersonalizedQuickReplyEmojis =
+          canReceivePersonalizedQuickReplyEmojis;
     return result;
   }
 
@@ -15981,6 +16235,8 @@ class ContextInfo_FeatureEligibilities extends $pb.GeneratedMessage {
     ..aOB(4, _omitFieldNames ? '' : 'canBeReshared', protoName: 'canBeReshared')
     ..aOB(5, _omitFieldNames ? '' : 'canReceiveMultiReact',
         protoName: 'canReceiveMultiReact')
+    ..aOB(6, _omitFieldNames ? '' : 'canReceivePersonalizedQuickReplyEmojis',
+        protoName: 'canReceivePersonalizedQuickReplyEmojis')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -16055,6 +16311,16 @@ class ContextInfo_FeatureEligibilities extends $pb.GeneratedMessage {
   $core.bool hasCanReceiveMultiReact() => $_has(4);
   @$pb.TagNumber(5)
   void clearCanReceiveMultiReact() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get canReceivePersonalizedQuickReplyEmojis => $_getBF(5);
+  @$pb.TagNumber(6)
+  set canReceivePersonalizedQuickReplyEmojis($core.bool value) =>
+      $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCanReceivePersonalizedQuickReplyEmojis() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCanReceivePersonalizedQuickReplyEmojis() => $_clearField(6);
 }
 
 class ContextInfo_QuestionReplyQuotedMessage extends $pb.GeneratedMessage {
@@ -17546,7 +17812,7 @@ class MessageContextInfo extends $pb.GeneratedMessage {
     $core.List<$core.int>? associatedPrimaryIdentityKey,
     $core.String? teeContextAnchorMessageID,
     $0.ACP2Setting? acp2Setting,
-    $core.bool? lightE2Ee,
+    ChatModeFutureProof? chatModeFutureProof,
   }) {
     final result = MessageContextInfo._();
     if (deviceListMetadata != null)
@@ -17580,7 +17846,8 @@ class MessageContextInfo extends $pb.GeneratedMessage {
     if (teeContextAnchorMessageID != null)
       result.teeContextAnchorMessageID = teeContextAnchorMessageID;
     if (acp2Setting != null) result.acp2Setting = acp2Setting;
-    if (lightE2Ee != null) result.lightE2Ee = lightE2Ee;
+    if (chatModeFutureProof != null)
+      result.chatModeFutureProof = chatModeFutureProof;
     return result;
   }
 
@@ -17655,7 +17922,9 @@ class MessageContextInfo extends $pb.GeneratedMessage {
         protoName: 'teeContextAnchorMessageID')
     ..aOM<$0.ACP2Setting>(21, _omitFieldNames ? '' : 'acp2Setting',
         protoName: 'acp2Setting', subBuilder: $0.ACP2Setting.$_createMessage)
-    ..aOB(22, _omitFieldNames ? '' : 'lightE2Ee', protoName: 'lightE2Ee')
+    ..aOM<ChatModeFutureProof>(23, _omitFieldNames ? '' : 'chatModeFutureProof',
+        protoName: 'chatModeFutureProof',
+        subBuilder: ChatModeFutureProof.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -17882,14 +18151,16 @@ class MessageContextInfo extends $pb.GeneratedMessage {
   @$pb.TagNumber(21)
   $0.ACP2Setting ensureAcp2Setting() => $_ensure(20);
 
-  @$pb.TagNumber(22)
-  $core.bool get lightE2Ee => $_getBF(21);
-  @$pb.TagNumber(22)
-  set lightE2Ee($core.bool value) => $_setBool(21, value);
-  @$pb.TagNumber(22)
-  $core.bool hasLightE2Ee() => $_has(21);
-  @$pb.TagNumber(22)
-  void clearLightE2Ee() => $_clearField(22);
+  @$pb.TagNumber(23)
+  ChatModeFutureProof get chatModeFutureProof => $_getN(21);
+  @$pb.TagNumber(23)
+  set chatModeFutureProof(ChatModeFutureProof value) => $_setField(23, value);
+  @$pb.TagNumber(23)
+  $core.bool hasChatModeFutureProof() => $_has(21);
+  @$pb.TagNumber(23)
+  void clearChatModeFutureProof() => $_clearField(23);
+  @$pb.TagNumber(23)
+  ChatModeFutureProof ensureChatModeFutureProof() => $_ensure(21);
 }
 
 enum InteractiveAnnotation_Action {
@@ -17897,6 +18168,8 @@ enum InteractiveAnnotation_Action {
   newsletter,
   embeddedAction,
   tapAction,
+  pixKey,
+  sticker,
   notSet
 }
 
@@ -17910,6 +18183,8 @@ class InteractiveAnnotation extends $pb.GeneratedMessage {
     $core.bool? embeddedAction,
     TapLinkAction? tapAction,
     InteractiveAnnotation_StatusLinkType? statusLinkType,
+    StatusPixKey? pixKey,
+    StickerMessage? sticker,
   }) {
     final result = InteractiveAnnotation._();
     if (polygonVertices != null) result.polygonVertices.addAll(polygonVertices);
@@ -17921,6 +18196,8 @@ class InteractiveAnnotation extends $pb.GeneratedMessage {
     if (embeddedAction != null) result.embeddedAction = embeddedAction;
     if (tapAction != null) result.tapAction = tapAction;
     if (statusLinkType != null) result.statusLinkType = statusLinkType;
+    if (pixKey != null) result.pixKey = pixKey;
+    if (sticker != null) result.sticker = sticker;
     return result;
   }
 
@@ -17939,6 +18216,8 @@ class InteractiveAnnotation extends $pb.GeneratedMessage {
     3: InteractiveAnnotation_Action.newsletter,
     6: InteractiveAnnotation_Action.embeddedAction,
     7: InteractiveAnnotation_Action.tapAction,
+    9: InteractiveAnnotation_Action.pixKey,
+    10: InteractiveAnnotation_Action.sticker,
     0: InteractiveAnnotation_Action.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -17946,7 +18225,7 @@ class InteractiveAnnotation extends $pb.GeneratedMessage {
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'WAWebProtobufsE2E'),
       createEmptyInstance: InteractiveAnnotation.$_createMessage)
-    ..oo(0, [2, 3, 6, 7])
+    ..oo(0, [2, 3, 6, 7, 9, 10])
     ..pPM<Point>(1, _omitFieldNames ? '' : 'polygonVertices',
         protoName: 'polygonVertices', subBuilder: Point.$_createMessage)
     ..aOM<Location>(2, _omitFieldNames ? '' : 'location',
@@ -17966,7 +18245,11 @@ class InteractiveAnnotation extends $pb.GeneratedMessage {
     ..aE<InteractiveAnnotation_StatusLinkType>(
         8, _omitFieldNames ? '' : 'statusLinkType',
         protoName: 'statusLinkType',
-        enumValues: InteractiveAnnotation_StatusLinkType.values);
+        enumValues: InteractiveAnnotation_StatusLinkType.values)
+    ..aOM<StatusPixKey>(9, _omitFieldNames ? '' : 'pixKey',
+        protoName: 'pixKey', subBuilder: StatusPixKey.$_createMessage)
+    ..aOM<StickerMessage>(10, _omitFieldNames ? '' : 'sticker',
+        subBuilder: StickerMessage.$_createMessage);
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   InteractiveAnnotation clone() => deepCopy();
@@ -17996,12 +18279,16 @@ class InteractiveAnnotation extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   @$pb.TagNumber(6)
   @$pb.TagNumber(7)
+  @$pb.TagNumber(9)
+  @$pb.TagNumber(10)
   InteractiveAnnotation_Action whichAction() =>
       _InteractiveAnnotation_ActionByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(2)
   @$pb.TagNumber(3)
   @$pb.TagNumber(6)
   @$pb.TagNumber(7)
+  @$pb.TagNumber(9)
+  @$pb.TagNumber(10)
   void clearAction() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -18079,6 +18366,111 @@ class InteractiveAnnotation extends $pb.GeneratedMessage {
   $core.bool hasStatusLinkType() => $_has(7);
   @$pb.TagNumber(8)
   void clearStatusLinkType() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  StatusPixKey get pixKey => $_getN(8);
+  @$pb.TagNumber(9)
+  set pixKey(StatusPixKey value) => $_setField(9, value);
+  @$pb.TagNumber(9)
+  $core.bool hasPixKey() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearPixKey() => $_clearField(9);
+  @$pb.TagNumber(9)
+  StatusPixKey ensurePixKey() => $_ensure(8);
+
+  @$pb.TagNumber(10)
+  StickerMessage get sticker => $_getN(9);
+  @$pb.TagNumber(10)
+  set sticker(StickerMessage value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasSticker() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearSticker() => $_clearField(10);
+  @$pb.TagNumber(10)
+  StickerMessage ensureSticker() => $_ensure(9);
+}
+
+class StatusPixKey extends $pb.GeneratedMessage {
+  factory StatusPixKey({
+    $core.String? key,
+    StatusPixKey_KeyType? keyType,
+    $core.String? displayName,
+  }) {
+    final result = StatusPixKey._();
+    if (key != null) result.key = key;
+    if (keyType != null) result.keyType = keyType;
+    if (displayName != null) result.displayName = displayName;
+    return result;
+  }
+
+  StatusPixKey._();
+
+  factory StatusPixKey.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StatusPixKey()..mergeFromBuffer(data, registry);
+  factory StatusPixKey.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StatusPixKey()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'StatusPixKey',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'WAWebProtobufsE2E'),
+      createEmptyInstance: StatusPixKey.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'key')
+    ..aE<StatusPixKey_KeyType>(2, _omitFieldNames ? '' : 'keyType',
+        protoName: 'keyType', enumValues: StatusPixKey_KeyType.values)
+    ..aOS(3, _omitFieldNames ? '' : 'displayName', protoName: 'displayName')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StatusPixKey clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StatusPixKey copyWith(void Function(StatusPixKey) updates) =>
+      super.copyWith((message) => updates(message as StatusPixKey))
+          as StatusPixKey;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use StatusPixKey() / StatusPixKey.new instead')
+  static StatusPixKey create() => StatusPixKey._();
+  static $pb.GeneratedMessage $_createMessage() => StatusPixKey._();
+  @$core.override
+  StatusPixKey createEmptyInstance() => StatusPixKey._();
+  @$core.pragma('dart2js:noInline')
+  static StatusPixKey getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<StatusPixKey>(
+          StatusPixKey.$_createMessage);
+  static StatusPixKey? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get key => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set key($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKey() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKey() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  StatusPixKey_KeyType get keyType => $_getN(1);
+  @$pb.TagNumber(2)
+  set keyType(StatusPixKey_KeyType value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKeyType() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKeyType() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get displayName => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set displayName($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasDisplayName() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearDisplayName() => $_clearField(3);
 }
 
 class HydratedTemplateButton_HydratedURLButton extends $pb.GeneratedMessage {
@@ -18506,6 +18898,113 @@ class HydratedTemplateButton extends $pb.GeneratedMessage {
   void clearIndex() => $_clearField(4);
 }
 
+class PaymentGift extends $pb.GeneratedMessage {
+  factory PaymentGift({
+    $core.int? version,
+    $core.String? look,
+    $core.int? design,
+    $fixnum.Int64? seed,
+    PaymentGift_Occasion? occasion,
+  }) {
+    final result = PaymentGift._();
+    if (version != null) result.version = version;
+    if (look != null) result.look = look;
+    if (design != null) result.design = design;
+    if (seed != null) result.seed = seed;
+    if (occasion != null) result.occasion = occasion;
+    return result;
+  }
+
+  PaymentGift._();
+
+  factory PaymentGift.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PaymentGift()..mergeFromBuffer(data, registry);
+  factory PaymentGift.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      PaymentGift()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'PaymentGift',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'WAWebProtobufsE2E'),
+      createEmptyInstance: PaymentGift.$_createMessage)
+    ..aI(1, _omitFieldNames ? '' : 'version', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(2, _omitFieldNames ? '' : 'look')
+    ..aI(3, _omitFieldNames ? '' : 'design', fieldType: $pb.PbFieldType.OU3)
+    ..aInt64(4, _omitFieldNames ? '' : 'seed')
+    ..aE<PaymentGift_Occasion>(5, _omitFieldNames ? '' : 'occasion',
+        enumValues: PaymentGift_Occasion.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PaymentGift clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  PaymentGift copyWith(void Function(PaymentGift) updates) =>
+      super.copyWith((message) => updates(message as PaymentGift))
+          as PaymentGift;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PaymentGift() / PaymentGift.new instead')
+  static PaymentGift create() => PaymentGift._();
+  static $pb.GeneratedMessage $_createMessage() => PaymentGift._();
+  @$core.override
+  PaymentGift createEmptyInstance() => PaymentGift._();
+  @$core.pragma('dart2js:noInline')
+  static PaymentGift getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<PaymentGift>(
+          PaymentGift.$_createMessage);
+  static PaymentGift? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.int get version => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set version($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVersion() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVersion() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get look => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set look($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLook() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLook() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get design => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set design($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasDesign() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearDesign() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get seed => $_getI64(3);
+  @$pb.TagNumber(4)
+  set seed($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasSeed() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearSeed() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  PaymentGift_Occasion get occasion => $_getN(4);
+  @$pb.TagNumber(5)
+  set occasion(PaymentGift_Occasion value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasOccasion() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearOccasion() => $_clearField(5);
+}
+
 class PaymentBackground_MediaData extends $pb.GeneratedMessage {
   factory PaymentBackground_MediaData({
     $core.List<$core.int>? mediaKey,
@@ -18899,6 +19398,130 @@ class DisappearingMode extends $pb.GeneratedMessage {
   void clearInitiatedByMe() => $_clearField(4);
 }
 
+class DraftMessageSync extends $pb.GeneratedMessage {
+  factory DraftMessageSync({
+    $core.String? chatJID,
+    $core.String? altChatJID,
+    DraftMessageSync_Action? action,
+    $fixnum.Int64? editTimestampMS,
+    Message? draft,
+    DraftMessageSync_ClearReason? clearReason,
+  }) {
+    final result = DraftMessageSync._();
+    if (chatJID != null) result.chatJID = chatJID;
+    if (altChatJID != null) result.altChatJID = altChatJID;
+    if (action != null) result.action = action;
+    if (editTimestampMS != null) result.editTimestampMS = editTimestampMS;
+    if (draft != null) result.draft = draft;
+    if (clearReason != null) result.clearReason = clearReason;
+    return result;
+  }
+
+  DraftMessageSync._();
+
+  factory DraftMessageSync.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DraftMessageSync()..mergeFromBuffer(data, registry);
+  factory DraftMessageSync.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      DraftMessageSync()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DraftMessageSync',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'WAWebProtobufsE2E'),
+      createEmptyInstance: DraftMessageSync.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'chatJID', protoName: 'chatJID')
+    ..aOS(2, _omitFieldNames ? '' : 'altChatJID', protoName: 'altChatJID')
+    ..aE<DraftMessageSync_Action>(3, _omitFieldNames ? '' : 'action',
+        enumValues: DraftMessageSync_Action.values)
+    ..aInt64(4, _omitFieldNames ? '' : 'editTimestampMS',
+        protoName: 'editTimestampMS')
+    ..aOM<Message>(5, _omitFieldNames ? '' : 'draft',
+        subBuilder: Message.$_createMessage)
+    ..aE<DraftMessageSync_ClearReason>(6, _omitFieldNames ? '' : 'clearReason',
+        protoName: 'clearReason',
+        enumValues: DraftMessageSync_ClearReason.values);
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DraftMessageSync clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DraftMessageSync copyWith(void Function(DraftMessageSync) updates) =>
+      super.copyWith((message) => updates(message as DraftMessageSync))
+          as DraftMessageSync;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DraftMessageSync() / DraftMessageSync.new instead')
+  static DraftMessageSync create() => DraftMessageSync._();
+  static $pb.GeneratedMessage $_createMessage() => DraftMessageSync._();
+  @$core.override
+  DraftMessageSync createEmptyInstance() => DraftMessageSync._();
+  @$core.pragma('dart2js:noInline')
+  static DraftMessageSync getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DraftMessageSync>(
+          DraftMessageSync.$_createMessage);
+  static DraftMessageSync? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get chatJID => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set chatJID($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasChatJID() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearChatJID() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get altChatJID => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set altChatJID($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasAltChatJID() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearAltChatJID() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  DraftMessageSync_Action get action => $_getN(2);
+  @$pb.TagNumber(3)
+  set action(DraftMessageSync_Action value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasAction() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearAction() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get editTimestampMS => $_getI64(3);
+  @$pb.TagNumber(4)
+  set editTimestampMS($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasEditTimestampMS() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearEditTimestampMS() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  Message get draft => $_getN(4);
+  @$pb.TagNumber(5)
+  set draft(Message value) => $_setField(5, value);
+  @$pb.TagNumber(5)
+  $core.bool hasDraft() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearDraft() => $_clearField(5);
+  @$pb.TagNumber(5)
+  Message ensureDraft() => $_ensure(4);
+
+  @$pb.TagNumber(6)
+  DraftMessageSync_ClearReason get clearReason => $_getN(5);
+  @$pb.TagNumber(6)
+  set clearReason(DraftMessageSync_ClearReason value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasClearReason() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearClearReason() => $_clearField(6);
+}
+
 class ProcessedVideo extends $pb.GeneratedMessage {
   factory ProcessedVideo({
     $core.String? directPath,
@@ -19162,6 +19785,7 @@ class Message extends $pb.GeneratedMessage {
     VpcRequestMessage? vpcRequestMessage,
     VideoMessage? instantVideoMessage,
     PaymentDetailsMessage? paymentDetailsMessage,
+    FutureProofMessage? audioStickerPackMessage,
   }) {
     final result = Message._();
     if (conversation != null) result.conversation = conversation;
@@ -19366,6 +19990,8 @@ class Message extends $pb.GeneratedMessage {
       result.instantVideoMessage = instantVideoMessage;
     if (paymentDetailsMessage != null)
       result.paymentDetailsMessage = paymentDetailsMessage;
+    if (audioStickerPackMessage != null)
+      result.audioStickerPackMessage = audioStickerPackMessage;
     return result;
   }
 
@@ -19779,7 +20405,11 @@ class Message extends $pb.GeneratedMessage {
     ..aOM<PaymentDetailsMessage>(
         141, _omitFieldNames ? '' : 'paymentDetailsMessage',
         protoName: 'paymentDetailsMessage',
-        subBuilder: PaymentDetailsMessage.$_createMessage);
+        subBuilder: PaymentDetailsMessage.$_createMessage)
+    ..aOM<FutureProofMessage>(
+        142, _omitFieldNames ? '' : 'audioStickerPackMessage',
+        protoName: 'audioStickerPackMessage',
+        subBuilder: FutureProofMessage.$_createMessage);
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   Message clone() => deepCopy();
@@ -21180,6 +21810,18 @@ class Message extends $pb.GeneratedMessage {
   void clearPaymentDetailsMessage() => $_clearField(141);
   @$pb.TagNumber(141)
   PaymentDetailsMessage ensurePaymentDetailsMessage() => $_ensure(119);
+
+  @$pb.TagNumber(142)
+  FutureProofMessage get audioStickerPackMessage => $_getN(120);
+  @$pb.TagNumber(142)
+  set audioStickerPackMessage(FutureProofMessage value) =>
+      $_setField(142, value);
+  @$pb.TagNumber(142)
+  $core.bool hasAudioStickerPackMessage() => $_has(120);
+  @$pb.TagNumber(142)
+  void clearAudioStickerPackMessage() => $_clearField(142);
+  @$pb.TagNumber(142)
+  FutureProofMessage ensureAudioStickerPackMessage() => $_ensure(120);
 }
 
 class AlbumMessage extends $pb.GeneratedMessage {
@@ -23187,10 +23829,12 @@ class PollCreationMessage_Option extends $pb.GeneratedMessage {
   factory PollCreationMessage_Option({
     $core.String? optionName,
     $core.String? optionHash,
+    $fixnum.Int64? optionDatetime,
   }) {
     final result = PollCreationMessage_Option._();
     if (optionName != null) result.optionName = optionName;
     if (optionHash != null) result.optionHash = optionHash;
+    if (optionDatetime != null) result.optionDatetime = optionDatetime;
     return result;
   }
 
@@ -23210,6 +23854,8 @@ class PollCreationMessage_Option extends $pb.GeneratedMessage {
       createEmptyInstance: PollCreationMessage_Option.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'optionName', protoName: 'optionName')
     ..aOS(2, _omitFieldNames ? '' : 'optionHash', protoName: 'optionHash')
+    ..aInt64(3, _omitFieldNames ? '' : 'optionDatetime',
+        protoName: 'optionDatetime')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -23256,6 +23902,15 @@ class PollCreationMessage_Option extends $pb.GeneratedMessage {
   $core.bool hasOptionHash() => $_has(1);
   @$pb.TagNumber(2)
   void clearOptionHash() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get optionDatetime => $_getI64(2);
+  @$pb.TagNumber(3)
+  set optionDatetime($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasOptionDatetime() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearOptionDatetime() => $_clearField(3);
 }
 
 class PollCreationMessage extends $pb.GeneratedMessage {
@@ -23271,6 +23926,7 @@ class PollCreationMessage extends $pb.GeneratedMessage {
     $fixnum.Int64? endTime,
     $core.bool? hideParticipantName,
     $core.bool? allowAddOption,
+    $core.bool? shuffleOptions,
   }) {
     final result = PollCreationMessage._();
     if (encKey != null) result.encKey = encKey;
@@ -23286,6 +23942,7 @@ class PollCreationMessage extends $pb.GeneratedMessage {
     if (hideParticipantName != null)
       result.hideParticipantName = hideParticipantName;
     if (allowAddOption != null) result.allowAddOption = allowAddOption;
+    if (shuffleOptions != null) result.shuffleOptions = shuffleOptions;
     return result;
   }
 
@@ -23324,7 +23981,9 @@ class PollCreationMessage extends $pb.GeneratedMessage {
     ..aOB(10, _omitFieldNames ? '' : 'hideParticipantName',
         protoName: 'hideParticipantName')
     ..aOB(11, _omitFieldNames ? '' : 'allowAddOption',
-        protoName: 'allowAddOption');
+        protoName: 'allowAddOption')
+    ..aOB(12, _omitFieldNames ? '' : 'shuffleOptions',
+        protoName: 'shuffleOptions');
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   PollCreationMessage clone() => deepCopy();
@@ -23445,6 +24104,15 @@ class PollCreationMessage extends $pb.GeneratedMessage {
   $core.bool hasAllowAddOption() => $_has(10);
   @$pb.TagNumber(11)
   void clearAllowAddOption() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $core.bool get shuffleOptions => $_getBF(11);
+  @$pb.TagNumber(12)
+  set shuffleOptions($core.bool value) => $_setBool(11, value);
+  @$pb.TagNumber(12)
+  $core.bool hasShuffleOptions() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearShuffleOptions() => $_clearField(12);
 }
 
 class StickerSyncRMRMessage extends $pb.GeneratedMessage {
@@ -26312,12 +26980,14 @@ class SendPaymentMessage extends $pb.GeneratedMessage {
     $0.MessageKey? requestMessageKey,
     PaymentBackground? background,
     $core.String? transactionData,
+    PaymentGift? gift,
   }) {
     final result = SendPaymentMessage._();
     if (noteMessage != null) result.noteMessage = noteMessage;
     if (requestMessageKey != null) result.requestMessageKey = requestMessageKey;
     if (background != null) result.background = background;
     if (transactionData != null) result.transactionData = transactionData;
+    if (gift != null) result.gift = gift;
     return result;
   }
 
@@ -26343,7 +27013,9 @@ class SendPaymentMessage extends $pb.GeneratedMessage {
     ..aOM<PaymentBackground>(4, _omitFieldNames ? '' : 'background',
         subBuilder: PaymentBackground.$_createMessage)
     ..aOS(5, _omitFieldNames ? '' : 'transactionData',
-        protoName: 'transactionData');
+        protoName: 'transactionData')
+    ..aOM<PaymentGift>(6, _omitFieldNames ? '' : 'gift',
+        subBuilder: PaymentGift.$_createMessage);
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   SendPaymentMessage clone() => deepCopy();
@@ -26408,6 +27080,17 @@ class SendPaymentMessage extends $pb.GeneratedMessage {
   $core.bool hasTransactionData() => $_has(3);
   @$pb.TagNumber(5)
   void clearTransactionData() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  PaymentGift get gift => $_getN(4);
+  @$pb.TagNumber(6)
+  set gift(PaymentGift value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasGift() => $_has(4);
+  @$pb.TagNumber(6)
+  void clearGift() => $_clearField(6);
+  @$pb.TagNumber(6)
+  PaymentGift ensureGift() => $_ensure(4);
 }
 
 class ContactsArrayMessage extends $pb.GeneratedMessage {
@@ -26493,10 +27176,12 @@ class ContactsArrayMessage extends $pb.GeneratedMessage {
 class InitialSecurityNotificationSettingSync extends $pb.GeneratedMessage {
   factory InitialSecurityNotificationSettingSync({
     $core.bool? securityNotificationEnabled,
+    $core.int? initialAppTheme,
   }) {
     final result = InitialSecurityNotificationSettingSync._();
     if (securityNotificationEnabled != null)
       result.securityNotificationEnabled = securityNotificationEnabled;
+    if (initialAppTheme != null) result.initialAppTheme = initialAppTheme;
     return result;
   }
 
@@ -26518,6 +27203,8 @@ class InitialSecurityNotificationSettingSync extends $pb.GeneratedMessage {
           InitialSecurityNotificationSettingSync.$_createMessage)
     ..aOB(1, _omitFieldNames ? '' : 'securityNotificationEnabled',
         protoName: 'securityNotificationEnabled')
+    ..aI(2, _omitFieldNames ? '' : 'initialAppTheme',
+        protoName: 'initialAppTheme')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -26557,6 +27244,15 @@ class InitialSecurityNotificationSettingSync extends $pb.GeneratedMessage {
   $core.bool hasSecurityNotificationEnabled() => $_has(0);
   @$pb.TagNumber(1)
   void clearSecurityNotificationEnabled() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get initialAppTheme => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set initialAppTheme($core.int value) => $_setSignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasInitialAppTheme() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearInitialAppTheme() => $_clearField(2);
 }
 
 class FullHistorySyncOnDemandConfig extends $pb.GeneratedMessage {
@@ -28508,6 +29204,107 @@ class MarkAsVerifiedAction extends $pb.GeneratedMessage {
   void clearActionSeq() => $_clearField(4);
 }
 
+class CompanionRecoveryKeyDistribution extends $pb.GeneratedMessage {
+  factory CompanionRecoveryKeyDistribution({
+    $core.List<$core.int>? primaryRecoveryPubKey,
+    $fixnum.Int64? recoveryKeyDistributionTimestamp,
+    $core.List<$core.int>? primaryRecoveryKemPubKey,
+  }) {
+    final result = CompanionRecoveryKeyDistribution._();
+    if (primaryRecoveryPubKey != null)
+      result.primaryRecoveryPubKey = primaryRecoveryPubKey;
+    if (recoveryKeyDistributionTimestamp != null)
+      result.recoveryKeyDistributionTimestamp =
+          recoveryKeyDistributionTimestamp;
+    if (primaryRecoveryKemPubKey != null)
+      result.primaryRecoveryKemPubKey = primaryRecoveryKemPubKey;
+    return result;
+  }
+
+  CompanionRecoveryKeyDistribution._();
+
+  factory CompanionRecoveryKeyDistribution.fromBuffer(
+          $core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CompanionRecoveryKeyDistribution()..mergeFromBuffer(data, registry);
+  factory CompanionRecoveryKeyDistribution.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CompanionRecoveryKeyDistribution()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CompanionRecoveryKeyDistribution',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'WAWebProtobufsE2E'),
+      createEmptyInstance: CompanionRecoveryKeyDistribution.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'primaryRecoveryPubKey', $pb.PbFieldType.OY,
+        protoName: 'primaryRecoveryPubKey')
+    ..aInt64(2, _omitFieldNames ? '' : 'recoveryKeyDistributionTimestamp',
+        protoName: 'recoveryKeyDistributionTimestamp')
+    ..a<$core.List<$core.int>>(3,
+        _omitFieldNames ? '' : 'primaryRecoveryKemPubKey', $pb.PbFieldType.OY,
+        protoName: 'primaryRecoveryKemPubKey')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CompanionRecoveryKeyDistribution clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CompanionRecoveryKeyDistribution copyWith(
+          void Function(CompanionRecoveryKeyDistribution) updates) =>
+      super.copyWith(
+              (message) => updates(message as CompanionRecoveryKeyDistribution))
+          as CompanionRecoveryKeyDistribution;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use CompanionRecoveryKeyDistribution() / CompanionRecoveryKeyDistribution.new instead')
+  static CompanionRecoveryKeyDistribution create() =>
+      CompanionRecoveryKeyDistribution._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      CompanionRecoveryKeyDistribution._();
+  @$core.override
+  CompanionRecoveryKeyDistribution createEmptyInstance() =>
+      CompanionRecoveryKeyDistribution._();
+  @$core.pragma('dart2js:noInline')
+  static CompanionRecoveryKeyDistribution getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<CompanionRecoveryKeyDistribution>(
+          CompanionRecoveryKeyDistribution.$_createMessage);
+  static CompanionRecoveryKeyDistribution? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get primaryRecoveryPubKey => $_getN(0);
+  @$pb.TagNumber(1)
+  set primaryRecoveryPubKey($core.List<$core.int> value) =>
+      $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPrimaryRecoveryPubKey() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPrimaryRecoveryPubKey() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get recoveryKeyDistributionTimestamp => $_getI64(1);
+  @$pb.TagNumber(2)
+  set recoveryKeyDistributionTimestamp($fixnum.Int64 value) =>
+      $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRecoveryKeyDistributionTimestamp() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRecoveryKeyDistributionTimestamp() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.List<$core.int> get primaryRecoveryKemPubKey => $_getN(2);
+  @$pb.TagNumber(3)
+  set primaryRecoveryKemPubKey($core.List<$core.int> value) =>
+      $_setBytes(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPrimaryRecoveryKemPubKey() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPrimaryRecoveryKemPubKey() => $_clearField(3);
+}
+
 class Chat extends $pb.GeneratedMessage {
   factory Chat({
     $core.String? displayName,
@@ -28576,6 +29373,90 @@ class Chat extends $pb.GeneratedMessage {
   void clearID() => $_clearField(2);
 }
 
+class Call_ReasonForCalling extends $pb.GeneratedMessage {
+  factory Call_ReasonForCalling({
+    $core.String? callID,
+    $core.int? revision,
+    $core.String? reason,
+  }) {
+    final result = Call_ReasonForCalling._();
+    if (callID != null) result.callID = callID;
+    if (revision != null) result.revision = revision;
+    if (reason != null) result.reason = reason;
+    return result;
+  }
+
+  Call_ReasonForCalling._();
+
+  factory Call_ReasonForCalling.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Call_ReasonForCalling()..mergeFromBuffer(data, registry);
+  factory Call_ReasonForCalling.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      Call_ReasonForCalling()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Call.ReasonForCalling',
+      package:
+          const $pb.PackageName(_omitMessageNames ? '' : 'WAWebProtobufsE2E'),
+      createEmptyInstance: Call_ReasonForCalling.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'callID', protoName: 'callID')
+    ..aI(2, _omitFieldNames ? '' : 'revision', fieldType: $pb.PbFieldType.OU3)
+    ..aOS(3, _omitFieldNames ? '' : 'reason')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Call_ReasonForCalling clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Call_ReasonForCalling copyWith(
+          void Function(Call_ReasonForCalling) updates) =>
+      super.copyWith((message) => updates(message as Call_ReasonForCalling))
+          as Call_ReasonForCalling;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use Call_ReasonForCalling() / Call_ReasonForCalling.new instead')
+  static Call_ReasonForCalling create() => Call_ReasonForCalling._();
+  static $pb.GeneratedMessage $_createMessage() => Call_ReasonForCalling._();
+  @$core.override
+  Call_ReasonForCalling createEmptyInstance() => Call_ReasonForCalling._();
+  @$core.pragma('dart2js:noInline')
+  static Call_ReasonForCalling getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Call_ReasonForCalling>(
+          Call_ReasonForCalling.$_createMessage);
+  static Call_ReasonForCalling? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get callID => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set callID($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasCallID() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearCallID() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get revision => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set revision($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasRevision() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearRevision() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get reason => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set reason($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasReason() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearReason() => $_clearField(3);
+}
+
 class Call extends $pb.GeneratedMessage {
   factory Call({
     $core.List<$core.int>? callKey,
@@ -28590,6 +29471,7 @@ class Call extends $pb.GeneratedMessage {
     MessageContextInfo? messageContextInfo,
     $core.int? callEntryPoint,
     $core.String? callReason,
+    Call_ReasonForCalling? reasonForCalling,
   }) {
     final result = Call._();
     if (callKey != null) result.callKey = callKey;
@@ -28607,6 +29489,7 @@ class Call extends $pb.GeneratedMessage {
       result.messageContextInfo = messageContextInfo;
     if (callEntryPoint != null) result.callEntryPoint = callEntryPoint;
     if (callReason != null) result.callReason = callReason;
+    if (reasonForCalling != null) result.reasonForCalling = reasonForCalling;
     return result;
   }
 
@@ -28649,7 +29532,10 @@ class Call extends $pb.GeneratedMessage {
         subBuilder: MessageContextInfo.$_createMessage)
     ..aI(11, _omitFieldNames ? '' : 'callEntryPoint',
         protoName: 'callEntryPoint', fieldType: $pb.PbFieldType.OU3)
-    ..aOS(12, _omitFieldNames ? '' : 'callReason', protoName: 'callReason');
+    ..aOS(12, _omitFieldNames ? '' : 'callReason', protoName: 'callReason')
+    ..aOM<Call_ReasonForCalling>(13, _omitFieldNames ? '' : 'reasonForCalling',
+        protoName: 'reasonForCalling',
+        subBuilder: Call_ReasonForCalling.$_createMessage);
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   Call clone() => deepCopy();
@@ -28782,6 +29668,17 @@ class Call extends $pb.GeneratedMessage {
   $core.bool hasCallReason() => $_has(11);
   @$pb.TagNumber(12)
   void clearCallReason() => $_clearField(12);
+
+  @$pb.TagNumber(13)
+  Call_ReasonForCalling get reasonForCalling => $_getN(12);
+  @$pb.TagNumber(13)
+  set reasonForCalling(Call_ReasonForCalling value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasReasonForCalling() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearReasonForCalling() => $_clearField(13);
+  @$pb.TagNumber(13)
+  Call_ReasonForCalling ensureReasonForCalling() => $_ensure(12);
 }
 
 class AudioMessage extends $pb.GeneratedMessage {
@@ -28802,6 +29699,7 @@ class AudioMessage extends $pb.GeneratedMessage {
     $core.int? backgroundArgb,
     $core.bool? viewOnce,
     $core.String? accessibilityLabel,
+    $core.String? caption,
   }) {
     final result = AudioMessage._();
     if (uRL != null) result.uRL = uRL;
@@ -28821,6 +29719,7 @@ class AudioMessage extends $pb.GeneratedMessage {
     if (viewOnce != null) result.viewOnce = viewOnce;
     if (accessibilityLabel != null)
       result.accessibilityLabel = accessibilityLabel;
+    if (caption != null) result.caption = caption;
     return result;
   }
 
@@ -28868,7 +29767,8 @@ class AudioMessage extends $pb.GeneratedMessage {
         protoName: 'backgroundArgb', fieldType: $pb.PbFieldType.OF3)
     ..aOB(21, _omitFieldNames ? '' : 'viewOnce', protoName: 'viewOnce')
     ..aOS(22, _omitFieldNames ? '' : 'accessibilityLabel',
-        protoName: 'accessibilityLabel');
+        protoName: 'accessibilityLabel')
+    ..aOS(24, _omitFieldNames ? '' : 'caption');
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
   AudioMessage clone() => deepCopy();
@@ -29037,6 +29937,15 @@ class AudioMessage extends $pb.GeneratedMessage {
   $core.bool hasAccessibilityLabel() => $_has(15);
   @$pb.TagNumber(22)
   void clearAccessibilityLabel() => $_clearField(22);
+
+  @$pb.TagNumber(24)
+  $core.String get caption => $_getSZ(16);
+  @$pb.TagNumber(24)
+  set caption($core.String value) => $_setString(16, value);
+  @$pb.TagNumber(24)
+  $core.bool hasCaption() => $_has(16);
+  @$pb.TagNumber(24)
+  void clearCaption() => $_clearField(24);
 }
 
 class DocumentMessage extends $pb.GeneratedMessage {
@@ -32405,13 +33314,11 @@ class GroupRootKeyShareEntry extends $pb.GeneratedMessage {
   factory GroupRootKeyShareEntry({
     $core.List<$core.int>? groupRootKey,
     $core.String? keyID,
-    $fixnum.Int64? expiryTimestampMS,
     $fixnum.Int64? createdTimestampMS,
   }) {
     final result = GroupRootKeyShareEntry._();
     if (groupRootKey != null) result.groupRootKey = groupRootKey;
     if (keyID != null) result.keyID = keyID;
-    if (expiryTimestampMS != null) result.expiryTimestampMS = expiryTimestampMS;
     if (createdTimestampMS != null)
       result.createdTimestampMS = createdTimestampMS;
     return result;
@@ -32435,8 +33342,6 @@ class GroupRootKeyShareEntry extends $pb.GeneratedMessage {
         1, _omitFieldNames ? '' : 'groupRootKey', $pb.PbFieldType.OY,
         protoName: 'groupRootKey')
     ..aOS(2, _omitFieldNames ? '' : 'keyID', protoName: 'keyID')
-    ..aInt64(3, _omitFieldNames ? '' : 'expiryTimestampMS',
-        protoName: 'expiryTimestampMS')
     ..aInt64(4, _omitFieldNames ? '' : 'createdTimestampMS',
         protoName: 'createdTimestampMS')
     ..hasRequiredFields = false;
@@ -32483,21 +33388,12 @@ class GroupRootKeyShareEntry extends $pb.GeneratedMessage {
   @$pb.TagNumber(2)
   void clearKeyID() => $_clearField(2);
 
-  @$pb.TagNumber(3)
-  $fixnum.Int64 get expiryTimestampMS => $_getI64(2);
-  @$pb.TagNumber(3)
-  set expiryTimestampMS($fixnum.Int64 value) => $_setInt64(2, value);
-  @$pb.TagNumber(3)
-  $core.bool hasExpiryTimestampMS() => $_has(2);
-  @$pb.TagNumber(3)
-  void clearExpiryTimestampMS() => $_clearField(3);
-
   @$pb.TagNumber(4)
-  $fixnum.Int64 get createdTimestampMS => $_getI64(3);
+  $fixnum.Int64 get createdTimestampMS => $_getI64(2);
   @$pb.TagNumber(4)
-  set createdTimestampMS($fixnum.Int64 value) => $_setInt64(3, value);
+  set createdTimestampMS($fixnum.Int64 value) => $_setInt64(2, value);
   @$pb.TagNumber(4)
-  $core.bool hasCreatedTimestampMS() => $_has(3);
+  $core.bool hasCreatedTimestampMS() => $_has(2);
   @$pb.TagNumber(4)
   void clearCreatedTimestampMS() => $_clearField(4);
 }
