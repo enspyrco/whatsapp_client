@@ -1193,15 +1193,14 @@ final class Client {
         await _strand.run(() => _receive(receiver, message));
         continue;
       }
-      if (_offlineQueueEnd(node) case final count?) {
-        _emit(OfflineQueueSent(count));
-        _offlineQueueEnded = true;
-        await _retireGivenKeys(_clock());
+      if (_ibStanza(node) case (:final offlineQueueSent)) {
+        if (offlineQueueSent case final count?) {
+          _emit(OfflineQueueSent(count));
+          _offlineQueueEnded = true;
+          await _retireGivenKeys(_clock());
+        }
         continue;
       }
-      // whatsmeow's handleIB acts on no other <ib> here, and never answers one.
-      // wire-ok: the stanza tag, read where the node arrives
-      if (node.tag == 'ib') continue;
       if (ServerNotification.parse(node) case final notification?) {
         await _send(notification.acknowledgement());
         if (notification.preKeysLeft case final left?) {
@@ -1857,19 +1856,22 @@ final class PreKeyIdsFull implements Exception {
   String toString() => 'no pre-key id free';
 }
 
-/// The count in `<ib><offline count=N/></ib>`, the server's mark that its
-/// offline queue is done (whatsmeow connectionevents.go handleIB), or null
-/// when [node] is not that.
-int? _offlineQueueEnd(Node node) {
+/// What an `<ib>` stanza says, or null when [node] is not one. Only the
+/// count in `<ib><offline count=N/></ib>`, the server's mark that its
+/// offline queue is done, is acted on here; as in whatsmeow's handleIB
+/// (connectionevents.go), any other `<ib>` is read and never answered.
+({int? offlineQueueSent})? _ibStanza(Node node) {
   // wire-ok: the stanza tag, read where the node arrives
   if (node.tag != 'ib') return null;
   // wire-ok: the child tag, read where the node arrives
   final offline = node.child('offline');
-  if (offline == null) return null;
-  return switch (offline.attributes['count']) {
-    TextValue(:final text) => int.tryParse(text) ?? 0,
-    JidValue() || null => 0,
-  };
+  if (offline == null) return (offlineQueueSent: null);
+  return (
+    offlineQueueSent: switch (offline.attributes['count']) {
+      TextValue(:final text) => int.tryParse(text) ?? 0,
+      JidValue() || null => 0,
+    },
+  );
 }
 
 /// Whether [after] trusts another identity key than [before] did. The key a
