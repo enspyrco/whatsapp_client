@@ -8,7 +8,6 @@ import 'dart:typed_data';
 
 import 'package:checked_json/checked_json.dart';
 import 'package:whatsapp_client/whatsapp_client.dart';
-import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
 import 'package:whatsapp_client/src/client/user_sync_stanzas.dart';
 import 'package:test/test.dart';
 
