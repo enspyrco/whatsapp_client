@@ -1513,6 +1513,38 @@ void main() {
           isA<OfflineQueueSent>().having((e) => e.count, 'count', 3),
         );
       });
+
+      test('any other <ib> is handled by reading it, as whatsmeow\'s '
+          'handleIB does', () async {
+        final server = await startReceiving();
+        await server.send(
+          Node(
+            'ib',
+            attributes: {'from': const JidValue(serverJid)},
+            content: ChildrenContent([
+              Node(
+                'dirty',
+                attributes: {
+                  'type': const TextValue('account_sync'),
+                  'timestamp': const TextValue('1795442775'),
+                },
+              ),
+            ]),
+          ),
+        );
+        await server.send(
+          Node('ib', attributes: {'from': const JidValue(serverJid)}),
+        );
+        await server.send(
+          Node(
+            'ib',
+            content: ChildrenContent([
+              Node('offline', attributes: {'count': const TextValue('0')}),
+            ]),
+          ),
+        );
+        expect(await next(), isA<OfflineQueueSent>());
+      });
     });
 
     test('bad padding leaves it on the server, keeping nothing', () async {

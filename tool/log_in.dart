@@ -146,8 +146,10 @@ Future<void> main(List<String> arguments) async {
       case NodeUnhandled(:final node):
         final kind = '${node.tag}/${_attribute(node, 'type')}';
         unhandled[kind] = (unhandled[kind] ?? 0) + 1;
+        final inside = [for (final child in node.children) '<${child.tag}>'];
         stdout.writeln(
-          '$now not handled yet: <$kind> from ${_attribute(node, 'from')}',
+          '$now not handled yet: <$kind> from ${_attribute(node, 'from')}'
+          '${inside.isEmpty ? '' : ', holding ${inside.join(' ')}'}',
         );
         if (IncomingMessage.parse(node) case final message? when saveMessages) {
           final kinds = [for (final part in message.parts) part.kind.wire];

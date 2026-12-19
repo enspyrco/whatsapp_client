@@ -1199,6 +1199,9 @@ final class Client {
         await _retireGivenKeys(_clock());
         continue;
       }
+      // whatsmeow's handleIB acts on no other <ib> here, and never answers one.
+      // wire-ok: the stanza tag, read where the node arrives
+      if (node.tag == 'ib') continue;
       if (ServerNotification.parse(node) case final notification?) {
         await _send(notification.acknowledgement());
         if (notification.preKeysLeft case final left?) {
