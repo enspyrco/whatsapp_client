@@ -21,7 +21,7 @@ dependencies:
   whatsapp_client:
     git:
       url: https://github.com/enspyrco/whatsapp_client
-      ref: v0.1.3
+      ref: v0.1.4
 ```
 
 Import `package:whatsapp_client/whatsapp_client.dart` for the client, and the protobufs with a prefix: `package:whatsapp_client/wa_e2e.dart` for the message a `ReceivedMessage` carries, `package:whatsapp_client/wa_history_sync.dart` for history. Nothing under `lib/src/` is meant to be imported. `tool/link_device.dart` and `tool/log_in.dart` use only these libraries, so they show how to link a device and receive.

@@ -57,7 +57,8 @@ export 'src/pairing/device_pairing.dart'
         linkDevice;
 export 'src/pairing/pairing_stanzas.dart'
     show IqId, LoginRefusalReason, LoginRejected, PairingRefusal;
-export 'src/registration/registration.dart' show DeviceKeys, whatsAppWebVersion;
+export 'src/registration/registration.dart'
+    show DeviceKeys, linkedDeviceName, whatsAppWebVersion;
 export 'src/signal/own_sender_key_files.dart' show OwnSenderKeyStore;
 export 'src/signal/sender_key_files.dart' show SenderKeyName, SenderKeyStore;
 export 'src/signal/signal_session_files.dart' show SignalSessionStore;

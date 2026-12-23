@@ -98,11 +98,13 @@ typedef ConnectionOpener = Future<WhatsAppConnection> Function(
 /// saving the credentials with [save] before telling the server the device
 /// accepts the link.
 ///
-/// [open] connects to WhatsApp (the real server by default); [sleep] waits
-/// out each QR code's lifetime (a real timer by default).
+/// [nameOnPhone] is what the phone lists the device as under Linked
+/// devices. [open] connects to WhatsApp (the real server by default);
+/// [sleep] waits out each QR code's lifetime (a real timer by default).
 Stream<PairingEvent> linkDevice({
   required DeviceKeys keys,
   required Future<void> Function(DeviceCredentials credentials) save,
+  String nameOnPhone = linkedDeviceName,
   ConnectionOpener? open,
   Future<void> Function(Duration duration) sleep = _sleep,
 }) {
@@ -114,6 +116,7 @@ Stream<PairingEvent> linkDevice({
   unawaited(
     _DevicePairing(
       keys,
+      nameOnPhone,
       save,
       opener,
       sleep,
@@ -126,9 +129,17 @@ Stream<PairingEvent> linkDevice({
 Future<void> _sleep(Duration duration) => Future<void>.delayed(duration);
 
 final class _DevicePairing {
-  _DevicePairing(this._keys, this._save, this._open, this._sleep, this._emit);
+  _DevicePairing(
+    this._keys,
+    this._nameOnPhone,
+    this._save,
+    this._open,
+    this._sleep,
+    this._emit,
+  );
 
   final DeviceKeys _keys;
+  final String _nameOnPhone;
   final Future<void> Function(DeviceCredentials) _save;
   final ConnectionOpener _open;
   final Future<void> Function(Duration) _sleep;
@@ -139,7 +150,9 @@ final class _DevicePairing {
   bool _failed = false;
 
   Future<void> run() async {
-    final connection = await _open(await _keys.registrationPayload());
+    final connection = await _open(
+      await _keys.registrationPayload(nameOnPhone: _nameOnPhone),
+    );
     final Account? account;
     try {
       account = await _pair(connection);
