@@ -1,6 +1,7 @@
 // Links this machine to a WhatsApp account as a new linked device: shows
 // rotating QR codes in the terminal until a phone scans one, saves the
 // device's credentials owner-only, and logs in with them once.
+// The phone lists it as "intersyntactic (<this machine's host name>)".
 //
 //   dart run tool/link_device.dart
 //
@@ -33,6 +34,7 @@ Future<void> main() async {
   try {
     await for (final event in linkDevice(
       keys: keys,
+      nameOnPhone: '$linkedDeviceName (${Platform.localHostname})',
       save: (credentials) => saveOwnerOnly(file, credentials),
     )) {
       switch (event) {

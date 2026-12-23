@@ -20,7 +20,8 @@ import '../proto/waWa6/WAWebProtobufsWa6.pb.dart';
 /// for each new one.
 const List<int> whatsAppWebVersion = [2, 3000, 1059353698];
 
-/// The name the phone shows for this device under Linked devices.
+/// The name the phone shows for a device under Linked devices when it is
+/// linked without one.
 const String linkedDeviceName = 'intersyntactic';
 
 /// libsignal's type byte for a Curve25519 public key.
@@ -107,8 +108,11 @@ final class DeviceKeys {
 
   /// The ClientPayload an unlinked device sends at the end of the
   /// handshake, asking the server to start pairing. Ported from whatsmeow's
-  /// getRegistrationPayload over its BaseClientPayload and DeviceProps.
-  Future<ClientPayload> registrationPayload() async {
+  /// getRegistrationPayload over its BaseClientPayload and DeviceProps; the
+  /// phone lists the device as [nameOnPhone].
+  Future<ClientPayload> registrationPayload({
+    String nameOnPhone = linkedDeviceName,
+  }) async {
     final versionText = whatsAppWebVersion.join('.');
     final registrationId = ByteData(4)..setUint32(0, this.registrationId);
     final preKeyId = ByteData(4)..setUint32(0, signedPreKeyId);
@@ -121,7 +125,7 @@ final class DeviceKeys {
         ..eSkeyVal = (await signedPreKey.extractPublicKey()).bytes
         ..eSkeySig = signedPreKeySignature
         ..buildHash = md5.convert(utf8.encode(versionText)).bytes
-        ..deviceProps = _deviceProps().writeToBuffer())
+        ..deviceProps = _deviceProps(nameOnPhone).writeToBuffer())
       ..passive = false
       ..pull = false;
   }
@@ -158,8 +162,8 @@ ClientPayload _basePayload() => ClientPayload()
   ..connectType = ClientPayload_ConnectType.WIFI_UNKNOWN
   ..connectReason = ClientPayload_ConnectReason.USER_ACTIVATED;
 
-DeviceProps _deviceProps() => DeviceProps()
-  ..os = linkedDeviceName
+DeviceProps _deviceProps(String nameOnPhone) => DeviceProps()
+  ..os = nameOnPhone
   ..version = (DeviceProps_AppVersion()
     ..primary = 0
     ..secondary = 1

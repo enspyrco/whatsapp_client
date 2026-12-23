@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:whatsapp_client/whatsapp_client.dart';
 import 'package:whatsapp_client/src/crypto/xeddsa.dart';
 import 'package:whatsapp_client/src/pairing/pairing_stanzas.dart';
+import 'package:whatsapp_client/src/proto/waCompanionReg/WACompanionReg.pb.dart';
 import 'package:whatsapp_client/src/registration/registration.dart';
 import 'package:test/test.dart';
 
@@ -120,6 +121,30 @@ void main() {
     );
     expect(await events.moveNext(), isFalse);
     expect(login.socket.closed, isTrue);
+  });
+
+  test('the phone is shown the name the device is linked with', () async {
+    String nameSent(ServerSide server) =>
+        DeviceProps.fromBuffer(server.payload.devicePairingData.deviceProps).os;
+
+    Future<void> save(DeviceCredentials _) async {}
+
+    linkDevice(
+      keys: keys,
+      save: save,
+      open: (payload) => whatsApp.open(keys.noiseKey, payload),
+      sleep: _never,
+      nameOnPhone: 'intersyntactic (vf2)',
+    );
+    expect(nameSent(await whatsApp.nextServer()), 'intersyntactic (vf2)');
+
+    linkDevice(
+      keys: keys,
+      save: save,
+      open: (payload) => whatsApp.open(keys.noiseKey, payload),
+      sleep: _never,
+    );
+    expect(nameSent(await whatsApp.nextServer()), 'intersyntactic');
   });
 
   test('no code is shown after the phone scans one', () async {
